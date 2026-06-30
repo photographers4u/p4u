@@ -40,6 +40,12 @@ yarn-error.log*
 
 # generated credentials, never commit
 /scripts/data/output/
+# generated credentials / import output (never commit passwords)
+scripts/data/*.csv
+scripts/data/created-credentials.csv
+# scraped source data + import run logs (large / contains third-party PII)
+scripts/data/*.json
+scripts/data/*.log
 
 # typescript
 *.tsbuildinfo
