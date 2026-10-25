@@ -1,20 +1,41 @@
-import { integer, text, uuid } from "drizzle-orm/pg-core";
+import type { PrimaryKeyFields, TimestampFields } from "../helpers/base-column";
+import { collectionName } from "../helpers/create-table";
 import {
-  eventTimestamptz,
-  primaryKeyColumns,
-  timestampColumns,
-} from "../helpers/base-column";
-import { createTable } from "../helpers/create-table";
-import { photographer } from "./photographer";
+  defineCollection,
+  field,
+  intField,
+  jsonSchema,
+  nullableField,
+} from "../helpers/mongo";
 
-export const photographerUpload = createTable("photographer_upload", {
-  ...primaryKeyColumns(),
-  ...timestampColumns(),
-  photographerId: uuid("photographer_id")
-    .notNull()
-    .references(() => photographer.id, { onDelete: "cascade" }),
-  displayOrder: integer("display_order").notNull().default(0),
-  pinnedAt: eventTimestamptz("pinned_at"),
-  imageUrl: text("image_url").notNull(),
-  storageFileId: text("storage_file_id"),
+export type PhotographerUploadDoc = PrimaryKeyFields &
+  TimestampFields & {
+    /** References `app_photographer._id` (cascade delete). */
+    photographerId: string;
+    displayOrder: number;
+    pinnedAt: Date | null;
+    imageUrl: string;
+    storageFileId: string | null;
+  };
+
+export const photographerUpload = defineCollection({
+  name: collectionName("photographer_upload"),
+  validator: jsonSchema(
+    ["photographerId", "displayOrder", "imageUrl", "createdAt", "updatedAt"],
+    {
+      photographerId: field("string"),
+      displayOrder: intField(),
+      pinnedAt: nullableField("date"),
+      imageUrl: field("string"),
+      storageFileId: nullableField("string"),
+      createdAt: field("date"),
+      updatedAt: field("date"),
+    },
+  ),
+  indexes: [
+    {
+      key: { photographerId: 1, displayOrder: 1, createdAt: 1 },
+      name: "photographer_upload_photographerId_order_idx",
+    },
+  ],
 });

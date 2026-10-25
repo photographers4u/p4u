@@ -1,28 +1,31 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
-import { bookmarks } from "@/server/db/schema";
+import { collections, type DBClient } from "@/server/db";
+import { newId } from "@/server/db/helpers/base-column";
+import type { BookmarkDoc } from "@/server/db/schema";
 import type { BookmarkIdentifier } from "@/zod/schema/bookmark";
 
-type DBClient = DBExecutor | DBTransaction;
+export type BookmarkRecord = Omit<BookmarkDoc, "_id">;
 
 function normalizeBookmarkValue(value: string) {
   return value.trim();
+}
+
+// Bookmarks had no id column in Postgres (the composite unique key was the
+// identity), so `_id` is internal and never returned.
+function toBookmarkRecord({
+  _id: _,
+  ...bookmark
+}: BookmarkDoc): BookmarkRecord {
+  return bookmark;
 }
 
 export const bookmarkDal = {
   normalizeValue: normalizeBookmarkValue,
 
   async getValuesByIdentifier(userId: string, identifier: BookmarkIdentifier) {
-    const rows = await db
-      .select({ value: bookmarks.value })
-      .from(bookmarks)
-      .where(
-        and(
-          eq(bookmarks.userId, userId),
-          eq(bookmarks.identifier, identifier),
-        ),
-      )
-      .orderBy(desc(bookmarks.createdAt));
+    const rows = await collections.bookmark
+      .find({ userId, identifier }, { projection: { value: 1 } })
+      .sort({ createdAt: -1 })
+      .toArray();
 
     return rows.map((row) => row.value);
   },
@@ -33,18 +36,13 @@ export const bookmarkDal = {
     value: string,
   ) {
     const normalizedValue = normalizeBookmarkValue(value);
-    const [bookmark] = await db
-      .select()
-      .from(bookmarks)
-      .where(
-        and(
-          eq(bookmarks.userId, userId),
-          eq(bookmarks.identifier, identifier),
-          eq(bookmarks.value, normalizedValue),
-        ),
-      );
+    const bookmark = await collections.bookmark.findOne({
+      userId,
+      identifier,
+      value: normalizedValue,
+    });
 
-    return bookmark ?? null;
+    return bookmark ? toBookmarkRecord(bookmark) : null;
   },
 
   async createBookmark(
@@ -53,16 +51,17 @@ export const bookmarkDal = {
     value: string,
   ) {
     const normalizedValue = normalizeBookmarkValue(value);
-    const [bookmark] = await db
-      .insert(bookmarks)
-      .values({
-        userId,
-        identifier,
-        value: normalizedValue,
-      })
-      .returning();
+    const bookmark: BookmarkDoc = {
+      _id: newId(),
+      userId,
+      identifier,
+      value: normalizedValue,
+      createdAt: new Date(),
+    };
 
-    return bookmark ?? null;
+    await collections.bookmark.insertOne(bookmark);
+
+    return toBookmarkRecord(bookmark);
   },
 
   async deleteBookmark(
@@ -71,62 +70,50 @@ export const bookmarkDal = {
     value: string,
   ) {
     const normalizedValue = normalizeBookmarkValue(value);
-    const [bookmark] = await db
-      .delete(bookmarks)
-      .where(
-        and(
-          eq(bookmarks.userId, userId),
-          eq(bookmarks.identifier, identifier),
-          eq(bookmarks.value, normalizedValue),
-        ),
-      )
-      .returning();
+    const bookmark = await collections.bookmark.findOneAndDelete({
+      userId,
+      identifier,
+      value: normalizedValue,
+    });
 
-    return bookmark ?? null;
+    return bookmark ? toBookmarkRecord(bookmark) : null;
   },
 
   async deleteAllByTarget(
     identifier: BookmarkIdentifier,
     value: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ) {
     const normalizedValue = normalizeBookmarkValue(value);
+    const filter = { identifier, value: normalizedValue };
+    const bookmarks = await collections.bookmark
+      .find(filter, { session })
+      .toArray();
 
-    return executor
-      .delete(bookmarks)
-      .where(
-        and(
-          eq(bookmarks.identifier, identifier),
-          eq(bookmarks.value, normalizedValue),
-        ),
-      )
-      .returning();
+    if (bookmarks.length > 0) {
+      await collections.bookmark.deleteMany(
+        { _id: { $in: bookmarks.map((bookmark) => bookmark._id) } },
+        { session },
+      );
+    }
+
+    return bookmarks.map(toBookmarkRecord);
   },
 
-  async getTotalCount(executor: DBClient = db): Promise<number> {
-    const [result] = await executor
-      .select({ count: sql<number>`count(*)`.mapWith(Number) })
-      .from(bookmarks);
-
-    return result?.count ?? 0;
+  async getTotalCount(session?: DBClient): Promise<number> {
+    return collections.bookmark.countDocuments({}, { session });
   },
 
   async countByValue(
     identifier: BookmarkIdentifier,
     value: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<number> {
     const normalizedValue = normalizeBookmarkValue(value);
-    const [result] = await executor
-      .select({ count: sql<number>`count(*)`.mapWith(Number) })
-      .from(bookmarks)
-      .where(
-        and(
-          eq(bookmarks.identifier, identifier),
-          eq(bookmarks.value, normalizedValue),
-        ),
-      );
 
-    return result?.count ?? 0;
+    return collections.bookmark.countDocuments(
+      { identifier, value: normalizedValue },
+      { session },
+    );
   },
 };

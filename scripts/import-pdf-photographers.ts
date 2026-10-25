@@ -1,8 +1,8 @@
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { auth } from "../src/server/auth";
-import db from "../src/server/db";
-import { photographer, photographerContact } from "../src/server/db/schema";
+import { photographerDal } from "../src/server/db/dal/photographer";
+import { photographerContactDal } from "../src/server/db/dal/photographer-contact";
 import { CITIES, photographerSlugFromName } from "../src/zod/helpers";
 import contactsSeedData from "./data/pdf-import-contacts.json";
 
@@ -70,9 +70,7 @@ async function importContact(contact: ImportContact): Promise<ImportResult> {
   const email = buildEmailForPhone(phone);
   const password = buildPasswordForPhone(phone);
 
-  const existingByPhone = await db.query.photographerContact?.findFirst?.({
-    where: (table, { eq: eqOp }) => eqOp(table.phone, phone),
-  });
+  const existingByPhone = await photographerContactDal.getByPhone(phone);
 
   if (existingByPhone) {
     return {
@@ -103,25 +101,22 @@ async function importContact(contact: ImportContact): Promise<ImportResult> {
   const bio = buildBio(contact.category);
   const instagramReelUrl = contact.instagram.trim() || null;
 
-  const [createdPhotographer] = await db
-    .insert(photographer)
-    .values({
-      userId: user.id,
-      slug,
-      name: contact.name,
-      bio,
-      instagramReelUrl,
-      locationCity,
-      status: "pending_verification",
-      isPublished: true,
-    })
-    .returning({ id: photographer.id });
+  const createdPhotographer = await photographerDal.create({
+    userId: user.id,
+    slug,
+    name: contact.name,
+    bio,
+    instagramReelUrl,
+    locationCity,
+    status: "pending_verification",
+    isPublished: true,
+  });
 
   if (!createdPhotographer) {
     throw new Error(`Failed to insert photographer row for ${contact.name}`);
   }
 
-  await db.insert(photographerContact).values({
+  await photographerContactDal.create({
     photographerId: createdPhotographer.id,
     phone,
     email,

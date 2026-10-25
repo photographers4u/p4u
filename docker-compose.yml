@@ -2,17 +2,24 @@ name: photographers-db
 services:
   db:
     container_name: photographers-db
-    image: postgres:17
+    image: mongo:8
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: photographers-db
-      PGDATA: /var/lib/postgresql/data/pgdata
+    # Single-node replica set: MongoDB transactions (used by the app and by
+    # better-auth) are only available on replica sets.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27017"]
     ports:
-      - 5432:5432
+      - 27017:27017
+    healthcheck:
+      # Initiates the replica set on first boot, then reports healthy.
+      test: >
+        mongosh --port 27017 --quiet --eval
+        "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      start_period: 10s
+      retries: 30
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - mongo-data:/data/db
 
 volumes:
-  postgres-data:
+  mongo-data:

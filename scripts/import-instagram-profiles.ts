@@ -4,8 +4,15 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { hashPassword } from "better-auth/crypto";
-import postgres from "postgres";
+import {
+  client,
+  collections,
+  type DBSession,
+  withTransaction,
+} from "../src/server/db";
+import { newId } from "../src/server/db/helpers/base-column";
 import { photographerSlugFromName } from "../src/zod/helpers/safe-nanoid";
+import { getPhotographerUploadCounts } from "./lib/photographer-upload-counts";
 
 /**
  * Import scraped Instagram profiles into the live photographers DB.
@@ -16,18 +23,18 @@ import { photographerSlugFromName } from "../src/zod/helpers/safe-nanoid";
  *
  * Mapping (per profile, keyed by normalized Instagram handle = username):
  *   - profilePicUrlHD            -> app_photographer.avatar          (the round avatar)
- *   - latestPosts[].displayUrl   -> app_photographer_upload rows     (the "Work" gallery;
+ *   - latestPosts[].displayUrl   -> app_photographer_upload docs     (the "Work" gallery;
  *                                   first one is the listing card cover)
  *   All images are re-hosted to ImageKit (raw Instagram CDN URLs carry an `oe=` expiry).
  *
- *   - MATCH against app_photographer.instagram_reel_url:
+ *   - MATCH against app_photographer.instagramReelUrl:
  *       - if the photographer has 0 uploads AND no avatar -> set avatar + insert post uploads.
  *       - else -> skip (already populated).
  *   - NO MATCH -> create user (better-auth credential account, hashed password) +
- *       app_photographer (avatar set, is_published=true, status='pending_verification') +
+ *       app_photographer (avatar set, isPublished=true, status='pending_verification') +
  *       post uploads, and append email/password to scripts/data/created-credentials.csv.
  *
- * Uses RAW SQL (live DB schema has drifted from the repo).
+ * Writes the collections directly (raw inserts, no DAL defaults).
  *
  * Usage:
  *   pnpm tsx scripts/import-instagram-profiles.ts --dry-run
@@ -38,7 +45,8 @@ import { photographerSlugFromName } from "../src/zod/helpers/safe-nanoid";
 
 const JSON_PATH = path.join("scripts", "data", "instagram-profiles.json");
 const CSV_PATH = path.join("scripts", "data", "created-credentials.csv");
-const IMAGEKIT_UPLOAD_ENDPOINT = "https://upload.imagekit.io/api/v1/files/upload";
+const IMAGEKIT_UPLOAD_ENDPOINT =
+  "https://upload.imagekit.io/api/v1/files/upload";
 const PORTFOLIO_FOLDER = "/photographers4u/photographers/portfolio";
 const AVATAR_FOLDER = "/photographers4u/photographers/avatar";
 const MAX_POSTS = 12;
@@ -48,9 +56,13 @@ const UPLOAD_TIMEOUT_MS = 30_000;
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
 const onlyArg = args.find((a) => a.startsWith("--only="));
-const ONLY_HANDLE = onlyArg ? normalizeHandle(onlyArg.slice("--only=".length)) : null;
+const ONLY_HANDLE = onlyArg
+  ? normalizeHandle(onlyArg.slice("--only=".length))
+  : null;
 const limitArg = args.find((a) => a.startsWith("--limit="));
-const LIMIT = limitArg ? Number.parseInt(limitArg.slice("--limit=".length), 10) : null;
+const LIMIT = limitArg
+  ? Number.parseInt(limitArg.slice("--limit=".length), 10)
+  : null;
 
 type ScrapedPost = { displayUrl?: string };
 type ScrapedProfile = {
@@ -105,7 +117,8 @@ function loadProfiles(): Profile[] {
   list.forEach((entry, i) => {
     const p = entry as ScrapedProfile;
     const profileUrl = p.url ?? p.inputUrl;
-    const username = p.username ?? (profileUrl ? normalizeHandle(profileUrl) : undefined);
+    const username =
+      p.username ?? (profileUrl ? normalizeHandle(profileUrl) : undefined);
     if (!username) {
       console.warn(`  ! row ${i}: no username/url — skipped`);
       return;
@@ -121,7 +134,9 @@ function loadProfiles(): Profile[] {
       return;
     }
     if (seen.has(handle)) {
-      console.warn(`  ! duplicate handle in JSON, skipping later one: ${handle}`);
+      console.warn(
+        `  ! duplicate handle in JSON, skipping later one: ${handle}`,
+      );
       return;
     }
     seen.add(handle);
@@ -154,7 +169,10 @@ async function fetchWithTimeout(
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      return await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
     } catch (err) {
       lastErr = err;
     }
@@ -168,18 +186,31 @@ async function rehostToImageKit(
   handle: string,
   kind: "avatar" | "portfolio",
 ): Promise<{ url: string; fileId: string }> {
-  const res = await fetchWithTimeout(sourceUrl, { cache: "no-store" }, DOWNLOAD_TIMEOUT_MS);
+  const res = await fetchWithTimeout(
+    sourceUrl,
+    { cache: "no-store" },
+    DOWNLOAD_TIMEOUT_MS,
+  );
   if (!res.ok) throw new Error(`download failed (${res.status})`);
   const contentType = res.headers.get("content-type") ?? "image/jpeg";
-  const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
+  const ext = contentType.includes("png")
+    ? "png"
+    : contentType.includes("webp")
+      ? "webp"
+      : "jpg";
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.length === 0) throw new Error("downloaded image is empty");
 
-  const prefix = kind === "avatar" ? "photographer-avatar" : "photographer-portfolio";
+  const prefix =
+    kind === "avatar" ? "photographer-avatar" : "photographer-portfolio";
   const folder = kind === "avatar" ? AVATAR_FOLDER : PORTFOLIO_FOLDER;
 
   const form = new FormData();
-  form.set("file", new Blob([buffer], { type: contentType }), `ig-${handle}-${Date.now()}.${ext}`);
+  form.set(
+    "file",
+    new Blob([buffer], { type: contentType }),
+    `ig-${handle}-${Date.now()}.${ext}`,
+  );
   form.set("fileName", `${prefix}-${handle}-${Date.now()}.${ext}`);
   form.set("folder", folder);
   form.set("tags", `photographers4u,instagram-import,${kind},${handle}`);
@@ -187,14 +218,23 @@ async function rehostToImageKit(
 
   const upload = await fetchWithTimeout(
     IMAGEKIT_UPLOAD_ENDPOINT,
-    { method: "POST", headers: { Authorization: imagekitAuthHeader() }, body: form, cache: "no-store" },
+    {
+      method: "POST",
+      headers: { Authorization: imagekitAuthHeader() },
+      body: form,
+      cache: "no-store",
+    },
     UPLOAD_TIMEOUT_MS,
   );
-  const payload = (await upload.json().catch(() => null)) as
-    | { url?: string; fileId?: string; message?: string }
-    | null;
+  const payload = (await upload.json().catch(() => null)) as {
+    url?: string;
+    fileId?: string;
+    message?: string;
+  } | null;
   if (!upload.ok || !payload?.url || !payload?.fileId) {
-    throw new Error(`ImageKit upload failed: ${payload?.message ?? upload.status}`);
+    throw new Error(
+      `ImageKit upload failed: ${payload?.message ?? upload.status}`,
+    );
   }
   return { url: payload.url, fileId: payload.fileId };
 }
@@ -206,15 +246,40 @@ async function rehostPosts(p: Profile) {
     try {
       rows.push(await rehostToImageKit(postUrl, p.handle, "portfolio"));
     } catch (err) {
-      console.error(`    ~ ${p.handle}: skipped one post (${err instanceof Error ? err.message : err})`);
+      console.error(
+        `    ~ ${p.handle}: skipped one post (${err instanceof Error ? err.message : err})`,
+      );
     }
   }
   return rows;
 }
 
+/** Inserts re-hosted posts in order; the first one is pinned (the listing cover). */
+async function insertPostUploads(
+  photographerId: string,
+  postRows: { url: string; fileId: string }[],
+  now: Date,
+  tx: DBSession,
+) {
+  for (let i = 0; i < postRows.length; i++) {
+    const row = postRows[i];
+    await collections.photographerUpload.insertOne(
+      {
+        _id: newId(),
+        createdAt: now,
+        updatedAt: now,
+        photographerId,
+        imageUrl: row.url,
+        storageFileId: row.fileId,
+        displayOrder: i,
+        pinnedAt: i === 0 ? now : null,
+      },
+      { session: tx },
+    );
+  }
+}
+
 async function main() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error("DATABASE_URL is required");
   if (!DRY_RUN) imagekitAuthHeader();
 
   let profiles = loadProfiles();
@@ -226,8 +291,6 @@ async function main() {
   console.log(`Loaded ${profiles.length} profile(s) from ${JSON_PATH}`);
   if (DRY_RUN) console.log("DRY RUN — no ImageKit upload, no DB writes.\n");
 
-  const sql = postgres(connectionString, { prepare: false, max: 1 });
-
   const summary = {
     populated: 0,
     skippedAlready: 0,
@@ -235,22 +298,28 @@ async function main() {
     postsUploaded: 0,
     failed: [] as string[],
   };
-  const createdCreds: Array<{ email: string; password: string; slug: string; instagram: string }> = [];
+  const createdCreds: Array<{
+    email: string;
+    password: string;
+    slug: string;
+    instagram: string;
+  }> = [];
 
   try {
-    const photographers = await sql<
-      { id: string; instagram_reel_url: string | null; avatar: string | null; upload_count: number }[]
-    >`
-      select p.id, p.instagram_reel_url, p.avatar,
-             (select count(*)::int from app_photographer_upload up where up.photographer_id = p.id) as upload_count
-      from app_photographer p
-    `;
-    const byHandle = new Map<string, { id: string; uploadCount: number; hasAvatar: boolean }>();
+    const photographers = await getPhotographerUploadCounts();
+    const byHandle = new Map<
+      string,
+      { id: string; uploadCount: number; hasAvatar: boolean }
+    >();
     for (const row of photographers) {
-      if (!row.instagram_reel_url) continue;
-      const h = normalizeHandle(row.instagram_reel_url);
+      if (!row.instagramReelUrl) continue;
+      const h = normalizeHandle(row.instagramReelUrl);
       if (h && !byHandle.has(h)) {
-        byHandle.set(h, { id: row.id, uploadCount: row.upload_count, hasAvatar: !!row.avatar });
+        byHandle.set(h, {
+          id: row.id,
+          uploadCount: row.uploadCount,
+          hasAvatar: !!row.avatar,
+        });
       }
     }
     console.log(`Indexed ${byHandle.size} existing photographers by handle.\n`);
@@ -268,13 +337,21 @@ async function main() {
 
         if (match && (match.uploadCount > 0 || match.hasAvatar)) {
           summary.skippedAlready++;
-          console.log(`  = ${p.handle}: already populated (uploads=${match.uploadCount}, avatar=${match.hasAvatar}) — skipped`);
+          console.log(
+            `  = ${p.handle}: already populated (uploads=${match.uploadCount}, avatar=${match.hasAvatar}) — skipped`,
+          );
           continue;
         }
 
         if (DRY_RUN) {
-          if (match) console.log(`  + ${p.handle}: matched, empty — WOULD set avatar + ${p.postUrls.length} post(s)`);
-          else console.log(`  * ${p.handle}: no match — WOULD create user + photographer + avatar + ${p.postUrls.length} post(s)`);
+          if (match)
+            console.log(
+              `  + ${p.handle}: matched, empty — WOULD set avatar + ${p.postUrls.length} post(s)`,
+            );
+          else
+            console.log(
+              `  * ${p.handle}: no match — WOULD create user + photographer + avatar + ${p.postUrls.length} post(s)`,
+            );
           if (match) summary.populated++;
           else summary.created++;
           summary.postsUploaded += p.postUrls.length;
@@ -282,28 +359,35 @@ async function main() {
         }
 
         // Re-host avatar + all posts to ImageKit.
-        const avatar = p.avatarUrl ? await rehostToImageKit(p.avatarUrl, p.handle, "avatar").catch((e) => {
-          console.error(`    ~ ${p.handle}: avatar rehost failed (${e instanceof Error ? e.message : e})`);
-          return null;
-        }) : null;
+        const avatar = p.avatarUrl
+          ? await rehostToImageKit(p.avatarUrl, p.handle, "avatar").catch(
+              (e) => {
+                console.error(
+                  `    ~ ${p.handle}: avatar rehost failed (${e instanceof Error ? e.message : e})`,
+                );
+                return null;
+              },
+            )
+          : null;
         const postRows = await rehostPosts(p);
 
         if (match) {
-          await sql.begin(async (tx) => {
+          await withTransaction(async (tx) => {
+            const now = new Date();
             if (avatar) {
-              await tx`update app_photographer set avatar = ${avatar.url}, updated_at = now() where id = ${match.id}`;
+              await collections.photographer.updateOne(
+                { _id: match.id },
+                { $set: { avatar: avatar.url, updatedAt: now } },
+                { session: tx },
+              );
             }
-            for (let i = 0; i < postRows.length; i++) {
-              const row = postRows[i];
-              await tx`
-                insert into app_photographer_upload (photographer_id, image_url, storage_file_id, display_order, pinned_at)
-                values (${match.id}, ${row.url}, ${row.fileId}, ${i}, ${i === 0 ? tx`now()` : null})
-              `;
-            }
+            await insertPostUploads(match.id, postRows, now, tx);
           });
           summary.populated++;
           summary.postsUploaded += postRows.length;
-          console.log(`  + ${p.handle}: avatar${avatar ? "✓" : "✗"} + ${postRows.length} post(s)`);
+          console.log(
+            `  + ${p.handle}: avatar${avatar ? "✓" : "✗"} + ${postRows.length} post(s)`,
+          );
           continue;
         }
 
@@ -314,36 +398,78 @@ async function main() {
         const slug = photographerSlugFromName(name);
         const passwordHash = await hashPassword(password);
 
-        await sql.begin(async (tx) => {
-          const [user] = await tx<{ id: string }[]>`
-            insert into app_user (name, email, email_verified)
-            values (${name}, ${email}, true)
-            returning id
-          `;
-          await tx`
-            insert into app_account (account_id, provider_id, user_id, password)
-            values (${user.id}, 'credential', ${user.id}, ${passwordHash})
-          `;
-          const [photographer] = await tx<{ id: string }[]>`
-            insert into app_photographer
-              (user_id, name, slug, avatar, instagram_reel_url, is_published, status, onboarding_step)
-            values
-              (${user.id}, ${name}, ${slug}, ${avatar?.url ?? null}, ${p.profileUrl}, true, 'pending_verification', 1)
-            returning id
-          `;
-          for (let i = 0; i < postRows.length; i++) {
-            const row = postRows[i];
-            await tx`
-              insert into app_photographer_upload (photographer_id, image_url, storage_file_id, display_order, pinned_at)
-              values (${photographer.id}, ${row.url}, ${row.fileId}, ${i}, ${i === 0 ? tx`now()` : null})
-            `;
-          }
+        await withTransaction(async (tx) => {
+          const now = new Date();
+          const userId = newId();
+          await collections.user.insertOne(
+            {
+              _id: userId,
+              name,
+              email,
+              emailVerified: true,
+              image: null,
+              role: null,
+              banned: false,
+              banReason: null,
+              banExpires: null,
+              createdAt: now,
+              updatedAt: now,
+            },
+            { session: tx },
+          );
+          await collections.account.insertOne(
+            {
+              _id: newId(),
+              accountId: userId,
+              providerId: "credential",
+              userId,
+              accessToken: null,
+              refreshToken: null,
+              idToken: null,
+              accessTokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+              scope: null,
+              password: passwordHash,
+              createdAt: now,
+              updatedAt: now,
+            },
+            { session: tx },
+          );
+          const photographerId = newId();
+          await collections.photographer.insertOne(
+            {
+              _id: photographerId,
+              createdAt: now,
+              updatedAt: now,
+              userId,
+              name,
+              slug,
+              avatar: avatar?.url ?? null,
+              bio: null,
+              instagramReelUrl: p.profileUrl,
+              youtubeVideoUrl: null,
+              locationCity: null,
+              locationCountry: "india",
+              experienceYears: null,
+              onboardingStep: 1,
+              isPublished: true,
+              isFeatured: false,
+              status: "pending_verification",
+              rejectionReason: null,
+              reviewedBy: null,
+              reviewedAt: null,
+            },
+            { session: tx },
+          );
+          await insertPostUploads(photographerId, postRows, now, tx);
         });
 
         createdCreds.push({ email, password, slug, instagram: p.profileUrl });
         summary.created++;
         summary.postsUploaded += postRows.length;
-        console.log(`  * ${p.handle}: created (${slug}) avatar${avatar ? "✓" : "✗"} + ${postRows.length} post(s)`);
+        console.log(
+          `  * ${p.handle}: created (${slug}) avatar${avatar ? "✓" : "✗"} + ${postRows.length} post(s)`,
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         summary.failed.push(`${p.handle}: ${msg}`);
@@ -351,19 +477,26 @@ async function main() {
       }
     }
   } finally {
-    await sql.end();
+    await client.close();
   }
 
   if (!DRY_RUN && createdCreds.length > 0) {
     const header = "email,password,slug,instagram\n";
-    const rows = createdCreds.map((c) => `${c.email},${c.password},${c.slug},${c.instagram}`).join("\n");
+    const rows = createdCreds
+      .map((c) => `${c.email},${c.password},${c.slug},${c.instagram}`)
+      .join("\n");
     try {
       const existing = readFileSync(CSV_PATH, "utf8");
-      appendFileSync(CSV_PATH, (existing.endsWith("\n") ? "" : "\n") + rows + "\n");
+      appendFileSync(
+        CSV_PATH,
+        (existing.endsWith("\n") ? "" : "\n") + rows + "\n",
+      );
     } catch {
       writeFileSync(CSV_PATH, header + rows + "\n");
     }
-    console.log(`\nWrote ${createdCreds.length} credential row(s) to ${CSV_PATH}`);
+    console.log(
+      `\nWrote ${createdCreds.length} credential row(s) to ${CSV_PATH}`,
+    );
   }
 
   console.log("\n=== Summary ===");

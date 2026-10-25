@@ -1,242 +1,270 @@
-import { and, asc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
-import { photographerUpload } from "@/server/db/schema";
+import type { Document } from "mongodb";
+import { collections, type DBClient } from "@/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "@/server/db/helpers/base-column";
+import {
+  definedFields,
+  type RecordOf,
+  toRecord,
+} from "@/server/db/helpers/mongo";
+import type { PhotographerUploadDoc } from "@/server/db/schema";
 
-type DBClient = DBExecutor | DBTransaction;
-
-export type PhotographerUploadRecord = typeof photographerUpload.$inferSelect;
+export type PhotographerUploadRecord = RecordOf<PhotographerUploadDoc>;
 export type CreatePhotographerUploadData = Omit<
-  typeof photographerUpload.$inferInsert,
-  "id" | "createdAt" | "updatedAt"
->;
+  PhotographerUploadRecord,
+  | "id"
+  | "createdAt"
+  | "updatedAt"
+  | "displayOrder"
+  | "pinnedAt"
+  | "storageFileId"
+> &
+  Partial<
+    Pick<
+      PhotographerUploadRecord,
+      "displayOrder" | "pinnedAt" | "storageFileId"
+    >
+  >;
 export type UpdatePhotographerUploadData =
   Partial<CreatePhotographerUploadData>;
 
-function getDisplayOrder() {
+const displayOrderSort = { displayOrder: 1, createdAt: 1 } as const;
+
+// `case when pinned_at is not null then 0 else 1 end, pinned_at desc nulls last,
+// display_order, created_at`
+const pinRankStage = {
+  $addFields: {
+    _pinRank: {
+      $cond: [{ $eq: [{ $ifNull: ["$pinnedAt", null] }, null] }, 1, 0],
+    },
+  },
+};
+const pinnedFirstSort = {
+  _pinRank: 1,
+  pinnedAt: -1,
+  ...displayOrderSort,
+} as const;
+
+function pinnedFirstPipeline(match: Document, leadingSort: Document = {}) {
   return [
-    asc(photographerUpload.displayOrder),
-    asc(photographerUpload.createdAt),
-  ] as const;
+    { $match: match },
+    pinRankStage,
+    { $sort: { ...leadingSort, ...pinnedFirstSort } },
+    { $project: { _pinRank: 0 } },
+  ];
 }
 
-function getPinnedFirstOrder() {
-  return [
-    sql`case when ${photographerUpload.pinnedAt} is not null then 0 else 1 end`,
-    sql`${photographerUpload.pinnedAt} desc nulls last`,
-    ...getDisplayOrder(),
-  ] as const;
+function buildDoc(
+  data: CreatePhotographerUploadData,
+  now = new Date(),
+): PhotographerUploadDoc {
+  return {
+    ...primaryKeyFields(),
+    ...timestampFields(now),
+    displayOrder: 0,
+    pinnedAt: null,
+    storageFileId: null,
+    ...definedFields(data),
+  };
 }
 
 export const photographerUploadDal = {
   async create(
     data: CreatePhotographerUploadData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord | null> {
-    const [record] = await executor
-      .insert(photographerUpload)
-      .values(data)
-      .returning();
+    const doc = buildDoc(data);
 
-    return record ?? null;
+    await collections.photographerUpload.insertOne(doc, { session });
+
+    return toRecord(doc);
   },
 
   async createMany(
     data: CreatePhotographerUploadData[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
     if (data.length === 0) {
       return [];
     }
 
-    return executor.insert(photographerUpload).values(data).returning();
+    const now = new Date();
+    const docs = data.map((row) => buildDoc(row, now));
+
+    await collections.photographerUpload.insertMany(docs, { session });
+
+    return docs.map(toRecord);
   },
 
   async deleteById(
     id: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord | null> {
-    const [record] = await executor
-      .delete(photographerUpload)
-      .where(eq(photographerUpload.id, id))
-      .returning();
+    const doc = await collections.photographerUpload.findOneAndDelete(
+      { _id: id },
+      { session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async deleteAllByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
-    return executor
-      .delete(photographerUpload)
-      .where(eq(photographerUpload.photographerId, photographerId))
-      .returning();
+    const docs = await collections.photographerUpload
+      .find({ photographerId }, { session })
+      .toArray();
+
+    if (docs.length > 0) {
+      await collections.photographerUpload.deleteMany(
+        { _id: { $in: docs.map((doc) => doc._id) } },
+        { session },
+      );
+    }
+
+    return docs.map(toRecord);
   },
 
   async getById(
     id: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographerUpload)
-      .where(eq(photographerUpload.id, id));
+    const doc = await collections.photographerUpload.findOne(
+      { _id: id },
+      { session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async getByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
-    return executor
-      .select()
-      .from(photographerUpload)
-      .where(eq(photographerUpload.photographerId, photographerId))
-      .orderBy(...getPinnedFirstOrder());
+    const docs = await collections.photographerUpload
+      .aggregate<PhotographerUploadDoc>(
+        pinnedFirstPipeline({ photographerId }),
+        { session },
+      )
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getByPhotographerIdInDisplayOrder(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
-    return executor
-      .select()
-      .from(photographerUpload)
-      .where(eq(photographerUpload.photographerId, photographerId))
-      .orderBy(...getDisplayOrder());
+    const docs = await collections.photographerUpload
+      .find({ photographerId }, { session })
+      .sort(displayOrderSort)
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getPinnedByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
-    return executor
-      .select()
-      .from(photographerUpload)
-      .where(
-        and(
-          eq(photographerUpload.photographerId, photographerId),
-          isNotNull(photographerUpload.pinnedAt),
-        ),
-      )
-      .orderBy(
-        asc(photographerUpload.pinnedAt),
-        ...getDisplayOrder(),
-      );
+    const docs = await collections.photographerUpload
+      .find({ photographerId, pinnedAt: { $ne: null } }, { session })
+      .sort({ pinnedAt: 1, ...displayOrderSort })
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getByPhotographerIds(
     photographerIds: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
     if (photographerIds.length === 0) {
       return [];
     }
 
-    return executor
-      .select()
-      .from(photographerUpload)
-      .where(inArray(photographerUpload.photographerId, photographerIds))
-      .orderBy(
-        asc(photographerUpload.photographerId),
-        ...getPinnedFirstOrder(),
-      );
+    const docs = await collections.photographerUpload
+      .aggregate<PhotographerUploadDoc>(
+        pinnedFirstPipeline(
+          { photographerId: { $in: photographerIds } },
+          { photographerId: 1 },
+        ),
+        { session },
+      )
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getPreviewByPhotographerIds(
     photographerIds: string[],
     limitPerPhotographer = 3,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord[]> {
     if (photographerIds.length === 0 || limitPerPhotographer < 1) {
       return [];
     }
 
-    const uploadRank = sql<number>`row_number() over (
-      partition by ${photographerUpload.photographerId}
-      order by
-        case when ${photographerUpload.pinnedAt} is not null then 0 else 1 end,
-        ${photographerUpload.pinnedAt} desc nulls last,
-        ${photographerUpload.displayOrder},
-        ${photographerUpload.createdAt}
-    )`
-      .mapWith(Number)
-      .as("upload_rank");
-    const rankedUploads = executor.$with("ranked_uploads").as(
-      executor
-        .select({
-          id: photographerUpload.id,
-          createdAt: photographerUpload.createdAt,
-          updatedAt: photographerUpload.updatedAt,
-          photographerId: photographerUpload.photographerId,
-          displayOrder: photographerUpload.displayOrder,
-          pinnedAt: photographerUpload.pinnedAt,
-          imageUrl: photographerUpload.imageUrl,
-          storageFileId: photographerUpload.storageFileId,
-          uploadRank,
-        })
-        .from(photographerUpload)
-        .where(inArray(photographerUpload.photographerId, photographerIds)),
-    );
+    // row_number() over (partition by photographer_id order by <pinned first>)
+    // <= limit. `$documentNumber` only accepts a single sort key, so sort
+    // first and keep the first N of each group (`$push` preserves order).
+    const docs = await collections.photographerUpload
+      .aggregate<PhotographerUploadDoc>(
+        [
+          { $match: { photographerId: { $in: photographerIds } } },
+          pinRankStage,
+          { $sort: { photographerId: 1, ...pinnedFirstSort } },
+          { $group: { _id: "$photographerId", uploads: { $push: "$$ROOT" } } },
+          {
+            $project: {
+              uploads: { $slice: ["$uploads", limitPerPhotographer] },
+            },
+          },
+          { $unwind: "$uploads" },
+          { $replaceRoot: { newRoot: "$uploads" } },
+          { $sort: { photographerId: 1, ...pinnedFirstSort } },
+          { $project: { _pinRank: 0 } },
+        ],
+        { session },
+      )
+      .toArray();
 
-    return executor
-      .with(rankedUploads)
-      .select({
-        id: rankedUploads.id,
-        createdAt: rankedUploads.createdAt,
-        updatedAt: rankedUploads.updatedAt,
-        photographerId: rankedUploads.photographerId,
-        displayOrder: rankedUploads.displayOrder,
-        pinnedAt: rankedUploads.pinnedAt,
-        imageUrl: rankedUploads.imageUrl,
-        storageFileId: rankedUploads.storageFileId,
-      })
-      .from(rankedUploads)
-      .where(lte(rankedUploads.uploadRank, limitPerPhotographer))
-      .orderBy(
-        asc(rankedUploads.photographerId),
-        sql`case when ${rankedUploads.pinnedAt} is not null then 0 else 1 end`,
-        sql`${rankedUploads.pinnedAt} desc nulls last`,
-        asc(rankedUploads.displayOrder),
-        asc(rankedUploads.createdAt),
-      );
+    return docs.map(toRecord);
   },
 
   async updateById(
     id: string,
     data: UpdatePhotographerUploadData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerUploadRecord | null> {
-    const [record] = await executor
-      .update(photographerUpload)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(photographerUpload.id, id))
-      .returning();
+    const doc = await collections.photographerUpload.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          ...definedFields(data),
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after", session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async getCountByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<number> {
-    const [result] = await executor
-      .select({ count: sql<number>`count(*)`.mapWith(Number) })
-      .from(photographerUpload)
-      .where(eq(photographerUpload.photographerId, photographerId));
-
-    return result?.count ?? 0;
+    return collections.photographerUpload.countDocuments(
+      { photographerId },
+      { session },
+    );
   },
 
-  async getTotalCount(executor: DBClient = db): Promise<number> {
-    const [result] = await executor
-      .select({ count: sql<number>`count(*)`.mapWith(Number) })
-      .from(photographerUpload);
-
-    return result?.count ?? 0;
+  async getTotalCount(session?: DBClient): Promise<number> {
+    return collections.photographerUpload.countDocuments({}, { session });
   },
 };

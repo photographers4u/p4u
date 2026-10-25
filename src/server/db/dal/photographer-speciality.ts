@@ -1,13 +1,22 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
-import { photographerSpeciality, speciality } from "@/server/db/schema";
+import type { Document } from "mongodb";
+import { collections, type DBClient } from "@/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "@/server/db/helpers/base-column";
+import {
+  type RecordOf,
+  textSortCollation,
+  toRecord,
+} from "@/server/db/helpers/mongo";
+import {
+  COLLECTIONS,
+  type PhotographerSpecialityDoc,
+} from "@/server/db/schema";
 
-type DBClient = DBExecutor | DBTransaction;
-
-export type PhotographerSpecialityRecord =
-  typeof photographerSpeciality.$inferSelect;
+export type PhotographerSpecialityRecord = RecordOf<PhotographerSpecialityDoc>;
 export type CreatePhotographerSpecialityData = Omit<
-  typeof photographerSpeciality.$inferInsert,
+  PhotographerSpecialityRecord,
   "id" | "createdAt" | "updatedAt"
 >;
 
@@ -19,133 +28,172 @@ export type PhotographerSpecialityDetailsRecord = {
   startingPrice: number;
 };
 
+// photographer_speciality INNER JOIN speciality
+function joinSpecialityDetails(sort: Document): Document[] {
+  return [
+    {
+      $lookup: {
+        from: COLLECTIONS.speciality,
+        localField: "specialityId",
+        foreignField: "_id",
+        as: "speciality",
+      },
+    },
+    { $unwind: "$speciality" },
+    {
+      $project: {
+        _id: 0,
+        id: "$_id",
+        name: "$speciality.name",
+        photographerId: 1,
+        specialityId: 1,
+        startingPrice: 1,
+      },
+    },
+    { $sort: sort },
+  ];
+}
+
 export const photographerSpecialityDal = {
   async createMany(
     data: CreatePhotographerSpecialityData[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerSpecialityRecord[]> {
     if (data.length === 0) {
       return [];
     }
 
-    return executor.insert(photographerSpeciality).values(data).returning();
+    const now = new Date();
+    const docs: PhotographerSpecialityDoc[] = data.map((row) => ({
+      ...primaryKeyFields(),
+      ...timestampFields(now),
+      photographerId: row.photographerId,
+      specialityId: row.specialityId,
+      startingPrice: row.startingPrice,
+    }));
+
+    await collections.photographerSpeciality.insertMany(docs, { session });
+
+    return docs.map(toRecord);
   },
 
   async deleteAllByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerSpecialityRecord[]> {
-    return executor
-      .delete(photographerSpeciality)
-      .where(eq(photographerSpeciality.photographerId, photographerId))
-      .returning();
+    const docs = await collections.photographerSpeciality
+      .find({ photographerId }, { session })
+      .toArray();
+
+    if (docs.length > 0) {
+      await collections.photographerSpeciality.deleteMany(
+        { _id: { $in: docs.map((doc) => doc._id) } },
+        { session },
+      );
+    }
+
+    return docs.map(toRecord);
   },
 
   async getByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerSpecialityDetailsRecord[]> {
-    return executor
-      .select({
-        id: photographerSpeciality.id,
-        name: speciality.name,
-        photographerId: photographerSpeciality.photographerId,
-        specialityId: photographerSpeciality.specialityId,
-        startingPrice: photographerSpeciality.startingPrice,
-      })
-      .from(photographerSpeciality)
-      .innerJoin(
-        speciality,
-        eq(photographerSpeciality.specialityId, speciality.id),
+    return collections.photographerSpeciality
+      .aggregate<PhotographerSpecialityDetailsRecord>(
+        [{ $match: { photographerId } }, ...joinSpecialityDetails({ name: 1 })],
+        { collation: textSortCollation, session },
       )
-      .where(eq(photographerSpeciality.photographerId, photographerId))
-      .orderBy(asc(speciality.name));
+      .toArray();
   },
 
   async getByPhotographerIds(
     photographerIds: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerSpecialityDetailsRecord[]> {
     if (photographerIds.length === 0) {
       return [];
     }
 
-    return executor
-      .select({
-        id: photographerSpeciality.id,
-        name: speciality.name,
-        photographerId: photographerSpeciality.photographerId,
-        specialityId: photographerSpeciality.specialityId,
-        startingPrice: photographerSpeciality.startingPrice,
-      })
-      .from(photographerSpeciality)
-      .innerJoin(
-        speciality,
-        eq(photographerSpeciality.specialityId, speciality.id),
+    return collections.photographerSpeciality
+      .aggregate<PhotographerSpecialityDetailsRecord>(
+        [
+          { $match: { photographerId: { $in: photographerIds } } },
+          ...joinSpecialityDetails({ photographerId: 1, name: 1 }),
+        ],
+        { collation: textSortCollation, session },
       )
-      .where(inArray(photographerSpeciality.photographerId, photographerIds))
-      .orderBy(
-        asc(photographerSpeciality.photographerId),
-        asc(speciality.name),
-      );
+      .toArray();
   },
 
   async getByPhotographerIdAndSpecialityIds(
     photographerId: string,
     specialityIds: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerSpecialityRecord[]> {
     if (specialityIds.length === 0) {
       return [];
     }
 
-    return executor
-      .select()
-      .from(photographerSpeciality)
-      .where(
-        and(
-          eq(photographerSpeciality.photographerId, photographerId),
-          inArray(photographerSpeciality.specialityId, specialityIds),
-        ),
-      );
+    const docs = await collections.photographerSpeciality
+      .find(
+        { photographerId, specialityId: { $in: specialityIds } },
+        { session },
+      )
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getPhotographerIdsBySpecialityIds(
     specialityIds: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<string[]> {
     if (specialityIds.length === 0) {
       return [];
     }
 
-    const rows = await executor
-      .select({
-        photographerId: photographerSpeciality.photographerId,
-      })
-      .from(photographerSpeciality)
-      .where(inArray(photographerSpeciality.specialityId, specialityIds))
-      .orderBy(asc(photographerSpeciality.photographerId));
+    const photographerIds = await collections.photographerSpeciality.distinct(
+      "photographerId",
+      { specialityId: { $in: specialityIds } },
+      { session },
+    );
 
-    return Array.from(new Set(rows.map((row) => row.photographerId)));
+    return photographerIds.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   },
 
   async getTopSpecialities(
     limit: number,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<{ id: string; name: string; count: number }[]> {
-    return executor
-      .select({
-        id: photographerSpeciality.specialityId,
-        name: speciality.name,
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographerSpeciality)
-      .innerJoin(
-        speciality,
-        eq(photographerSpeciality.specialityId, speciality.id),
+    return collections.photographerSpeciality
+      .aggregate<{ id: string; name: string; count: number }>(
+        [
+          { $group: { _id: "$specialityId", count: { $sum: 1 } } },
+          // INNER JOIN speciality
+          {
+            $lookup: {
+              from: COLLECTIONS.speciality,
+              localField: "_id",
+              foreignField: "_id",
+              as: "speciality",
+            },
+          },
+          { $unwind: "$speciality" },
+          // Ties are unordered in Postgres too; sort by name to be stable.
+          { $sort: { count: -1, "speciality.name": 1 } },
+          { $limit: limit },
+          {
+            $project: {
+              _id: 0,
+              id: "$_id",
+              name: "$speciality.name",
+              count: 1,
+            },
+          },
+        ],
+        { session },
       )
-      .groupBy(photographerSpeciality.specialityId, speciality.name)
-      .orderBy(desc(sql`count(*)`))
-      .limit(limit);
+      .toArray();
   },
 };

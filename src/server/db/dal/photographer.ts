@@ -1,37 +1,34 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gte,
-  ilike,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  or,
-  sql,
-} from "drizzle-orm";
+import type { Document, Filter } from "mongodb";
 import {
   DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
   type PublicPhotographerExploreFilters,
   type PublicPhotographerExploreSort,
 } from "@/lib/public-photographer-explore";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
+import { collections, type DBClient } from "@/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "@/server/db/helpers/base-column";
 import {
   type DashboardSeriesPoint,
   type DashboardTimeBucket,
-  dateTruncExpression,
+  seriesStages,
 } from "@/server/db/helpers/date-bucket";
-import { photographer, photographerContact } from "@/server/db/schema";
+import {
+  definedFields,
+  escapeRegex,
+  type RecordOf,
+  textSortCollation,
+  toRecord,
+} from "@/server/db/helpers/mongo";
+import { COLLECTIONS, type PhotographerDoc } from "@/server/db/schema";
 import {
   type AdminPhotographerListCityFilter,
   type AdminPhotographerListOnboardingStepFilter,
   type AdminPhotographerListSort,
   type AdminPhotographerListStatusFilter,
-  type PhotographerWorkflowStatus,
   PHOTOGRAPHER_STALE_THRESHOLD_DAYS,
+  type PhotographerWorkflowStatus,
 } from "@/zod/schema/photographer";
 
 const STALE_PHOTOGRAPHER_STATUSES: PhotographerWorkflowStatus[] = [
@@ -40,13 +37,9 @@ const STALE_PHOTOGRAPHER_STATUSES: PhotographerWorkflowStatus[] = [
   "on_hold",
 ];
 
-type DBClient = DBExecutor | DBTransaction;
-
-export type PhotographerRecord = typeof photographer.$inferSelect;
-export type CreatePhotographerData = Omit<
-  typeof photographer.$inferInsert,
-  "id" | "createdAt" | "updatedAt"
->;
+export type PhotographerRecord = RecordOf<PhotographerDoc>;
+export type CreatePhotographerData = Pick<PhotographerRecord, "userId"> &
+  Partial<Omit<PhotographerRecord, "id" | "createdAt" | "updatedAt">>;
 export type UpdatePhotographerData = Partial<CreatePhotographerData>;
 export type AdminPhotographerListFilters = {
   query?: string;
@@ -94,7 +87,37 @@ export type AdminPhotographerListRow = {
   contactIsPublic: boolean | null;
 };
 
-function buildAdminPhotographerListWhere({
+// `case coalesce(status, 'draft') when 'pending_verification' then 0 ... else 4 end`
+const reviewQueuePriority = [
+  ["pending_verification", 0],
+  ["submitted", 0],
+  ["draft", 1],
+  ["on_hold", 2],
+  ["rejected", 3],
+] as const;
+const reviewQueueDefaultPriority = 4;
+
+const toPhotographerRecord = (doc: PhotographerDoc): PhotographerRecord =>
+  toRecord(doc);
+
+function containsPattern(value: string) {
+  return { $regex: escapeRegex(value), $options: "i" };
+}
+
+// photographer LEFT JOIN photographer_contact
+const joinContactStages: Document[] = [
+  {
+    $lookup: {
+      from: COLLECTIONS.photographerContact,
+      localField: "_id",
+      foreignField: "photographerId",
+      as: "contact",
+    },
+  },
+  { $unwind: { path: "$contact", preserveNullAndEmptyArrays: true } },
+];
+
+function buildAdminPhotographerListStages({
   query,
   status,
   city,
@@ -102,43 +125,33 @@ function buildAdminPhotographerListWhere({
   createdFrom,
   createdTo,
   stale,
-}: AdminPhotographerListFilters) {
-  const conditions = [];
+}: AdminPhotographerListFilters): Document[] {
+  const conditions: Filter<PhotographerDoc>[] = [];
   const trimmedQuery = query?.trim();
 
   if (status && status !== "all") {
     conditions.push(
       status === "draft"
-        ? or(eq(photographer.status, "draft"), isNull(photographer.status))
-        : eq(photographer.status, status),
-    );
-  }
-
-  if (trimmedQuery) {
-    const searchPattern = `%${trimmedQuery}%`;
-
-    conditions.push(
-      or(
-        ilike(photographer.name, searchPattern),
-        ilike(photographerContact.email, searchPattern),
-      ),
+        ? { $or: [{ status: "draft" }, { status: null }] }
+        : { status },
     );
   }
 
   if (city && city !== "all") {
-    conditions.push(eq(photographer.locationCity, city));
+    conditions.push({ locationCity: city });
   }
 
   if (onboardingStep && onboardingStep !== "all") {
-    conditions.push(eq(photographer.onboardingStep, onboardingStep));
+    conditions.push({ onboardingStep });
   }
 
-  if (createdFrom) {
-    conditions.push(gte(photographer.createdAt, createdFrom));
-  }
-
-  if (createdTo) {
-    conditions.push(lte(photographer.createdAt, createdTo));
+  if (createdFrom || createdTo) {
+    conditions.push({
+      createdAt: {
+        ...(createdFrom ? { $gte: createdFrom } : {}),
+        ...(createdTo ? { $lte: createdTo } : {}),
+      },
+    });
   }
 
   if (stale) {
@@ -146,145 +159,198 @@ function buildAdminPhotographerListWhere({
       Date.now() - PHOTOGRAPHER_STALE_THRESHOLD_DAYS * 24 * 60 * 60 * 1000,
     );
 
-    conditions.push(
-      and(
-        inArray(photographer.status, STALE_PHOTOGRAPHER_STATUSES),
-        lt(photographer.updatedAt, staleBefore),
-      ),
-    );
+    conditions.push({
+      status: { $in: STALE_PHOTOGRAPHER_STATUSES },
+      updatedAt: { $lt: staleBefore },
+    });
   }
 
-  if (conditions.length === 0) {
-    return undefined;
+  const stages: Document[] =
+    conditions.length > 0 ? [{ $match: { $and: conditions } }] : [];
+
+  stages.push(...joinContactStages);
+
+  if (trimmedQuery) {
+    stages.push({
+      $match: {
+        $or: [
+          { name: containsPattern(trimmedQuery) },
+          { "contact.email": containsPattern(trimmedQuery) },
+        ],
+      },
+    });
   }
 
-  return and(...conditions);
+  return stages;
 }
 
-function buildPublicPhotographerExploreWhere({
+/** Returns `null` when the filter can never match (the old `sql\`false\``). */
+function buildPublicPhotographerExploreFilter({
   experience,
   location,
   photographerIds,
   query,
-}: PublicPhotographerExploreListFilters) {
+}: PublicPhotographerExploreListFilters): Filter<PhotographerDoc> | null {
   if (photographerIds && photographerIds.length === 0) {
-    return sql`false`;
+    return null;
   }
 
-  const conditions = [eq(photographer.isPublished, true)];
+  const filter: Filter<PhotographerDoc> = { isPublished: true };
   const trimmedQuery = query?.trim();
 
   if (trimmedQuery) {
-    conditions.push(ilike(photographer.name, `%${trimmedQuery}%`));
+    filter.name = containsPattern(trimmedQuery);
   }
 
   if (experience) {
-    conditions.push(eq(photographer.experienceYears, experience));
+    filter.experienceYears = experience;
   }
 
   if (location) {
-    conditions.push(eq(photographer.locationCity, location));
+    filter.locationCity = location;
   }
 
   if (photographerIds) {
-    conditions.push(inArray(photographer.id, photographerIds));
+    filter._id = { $in: photographerIds };
   }
 
-  return and(...conditions);
+  return filter;
+}
+
+function getPublicExploreSort(sort: PublicPhotographerExploreSort): Document {
+  switch (sort) {
+    case "oldest":
+      return { createdAt: 1, updatedAt: 1, _id: 1 };
+    case "name_asc":
+      return { _sortName: 1, createdAt: -1, _id: 1 };
+    case "name_desc":
+      return { _sortName: -1, createdAt: -1, _id: -1 };
+    default:
+      return { createdAt: -1, updatedAt: -1, _id: -1 };
+  }
+}
+
+function getAdminListSort(sort: AdminPhotographerListSort): Document {
+  switch (sort) {
+    case "updated_asc":
+      return { updatedAt: 1, createdAt: 1, _id: 1 };
+    case "created_desc":
+      return { createdAt: -1, updatedAt: -1, _id: -1 };
+    case "created_asc":
+      return { createdAt: 1, updatedAt: 1, _id: 1 };
+    case "name_asc":
+      return { _sortName: 1, updatedAt: -1, _id: 1 };
+    case "name_desc":
+      return { _sortName: -1, updatedAt: -1, _id: -1 };
+    case "updated_desc":
+      return { updatedAt: -1, createdAt: -1, _id: -1 };
+    default:
+      return { _reviewPriority: 1, updatedAt: -1, _id: -1 };
+  }
 }
 
 export const photographerDal = {
   async create(
     data: CreatePhotographerData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord | null> {
-    const [record] = await executor
-      .insert(photographer)
-      .values(data)
-      .returning();
+    const doc: PhotographerDoc = {
+      ...primaryKeyFields(),
+      ...timestampFields(),
+      slug: null,
+      name: null,
+      avatar: null,
+      bio: null,
+      instagramReelUrl: null,
+      youtubeVideoUrl: null,
+      locationCity: null,
+      locationCountry: "india",
+      experienceYears: null,
+      onboardingStep: 1,
+      isPublished: false,
+      isFeatured: false,
+      status: "draft",
+      rejectionReason: null,
+      reviewedBy: null,
+      reviewedAt: null,
+      ...definedFields(data),
+    };
 
-    return record ?? null;
+    await collections.photographer.insertOne(doc, { session });
+
+    return toPhotographerRecord(doc);
   },
 
   async getById(
     id: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographer)
-      .where(eq(photographer.id, id));
+    const doc = await collections.photographer.findOne(
+      { _id: id },
+      { session },
+    );
 
-    return record ?? null;
+    return doc ? toPhotographerRecord(doc) : null;
   },
 
   async getByUserId(
     userId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographer)
-      .where(eq(photographer.userId, userId));
+    const doc = await collections.photographer.findOne({ userId }, { session });
 
-    return record ?? null;
+    return doc ? toPhotographerRecord(doc) : null;
   },
 
   async getBySlug(
     slug: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographer)
-      .where(eq(photographer.slug, slug));
+    const doc = await collections.photographer.findOne({ slug }, { session });
 
-    return record ?? null;
+    return doc ? toPhotographerRecord(doc) : null;
   },
 
-  async getAll(executor: DBClient = db): Promise<PhotographerRecord[]> {
-    return executor
-      .select()
-      .from(photographer)
-      .orderBy(desc(photographer.createdAt));
+  async getAll(session?: DBClient): Promise<PhotographerRecord[]> {
+    const docs = await collections.photographer
+      .find({}, { session })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    return docs.map(toPhotographerRecord);
   },
 
-  async getPublished(executor: DBClient = db): Promise<PhotographerRecord[]> {
-    return executor
-      .select()
-      .from(photographer)
-      .where(eq(photographer.isPublished, true))
-      .orderBy(desc(photographer.createdAt));
+  async getPublished(session?: DBClient): Promise<PhotographerRecord[]> {
+    const docs = await collections.photographer
+      .find({ isPublished: true }, { session })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    return docs.map(toPhotographerRecord);
   },
 
   async getFeaturedPublished(
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord[]> {
-    return executor
-      .select()
-      .from(photographer)
-      .where(
-        and(
-          eq(photographer.isPublished, true),
-          eq(photographer.isFeatured, true),
-        ),
-      )
-      .orderBy(desc(photographer.updatedAt));
+    const docs = await collections.photographer
+      .find({ isPublished: true, isFeatured: true }, { session })
+      .sort({ updatedAt: -1 })
+      .toArray();
+
+    return docs.map(toPhotographerRecord);
   },
 
   async countPublishedExploreList(
     filters: PublicPhotographerExploreListFilters = {},
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<number> {
-    const whereClause = buildPublicPhotographerExploreWhere(filters);
-    const [result] = await executor
-      .select({
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographer)
-      .where(whereClause);
+    const filter = buildPublicPhotographerExploreFilter(filters);
 
-    return result?.count ?? 0;
+    if (!filter) {
+      return 0;
+    }
+
+    return collections.photographer.countDocuments(filter, { session });
   },
 
   async getPublishedExplorePage(
@@ -297,72 +363,57 @@ export const photographerDal = {
       query,
       sort = DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
     }: PublicPhotographerExplorePageQuery,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord[]> {
-    const whereClause = buildPublicPhotographerExploreWhere({
+    const filter = buildPublicPhotographerExploreFilter({
       experience,
       location,
       photographerIds,
       query,
     });
-    const normalizedName = sql<string>`lower(coalesce(${photographer.name}, ''))`;
-    const baseQuery = executor.select().from(photographer).where(whereClause);
 
-    switch (sort as PublicPhotographerExploreSort) {
-      case "oldest":
-        return baseQuery
-          .orderBy(
-            asc(photographer.createdAt),
-            asc(photographer.updatedAt),
-            asc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "name_asc":
-        return baseQuery
-          .orderBy(
-            asc(normalizedName),
-            desc(photographer.createdAt),
-            asc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "name_desc":
-        return baseQuery
-          .orderBy(
-            desc(normalizedName),
-            desc(photographer.createdAt),
-            desc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      default:
-        return baseQuery
-          .orderBy(
-            desc(photographer.createdAt),
-            desc(photographer.updatedAt),
-            desc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
+    if (!filter) {
+      return [];
     }
+
+    const docs = await collections.photographer
+      .aggregate<PhotographerDoc>(
+        [
+          { $match: filter },
+          // lower(coalesce(name, ''))
+          {
+            $addFields: {
+              _sortName: { $toLower: { $ifNull: ["$name", ""] } },
+            },
+          },
+          {
+            $sort: getPublicExploreSort(sort as PublicPhotographerExploreSort),
+          },
+          { $skip: offset },
+          { $limit: limit },
+          { $project: { _sortName: 0 } },
+        ],
+        { collation: textSortCollation, session },
+      )
+      .toArray();
+
+    return docs.map(toPhotographerRecord);
   },
 
   async getPublishedByIds(
     ids: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord[]> {
     if (ids.length === 0) {
       return [];
     }
 
-    const rows = await executor
-      .select()
-      .from(photographer)
-      .where(
-        and(inArray(photographer.id, ids), eq(photographer.isPublished, true)),
-      );
-    const rowMap = new Map(rows.map((row) => [row.id, row]));
+    const docs = await collections.photographer
+      .find({ _id: { $in: ids }, isPublished: true }, { session })
+      .toArray();
+    const rowMap = new Map(
+      docs.map((doc) => [doc._id, toPhotographerRecord(doc)]),
+    );
 
     return ids.flatMap((id) => {
       const record = rowMap.get(id);
@@ -372,20 +423,14 @@ export const photographerDal = {
 
   async countAdminList(
     filters: AdminPhotographerListFilters = {},
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<number> {
-    const whereClause = buildAdminPhotographerListWhere(filters);
-    const baseQuery = executor
-      .select({
-        count: sql<number>`count(distinct ${photographer.id})`.mapWith(Number),
-      })
-      .from(photographer)
-      .leftJoin(
-        photographerContact,
-        eq(photographerContact.photographerId, photographer.id),
-      );
-    const query = whereClause ? baseQuery.where(whereClause) : baseQuery;
-    const [result] = await query;
+    const [result] = await collections.photographer
+      .aggregate<{ count: number }>(
+        [...buildAdminPhotographerListStages(filters), { $count: "count" }],
+        { session },
+      )
+      .toArray();
 
     return result?.count ?? 0;
   },
@@ -403,9 +448,10 @@ export const photographerDal = {
       createdTo,
       stale,
     }: AdminPhotographerListQuery,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<AdminPhotographerListRow[]> {
-    const whereClause = buildAdminPhotographerListWhere({
+    const normalizedStatus = { $ifNull: ["$status", "draft"] };
+    const filters = {
       query,
       status,
       city,
@@ -413,167 +459,157 @@ export const photographerDal = {
       createdFrom,
       createdTo,
       stale,
-    });
-    const reviewPriority = sql<number>`case
-      when coalesce(${photographer.status}, 'draft') = 'pending_verification' then 0
-      when coalesce(${photographer.status}, 'draft') = 'submitted' then 0
-      when coalesce(${photographer.status}, 'draft') = 'draft' then 1
-      when coalesce(${photographer.status}, 'draft') = 'on_hold' then 2
-      when coalesce(${photographer.status}, 'draft') = 'rejected' then 3
-      else 4
-    end`;
-    const normalizedName = sql<string>`coalesce(${photographer.name}, '')`;
-    const baseQuery = executor
-      .select({
-        id: photographer.id,
-        userId: photographer.userId,
-        name: photographer.name,
-        avatar: photographer.avatar,
-        locationCity: photographer.locationCity,
-        onboardingStep: photographer.onboardingStep,
-        isPublished: photographer.isPublished,
-        isFeatured: photographer.isFeatured,
-        status: photographer.status,
-        rejectionReason: photographer.rejectionReason,
-        reviewedAt: photographer.reviewedAt,
-        createdAt: photographer.createdAt,
-        updatedAt: photographer.updatedAt,
-        contactEmail: photographerContact.email,
-        contactEmailVerified: photographerContact.emailVerified,
-        contactPhone: photographerContact.phone,
-        contactIsPublic: photographerContact.isPublic,
-      })
-      .from(photographer)
-      .leftJoin(
-        photographerContact,
-        eq(photographerContact.photographerId, photographer.id),
-      );
-    const filteredQuery = whereClause
-      ? baseQuery.where(whereClause)
-      : baseQuery;
+    };
 
-    switch (sort) {
-      case "updated_asc":
-        return filteredQuery
-          .orderBy(
-            asc(photographer.updatedAt),
-            asc(photographer.createdAt),
-            asc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "created_desc":
-        return filteredQuery
-          .orderBy(
-            desc(photographer.createdAt),
-            desc(photographer.updatedAt),
-            desc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "created_asc":
-        return filteredQuery
-          .orderBy(
-            asc(photographer.createdAt),
-            asc(photographer.updatedAt),
-            asc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "name_asc":
-        return filteredQuery
-          .orderBy(
-            asc(normalizedName),
-            desc(photographer.updatedAt),
-            asc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "name_desc":
-        return filteredQuery
-          .orderBy(
-            desc(normalizedName),
-            desc(photographer.updatedAt),
-            desc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      case "updated_desc":
-        return filteredQuery
-          .orderBy(
-            desc(photographer.updatedAt),
-            desc(photographer.createdAt),
-            desc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-      default:
-        return filteredQuery
-          .orderBy(
-            reviewPriority,
-            desc(photographer.updatedAt),
-            desc(photographer.id),
-          )
-          .limit(limit)
-          .offset(offset);
-    }
+    return collections.photographer
+      .aggregate<AdminPhotographerListRow>(
+        [
+          ...buildAdminPhotographerListStages(filters),
+          {
+            $addFields: {
+              _reviewPriority: {
+                $switch: {
+                  branches: reviewQueuePriority.map(([value, priority]) => ({
+                    case: { $eq: [normalizedStatus, value] },
+                    // biome-ignore lint/suspicious/noThenProperty: MongoDB $switch branch syntax
+                    then: priority,
+                  })),
+                  default: reviewQueueDefaultPriority,
+                },
+              },
+              // coalesce(name, '')
+              _sortName: { $ifNull: ["$name", ""] },
+            },
+          },
+          { $sort: getAdminListSort(sort) },
+          { $skip: offset },
+          { $limit: limit },
+          {
+            $project: {
+              _id: 0,
+              id: "$_id",
+              userId: 1,
+              name: { $ifNull: ["$name", null] },
+              avatar: { $ifNull: ["$avatar", null] },
+              locationCity: { $ifNull: ["$locationCity", null] },
+              onboardingStep: 1,
+              isPublished: 1,
+              isFeatured: 1,
+              status: { $ifNull: ["$status", null] },
+              rejectionReason: { $ifNull: ["$rejectionReason", null] },
+              reviewedAt: { $ifNull: ["$reviewedAt", null] },
+              createdAt: 1,
+              updatedAt: 1,
+              contactEmail: { $ifNull: ["$contact.email", null] },
+              contactEmailVerified: {
+                $ifNull: ["$contact.emailVerified", null],
+              },
+              contactPhone: { $ifNull: ["$contact.phone", null] },
+              contactIsPublic: { $ifNull: ["$contact.isPublic", null] },
+            },
+          },
+        ],
+        { collation: textSortCollation, session },
+      )
+      .toArray();
   },
 
   async updateById(
     id: string,
     data: UpdatePhotographerData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord | null> {
-    const [record] = await executor
-      .update(photographer)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(photographer.id, id))
-      .returning();
+    const doc = await collections.photographer.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          ...definedFields(data),
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after", session },
+    );
 
-    return record ?? null;
+    return doc ? toPhotographerRecord(doc) : null;
   },
 
   async deleteById(
     id: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord | null> {
-    const [record] = await executor
-      .delete(photographer)
-      .where(eq(photographer.id, id))
-      .returning();
+    const doc = await collections.photographer.findOneAndDelete(
+      { _id: id },
+      { session },
+    );
 
-    return record ?? null;
+    return doc ? toPhotographerRecord(doc) : null;
+  },
+
+  /**
+   * Takes a write lock on the photographer document for the rest of the
+   * transaction - the `SELECT ... FOR UPDATE` equivalent. Concurrent
+   * transactions touching the same document hit a write conflict and are
+   * retried by `withTransaction`.
+   */
+  async lockById(id: string, session: DBClient) {
+    await collections.photographer.updateOne(
+      { _id: id },
+      { $inc: { _lock: 1 } },
+      { session },
+    );
   },
 
   async getDashboardTotals(
     { since }: { since: Date },
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<{
     total: number;
     published: number;
     featured: number;
     avgReviewTurnaroundDays: number | null;
   }> {
-    const sinceIso = since.toISOString();
-    const [result] = await executor
-      .select({
-        total: sql<number>`count(*)`.mapWith(Number),
-        published:
-          sql<number>`count(*) filter (where ${photographer.isPublished})`.mapWith(
-            Number,
-          ),
-        featured:
-          sql<number>`count(*) filter (where ${photographer.isFeatured})`.mapWith(
-            Number,
-          ),
-        avgReviewTurnaroundDays: sql`avg(extract(epoch from (${photographer.reviewedAt} - ${photographer.createdAt})) / 86400) filter (where ${photographer.reviewedAt} is not null and ${photographer.createdAt} >= ${sinceIso}::timestamptz)`.mapWith(
-          (value: string | null) => (value === null ? null : Number(value)),
-        ),
-      })
-      .from(photographer);
+    const [result] = await collections.photographer
+      .aggregate<{
+        total: number;
+        published: number;
+        featured: number;
+        avgReviewTurnaroundDays: number | null;
+      }>(
+        [
+          {
+            $group: {
+              _id: null,
+              total: { $sum: 1 },
+              published: { $sum: { $cond: ["$isPublished", 1, 0] } },
+              featured: { $sum: { $cond: ["$isFeatured", 1, 0] } },
+              // avg((reviewed_at - created_at) in days) filter (where reviewed
+              // and created since) - $avg skips the nulls, like the filter.
+              avgReviewTurnaroundDays: {
+                $avg: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: [{ $ifNull: ["$reviewedAt", null] }, null] },
+                        { $gte: ["$createdAt", since] },
+                      ],
+                    },
+                    {
+                      $divide: [
+                        { $subtract: ["$reviewedAt", "$createdAt"] },
+                        86_400_000,
+                      ],
+                    },
+                    null,
+                  ],
+                },
+              },
+            },
+          },
+          { $project: { _id: 0 } },
+        ],
+        { session },
+      )
+      .toArray();
 
     return (
       result ?? {
@@ -585,92 +621,103 @@ export const photographerDal = {
     );
   },
 
-  async getStatusCounts(executor: DBClient = db): Promise<
-    { status: PhotographerWorkflowStatus; count: number }[]
-  > {
-    const normalizedStatus = sql<PhotographerWorkflowStatus>`coalesce(${photographer.status}, 'draft')`;
-
-    return executor
-      .select({
-        status: normalizedStatus,
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographer)
-      .groupBy(normalizedStatus);
+  async getStatusCounts(
+    session?: DBClient,
+  ): Promise<{ status: PhotographerWorkflowStatus; count: number }[]> {
+    return collections.photographer
+      .aggregate<{ status: PhotographerWorkflowStatus; count: number }>(
+        [
+          {
+            $group: {
+              _id: { $ifNull: ["$status", "draft"] },
+              count: { $sum: 1 },
+            },
+          },
+          { $project: { _id: 0, status: "$_id", count: 1 } },
+        ],
+        { session },
+      )
+      .toArray();
   },
 
   async getCityCounts(
     limit: number,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<{ city: string; count: number }[]> {
-    const rows = await executor
-      .select({
-        city: photographer.locationCity,
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographer)
-      .where(isNotNull(photographer.locationCity))
-      .groupBy(photographer.locationCity)
-      .orderBy(desc(sql`count(*)`))
-      .limit(limit);
+    const rows = await collections.photographer
+      .aggregate<{ city: string | null; count: number }>(
+        [
+          { $match: { locationCity: { $ne: null } } },
+          { $group: { _id: "$locationCity", count: { $sum: 1 } } },
+          // Ties are unordered in Postgres too; sort by name to be stable.
+          { $sort: { count: -1, _id: 1 } },
+          { $limit: limit },
+          { $project: { _id: 0, city: "$_id", count: 1 } },
+        ],
+        { session },
+      )
+      .toArray();
 
-    return rows.map((row) => ({ city: row.city ?? "Unknown", count: row.count }));
+    return rows.map((row) => ({
+      city: row.city ?? "Unknown",
+      count: row.count,
+    }));
   },
 
-  async getOnboardingStepCounts(executor: DBClient = db): Promise<
-    { step: PhotographerRecord["onboardingStep"]; count: number }[]
-  > {
-    return executor
-      .select({
-        step: photographer.onboardingStep,
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographer)
-      .where(
-        or(eq(photographer.status, "draft"), isNull(photographer.status)),
+  async getOnboardingStepCounts(
+    session?: DBClient,
+  ): Promise<{ step: PhotographerRecord["onboardingStep"]; count: number }[]> {
+    return collections.photographer
+      .aggregate<{ step: PhotographerRecord["onboardingStep"]; count: number }>(
+        [
+          { $match: { $or: [{ status: "draft" }, { status: null }] } },
+          { $group: { _id: "$onboardingStep", count: { $sum: 1 } } },
+          { $sort: { _id: 1 } },
+          { $project: { _id: 0, step: "$_id", count: 1 } },
+        ],
+        { session },
       )
-      .groupBy(photographer.onboardingStep)
-      .orderBy(asc(photographer.onboardingStep));
+      .toArray();
   },
 
   async getSignupSeries(
     { bucket, since }: { bucket: DashboardTimeBucket; since: Date },
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<DashboardSeriesPoint[]> {
-    const bucketExpr = dateTruncExpression(bucket, photographer.createdAt);
-
-    return executor
-      .select({
-        bucket: bucketExpr,
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographer)
-      .where(gte(photographer.createdAt, since))
-      .groupBy(bucketExpr)
-      .orderBy(asc(bucketExpr));
+    return collections.photographer
+      .aggregate<DashboardSeriesPoint>(
+        [
+          { $match: { createdAt: { $gte: since } } },
+          ...seriesStages(bucket, "createdAt"),
+        ],
+        { session },
+      )
+      .toArray();
   },
 
   async getRecentlyCreated(
     limit: number,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord[]> {
-    return executor
-      .select()
-      .from(photographer)
-      .orderBy(desc(photographer.createdAt))
-      .limit(limit);
+    const docs = await collections.photographer
+      .find({}, { session })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .toArray();
+
+    return docs.map(toPhotographerRecord);
   },
 
   async getRecentlyReviewed(
     limit: number,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerRecord[]> {
-    return executor
-      .select()
-      .from(photographer)
-      .where(isNotNull(photographer.reviewedAt))
-      .orderBy(desc(photographer.reviewedAt))
-      .limit(limit);
-  },
+    const docs = await collections.photographer
+      .find({ reviewedAt: { $ne: null } }, { session })
+      .sort({ reviewedAt: -1 })
+      .limit(limit)
+      .toArray();
 
+    return docs.map(toPhotographerRecord);
+  },
 };

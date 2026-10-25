@@ -2,7 +2,9 @@ import "dotenv/config";
 
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import postgres from "postgres";
+import { client, collections, withTransaction } from "../src/server/db";
+import { newId } from "../src/server/db/helpers/base-column";
+import { getPhotographerUploadCounts } from "./lib/photographer-upload-counts";
 
 /**
  * Top up photographers that were partially imported — they have an avatar and
@@ -15,7 +17,7 @@ import postgres from "postgres";
  *     display_order = N, N+1, ... up to MAX_POSTS total.
  *   - set avatar only if currently null.
  *
- * Re-hosts to ImageKit, same as the main import. RAW SQL.
+ * Re-hosts to ImageKit, same as the main import.
  *
  * Usage:
  *   pnpm tsx scripts/topup-partial-uploads.ts --dry-run
@@ -24,7 +26,8 @@ import postgres from "postgres";
  */
 
 const JSON_PATH = path.join("scripts", "data", "instagram-profiles.json");
-const IMAGEKIT_UPLOAD_ENDPOINT = "https://upload.imagekit.io/api/v1/files/upload";
+const IMAGEKIT_UPLOAD_ENDPOINT =
+  "https://upload.imagekit.io/api/v1/files/upload";
 const PORTFOLIO_FOLDER = "/photographers4u/photographers/portfolio";
 const AVATAR_FOLDER = "/photographers4u/photographers/avatar";
 const MAX_POSTS = 12;
@@ -44,7 +47,9 @@ function normalizeHandle(input: string): string {
   return v.trim();
 }
 
-const ONLY_HANDLE = onlyArg ? normalizeHandle(onlyArg.slice("--only=".length)) : null;
+const ONLY_HANDLE = onlyArg
+  ? normalizeHandle(onlyArg.slice("--only=".length))
+  : null;
 
 type ScrapedProfile = {
   username?: string;
@@ -63,11 +68,15 @@ function loadProfilesByHandle() {
       ? (parsed[0] as unknown[])
       : (parsed as unknown[]);
 
-  const byHandle = new Map<string, { avatarUrl: string | null; postUrls: string[] }>();
+  const byHandle = new Map<
+    string,
+    { avatarUrl: string | null; postUrls: string[] }
+  >();
   for (const entry of list) {
     const p = entry as ScrapedProfile;
     const profileUrl = p.url ?? p.inputUrl;
-    const username = p.username ?? (profileUrl ? normalizeHandle(profileUrl) : undefined);
+    const username =
+      p.username ?? (profileUrl ? normalizeHandle(profileUrl) : undefined);
     if (!username) continue;
     const handle = normalizeHandle(username);
     if (!handle || byHandle.has(handle)) continue;
@@ -89,11 +98,19 @@ function imagekitAuthHeader(): string {
   return `Basic ${Buffer.from(`${key}:`).toString("base64")}`;
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number, attempts = 2): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  attempts = 2,
+): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      return await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
     } catch (err) {
       lastErr = err;
     }
@@ -101,19 +118,36 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
-async function rehostToImageKit(sourceUrl: string, handle: string, kind: "avatar" | "portfolio") {
-  const res = await fetchWithTimeout(sourceUrl, { cache: "no-store" }, DOWNLOAD_TIMEOUT_MS);
+async function rehostToImageKit(
+  sourceUrl: string,
+  handle: string,
+  kind: "avatar" | "portfolio",
+) {
+  const res = await fetchWithTimeout(
+    sourceUrl,
+    { cache: "no-store" },
+    DOWNLOAD_TIMEOUT_MS,
+  );
   if (!res.ok) throw new Error(`download failed (${res.status})`);
   const contentType = res.headers.get("content-type") ?? "image/jpeg";
-  const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
+  const ext = contentType.includes("png")
+    ? "png"
+    : contentType.includes("webp")
+      ? "webp"
+      : "jpg";
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.length === 0) throw new Error("downloaded image is empty");
 
-  const prefix = kind === "avatar" ? "photographer-avatar" : "photographer-portfolio";
+  const prefix =
+    kind === "avatar" ? "photographer-avatar" : "photographer-portfolio";
   const folder = kind === "avatar" ? AVATAR_FOLDER : PORTFOLIO_FOLDER;
 
   const form = new FormData();
-  form.set("file", new Blob([buffer], { type: contentType }), `ig-${handle}-${Date.now()}.${ext}`);
+  form.set(
+    "file",
+    new Blob([buffer], { type: contentType }),
+    `ig-${handle}-${Date.now()}.${ext}`,
+  );
   form.set("fileName", `${prefix}-${handle}-${Date.now()}.${ext}`);
   form.set("folder", folder);
   form.set("tags", `photographers4u,instagram-import,topup,${kind},${handle}`);
@@ -121,47 +155,55 @@ async function rehostToImageKit(sourceUrl: string, handle: string, kind: "avatar
 
   const upload = await fetchWithTimeout(
     IMAGEKIT_UPLOAD_ENDPOINT,
-    { method: "POST", headers: { Authorization: imagekitAuthHeader() }, body: form, cache: "no-store" },
+    {
+      method: "POST",
+      headers: { Authorization: imagekitAuthHeader() },
+      body: form,
+      cache: "no-store",
+    },
     UPLOAD_TIMEOUT_MS,
   );
-  const payload = (await upload.json().catch(() => null)) as { url?: string; fileId?: string; message?: string } | null;
+  const payload = (await upload.json().catch(() => null)) as {
+    url?: string;
+    fileId?: string;
+    message?: string;
+  } | null;
   if (!upload.ok || !payload?.url || !payload?.fileId) {
-    throw new Error(`ImageKit upload failed: ${payload?.message ?? upload.status}`);
+    throw new Error(
+      `ImageKit upload failed: ${payload?.message ?? upload.status}`,
+    );
   }
   return { url: payload.url, fileId: payload.fileId };
 }
 
 async function main() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error("DATABASE_URL is required");
   if (!DRY_RUN) imagekitAuthHeader();
 
   const json = loadProfilesByHandle();
-  const sql = postgres(connectionString, { prepare: false, max: 1 });
 
-  const summary = { toppedUp: 0, postsAdded: 0, avatarsSet: 0, skipped: 0, failed: [] as string[] };
+  const summary = {
+    toppedUp: 0,
+    postsAdded: 0,
+    avatarsSet: 0,
+    skipped: 0,
+    failed: [] as string[],
+  };
 
   try {
     // Find candidates: avatar OR uploads present, but uploads < MAX_POSTS.
-    const rows = await sql<
-      { id: string; instagram_reel_url: string | null; avatar: string | null; upload_count: number }[]
-    >`
-      select p.id, p.instagram_reel_url, p.avatar,
-             (select count(*)::int from app_photographer_upload up where up.photographer_id = p.id) as upload_count
-      from app_photographer p
-      where (p.avatar is not null
-             or exists (select 1 from app_photographer_upload up where up.photographer_id = p.id))
-    `;
+    const rows = (await getPhotographerUploadCounts()).filter(
+      (row) => row.avatar !== null || row.uploadCount > 0,
+    );
 
     for (const row of rows) {
-      if (!row.instagram_reel_url) continue;
-      const handle = normalizeHandle(row.instagram_reel_url);
+      if (!row.instagramReelUrl) continue;
+      const handle = normalizeHandle(row.instagramReelUrl);
       if (ONLY_HANDLE && handle !== ONLY_HANDLE) continue;
 
       const src = json.get(handle);
       if (!src) continue; // no JSON data for this handle
       const wantTotal = Math.min(src.postUrls.length, MAX_POSTS);
-      if (row.upload_count >= wantTotal && row.avatar) {
+      if (row.uploadCount >= wantTotal && row.avatar) {
         summary.skipped++;
         continue;
       }
@@ -170,7 +212,7 @@ async function main() {
         // Existing image_urls don't map back to instagram source URLs (re-hosted),
         // so we can't dedupe by URL. Instead we append the LAST (wantTotal - existing)
         // JSON posts, i.e. the ones beyond what was already imported.
-        const existing = row.upload_count;
+        const existing = row.uploadCount;
         const needed = wantTotal - existing;
         const toAdd = needed > 0 ? src.postUrls.slice(existing, wantTotal) : [];
 
@@ -187,8 +229,14 @@ async function main() {
         // Set avatar if missing.
         let setAvatar: { url: string } | null = null;
         if (!row.avatar && src.avatarUrl) {
-          setAvatar = await rehostToImageKit(src.avatarUrl, handle, "avatar").catch((e) => {
-            console.error(`    ~ ${handle}: avatar rehost failed (${e instanceof Error ? e.message : e})`);
+          setAvatar = await rehostToImageKit(
+            src.avatarUrl,
+            handle,
+            "avatar",
+          ).catch((e) => {
+            console.error(
+              `    ~ ${handle}: avatar rehost failed (${e instanceof Error ? e.message : e})`,
+            );
             return null;
           });
         }
@@ -198,7 +246,9 @@ async function main() {
           try {
             newRows.push(await rehostToImageKit(postUrl, handle, "portfolio"));
           } catch (err) {
-            console.error(`    ~ ${handle}: skipped one post (${err instanceof Error ? err.message : err})`);
+            console.error(
+              `    ~ ${handle}: skipped one post (${err instanceof Error ? err.message : err})`,
+            );
           }
         }
 
@@ -208,24 +258,40 @@ async function main() {
           continue;
         }
 
-        await sql.begin(async (tx) => {
+        await withTransaction(async (tx) => {
+          const now = new Date();
           if (setAvatar) {
-            await tx`update app_photographer set avatar = ${setAvatar.url}, updated_at = now() where id = ${row.id}`;
+            await collections.photographer.updateOne(
+              { _id: row.id },
+              { $set: { avatar: setAvatar.url, updatedAt: now } },
+              { session: tx },
+            );
           }
           for (let i = 0; i < newRows.length; i++) {
             const r = newRows[i];
             const order = existing + i;
-            await tx`
-              insert into app_photographer_upload (photographer_id, image_url, storage_file_id, display_order, pinned_at)
-              values (${row.id}, ${r.url}, ${r.fileId}, ${order}, ${existing === 0 && i === 0 ? tx`now()` : null})
-            `;
+            await collections.photographerUpload.insertOne(
+              {
+                _id: newId(),
+                createdAt: now,
+                updatedAt: now,
+                photographerId: row.id,
+                imageUrl: r.url,
+                storageFileId: r.fileId,
+                displayOrder: order,
+                pinnedAt: existing === 0 && i === 0 ? now : null,
+              },
+              { session: tx },
+            );
           }
         });
 
         summary.toppedUp++;
         summary.postsAdded += newRows.length;
         if (setAvatar) summary.avatarsSet++;
-        console.log(`  + ${handle}: +${newRows.length} post(s)${setAvatar ? " + avatar" : ""} (now ${existing + newRows.length})`);
+        console.log(
+          `  + ${handle}: +${newRows.length} post(s)${setAvatar ? " + avatar" : ""} (now ${existing + newRows.length})`,
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         summary.failed.push(`${handle}: ${msg}`);
@@ -233,7 +299,7 @@ async function main() {
       }
     }
   } finally {
-    await sql.end();
+    await client.close();
   }
 
   console.log("\n=== Top-up Summary ===");
