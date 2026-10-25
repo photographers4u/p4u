@@ -1,10 +1,9 @@
-import { sql } from "drizzle-orm";
 import {
   isApprovedPhotographer,
   isPhotographerSubmittedForReview,
 } from "@/lib/photographer-status";
 import { photographerPortfolioPinnedImageLimit } from "@/lib/photographer-upload-config";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
+import { type DBClient, withTransaction } from "@/server/db";
 import { photographerDal } from "@/server/db/dal/photographer";
 import {
   type PhotographerUploadRecord,
@@ -16,15 +15,12 @@ import {
   InternalError,
   NotFoundError,
 } from "@/server/db/helpers/errors";
-import { photographer as photographerTable } from "@/server/db/schema/photographer";
 import { deleteProviderFile } from "@/server/services/image-upload";
 import type {
   CreatePhotographerPortfolioUploadInput,
   ReorderPhotographerUploadsInput,
   SetPhotographerUploadPinnedInput,
 } from "@/zod/schema/photographer-upload";
-
-type DBClient = DBExecutor | DBTransaction;
 
 function toPhotographerUploadEntry(upload: PhotographerUploadRecord) {
   return {
@@ -39,7 +35,7 @@ function toPhotographerUploadEntry(upload: PhotographerUploadRecord) {
 
 async function getOwnedPhotographerOrThrow(
   userId: string,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   const photographer = await photographerDal.getByUserId(userId, executor);
 
@@ -70,16 +66,14 @@ async function getOwnedPhotographerOrThrow(
 
 async function lockOwnedPhotographerUploads(
   photographerId: string,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
-  await executor.execute(
-    sql`select ${photographerTable.id} from ${photographerTable} where ${photographerTable.id} = ${photographerId} for update`,
-  );
+  await photographerDal.lockById(photographerId, executor);
 }
 
 async function syncPhotographerUploadOrder(
   orderedUploadIds: string[],
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   for (const [index, uploadId] of orderedUploadIds.entries()) {
     const updatedUpload = await photographerUploadDal.updateById(
@@ -102,7 +96,7 @@ async function createPortfolioUploadByPhotographerId(
     storageFileId?: string | null;
   },
 ) {
-  return db.transaction(async (tx) => {
+  return withTransaction(async (tx) => {
     await lockOwnedPhotographerUploads(photographerId, tx);
     const existingUploads = await photographerUploadDal.getByPhotographerId(
       photographerId,
@@ -132,7 +126,7 @@ async function setPortfolioUploadPinnedByPhotographerId(
   uploadId: string,
   input: SetPhotographerUploadPinnedInput,
 ) {
-  return db.transaction(async (tx) => {
+  return withTransaction(async (tx) => {
     await lockOwnedPhotographerUploads(photographerId, tx);
     const existingUpload = await photographerUploadDal.getById(uploadId, tx);
 
@@ -208,7 +202,7 @@ async function reorderPortfolioUploadsByPhotographerId(
   photographerId: string,
   input: ReorderPhotographerUploadsInput,
 ) {
-  return db.transaction(async (tx) => {
+  return withTransaction(async (tx) => {
     await lockOwnedPhotographerUploads(photographerId, tx);
     const existingUploads = await photographerUploadDal.getByPhotographerId(
       photographerId,
@@ -255,7 +249,7 @@ async function deletePortfolioUploadByPhotographerId(
   photographerId: string,
   uploadId: string,
 ) {
-  const deletedUpload = await db.transaction(async (tx) => {
+  const deletedUpload = await withTransaction(async (tx) => {
     await lockOwnedPhotographerUploads(photographerId, tx);
     const existingUpload = await photographerUploadDal.getById(uploadId, tx);
 

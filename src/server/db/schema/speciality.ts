@@ -1,10 +1,23 @@
-import { text } from "drizzle-orm/pg-core";
-import { primaryKeyColumns, timestampColumns } from "../helpers/base-column";
-import { createTable } from "../helpers/create-table";
+import type { PrimaryKeyFields, TimestampFields } from "../helpers/base-column";
+import { collectionName } from "../helpers/create-table";
+import { defineCollection, field, jsonSchema } from "../helpers/mongo";
 
-export const speciality = createTable("speciality", {
-  ...primaryKeyColumns(),
-  ...timestampColumns(),
-  name: text("name").unique().notNull(),
-  slug: text("slug").unique().notNull()
+export type SpecialityDoc = PrimaryKeyFields &
+  TimestampFields & {
+    name: string;
+    slug: string;
+  };
+
+export const speciality = defineCollection({
+  name: collectionName("speciality"),
+  validator: jsonSchema(["name", "slug", "createdAt", "updatedAt"], {
+    name: field("string"),
+    slug: field("string"),
+    createdAt: field("date"),
+    updatedAt: field("date"),
+  }),
+  indexes: [
+    { key: { name: 1 }, name: "speciality_name_unique", unique: true },
+    { key: { slug: 1 }, name: "speciality_slug_unique", unique: true },
+  ],
 });

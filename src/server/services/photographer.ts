@@ -80,8 +80,8 @@ export type PublicPhotographerListEntry = Awaited<
   ReturnType<typeof photographerController.getPublicPhotographers>
 >[number];
 
-const PUBLIC_PHOTOGRAPHER_DIRECTORY_CACHE_TTL_SECONDS = 300;
-const PUBLIC_PHOTOGRAPHER_DETAIL_CACHE_TTL_SECONDS = 300;
+const PUBLIC_PHOTOGRAPHER_DIRECTORY_CACHE_TTL_SECONDS = 60;
+const PUBLIC_PHOTOGRAPHER_DETAIL_CACHE_TTL_SECONDS = 60;
 
 function toPhotographer(
   photographer: Awaited<

@@ -1,21 +1,36 @@
-import { text, uuid } from "drizzle-orm/pg-core";
+import type { PrimaryKeyFields, TimestampFields } from "../helpers/base-column";
+import { collectionName } from "../helpers/create-table";
 import {
-  eventTimestamptz,
-  primaryKeyColumns,
-  timestampColumns,
-} from "../helpers/base-column";
-import { createTable } from "../helpers/create-table";
-import { user } from "./auth-schema";
+  defineCollection,
+  field,
+  jsonSchema,
+  nullableField,
+} from "../helpers/mongo";
 
-export const notification = createTable("notification", {
-  ...primaryKeyColumns(),
-  ...timestampColumns(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  type: text("type").notNull(),
-  title: text("title").notNull(),
-  body: text("body"),
-  link: text("link"),
-  readAt: eventTimestamptz("read_at"),
+export type NotificationDoc = PrimaryKeyFields &
+  TimestampFields & {
+    /** References `app_user._id` (cascade delete). */
+    userId: string;
+    type: string;
+    title: string;
+    body: string | null;
+    link: string | null;
+    readAt: Date | null;
+  };
+
+export const notification = defineCollection({
+  name: collectionName("notification"),
+  validator: jsonSchema(["userId", "type", "title", "createdAt", "updatedAt"], {
+    userId: field("string"),
+    type: field("string"),
+    title: field("string"),
+    body: nullableField("string"),
+    link: nullableField("string"),
+    readAt: nullableField("date"),
+    createdAt: field("date"),
+    updatedAt: field("date"),
+  }),
+  indexes: [
+    { key: { userId: 1, createdAt: -1 }, name: "notification_userId_idx" },
+  ],
 });
