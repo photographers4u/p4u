@@ -7,7 +7,7 @@ import {
 import { photographerReviewPhotoMinimum } from "@/lib/photographer-upload-config";
 import type { PublicPhotographerExploreFilters } from "@/lib/public-photographer-explore";
 import { PUBLIC_PHOTOGRAPHER_EXPLORE_PAGE_SIZE } from "@/lib/public-photographer-explore";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
+import { type DBClient, runAll, withTransaction } from "@/server/db";
 import { notificationController } from "@/server/db/controller/notification";
 import { photographerContactController } from "@/server/db/controller/photographer-contact";
 import {
@@ -20,6 +20,7 @@ import { photographerSpecialityDal } from "@/server/db/dal/photographer-speciali
 import { photographerUploadDal } from "@/server/db/dal/photographer-upload";
 import { specialityDal } from "@/server/db/dal/speciality";
 import { userDal } from "@/server/db/dal/user";
+import { deletePhotographerDependents } from "@/server/db/helpers/cascade";
 import {
   BadRequestError,
   ConflictError,
@@ -27,6 +28,7 @@ import {
   InternalError,
   NotFoundError,
 } from "@/server/db/helpers/errors";
+import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import { email } from "@/server/email";
 import {
   ONBOARDING_STEPS,
@@ -52,8 +54,6 @@ import {
   DEFAULT_ADMIN_PHOTOGRAPHER_LIST_SORT,
   DEFAULT_ADMIN_PHOTOGRAPHER_LIST_STATUS,
 } from "@/zod/schema/photographer";
-
-type DBClient = DBExecutor | DBTransaction;
 
 const DEFAULT_LOCATION_COUNTRY = "india";
 const PROFILE_ONBOARDING_STEP = ONBOARDING_STEPS[0];
@@ -375,18 +375,9 @@ function getDeterministicPhotographerSlugSuffix(attempt: number) {
   return attempt.toString(36).padStart(8, "0");
 }
 
-function isUniqueConstraintViolation(error: unknown) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "23505"
-  );
-}
-
 async function getPhotographerByUserIdOrThrow(
   userId: string,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   const photographer = await photographerDal.getByUserId(userId, executor);
 
@@ -399,7 +390,7 @@ async function getPhotographerByUserIdOrThrow(
 
 async function ensurePhotographerSlug(
   photographer: PhotographerRecord,
-  executor: DBClient = db,
+  executor?: DBClient,
   nameOverride?: string,
 ) {
   if (photographer.slug) {
@@ -443,7 +434,7 @@ async function ensurePhotographerSlug(
         executor,
       );
     } catch (error) {
-      if (isUniqueConstraintViolation(error)) {
+      if (isDuplicateKeyError(error)) {
         continue;
       }
 
@@ -452,10 +443,7 @@ async function ensurePhotographerSlug(
   }
 }
 
-async function ensurePhotographerByUserId(
-  userId: string,
-  executor: DBClient = db,
-) {
+async function ensurePhotographerByUserId(userId: string, executor?: DBClient) {
   const existing = await photographerDal.getByUserId(userId, executor);
 
   if (existing) {
@@ -483,7 +471,7 @@ async function ensurePhotographerByUserId(
 async function updatePhotographerRecord(
   existing: PhotographerRecord,
   data: Partial<Omit<PhotographerRecord, "id" | "createdAt" | "updatedAt">>,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   if (!hasChanges(existing, data)) {
     return existing;
@@ -505,7 +493,7 @@ async function updatePhotographerRecord(
 async function syncPhotographerSpecialities(
   photographerId: string,
   input: PhotographerOnboardingSpecialityInput[],
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   const normalizedSpecialities = normalizeSpecialities(input);
   const specialityIds = normalizedSpecialities.map(
@@ -545,24 +533,27 @@ async function assertReadyForPublication(
     OnboardingStateDependencies,
     "contact" | "specialities" | "uploads"
   > = {},
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
-  const [contact, specialities, uploads] = await Promise.all([
-    dependencies.contact !== undefined
-      ? dependencies.contact
-      : photographerContactController.getPhotographerContactByPhotographerId(
-          photographer.id,
-          executor,
-        ),
-    dependencies.specialities !== undefined
-      ? dependencies.specialities
-      : photographerSpecialityDal.getByPhotographerId(
-          photographer.id,
-          executor,
-        ),
-    dependencies.uploads !== undefined
-      ? dependencies.uploads
-      : photographerUploadDal.getByPhotographerId(photographer.id, executor),
+  const [contact, specialities, uploads] = await runAll(executor, [
+    () =>
+      dependencies.contact !== undefined
+        ? dependencies.contact
+        : photographerContactController.getPhotographerContactByPhotographerId(
+            photographer.id,
+            executor,
+          ),
+    () =>
+      dependencies.specialities !== undefined
+        ? dependencies.specialities
+        : photographerSpecialityDal.getByPhotographerId(
+            photographer.id,
+            executor,
+          ),
+    () =>
+      dependencies.uploads !== undefined
+        ? dependencies.uploads
+        : photographerUploadDal.getByPhotographerId(photographer.id, executor),
   ]);
 
   if (!photographer.avatar) {
@@ -603,29 +594,32 @@ async function assertReadyForPublication(
 
 async function buildOnboardingState(
   photographer: PhotographerRecord | null,
-  executor: DBClient = db,
+  executor?: DBClient,
   dependencies: OnboardingStateDependencies = {},
 ): Promise<PhotographerOnboardingState> {
   if (!photographer) {
     return buildEmptyOnboardingState();
   }
 
-  const [contact, specialities, uploads] = await Promise.all([
-    dependencies.contact !== undefined
-      ? dependencies.contact
-      : photographerContactController.getPhotographerContactByPhotographerId(
-          photographer.id,
-          executor,
-        ),
-    dependencies.specialities !== undefined
-      ? dependencies.specialities
-      : photographerSpecialityDal.getByPhotographerId(
-          photographer.id,
-          executor,
-        ),
-    dependencies.uploads !== undefined
-      ? dependencies.uploads
-      : photographerUploadDal.getByPhotographerId(photographer.id, executor),
+  const [contact, specialities, uploads] = await runAll(executor, [
+    () =>
+      dependencies.contact !== undefined
+        ? dependencies.contact
+        : photographerContactController.getPhotographerContactByPhotographerId(
+            photographer.id,
+            executor,
+          ),
+    () =>
+      dependencies.specialities !== undefined
+        ? dependencies.specialities
+        : photographerSpecialityDal.getByPhotographerId(
+            photographer.id,
+            executor,
+          ),
+    () =>
+      dependencies.uploads !== undefined
+        ? dependencies.uploads
+        : photographerUploadDal.getByPhotographerId(photographer.id, executor),
   ]);
 
   return {
@@ -667,7 +661,7 @@ async function buildPublicPhotographer(
   }: {
     includeContactDetails?: boolean;
   } = {},
-  executor: DBClient = db,
+  executor?: DBClient,
 ): Promise<PublicPhotographerDetail> {
   const listing = toPublicPhotographerListEntry(photographer);
 
@@ -675,13 +669,15 @@ async function buildPublicPhotographer(
     throw new NotFoundError("Photographer not found");
   }
 
-  const [contact, specialities, uploads] = await Promise.all([
-    photographerContactController.getPhotographerContactByPhotographerId(
-      photographer.id,
-      executor,
-    ),
-    photographerSpecialityDal.getByPhotographerId(photographer.id, executor),
-    photographerUploadDal.getByPhotographerId(photographer.id, executor),
+  const [contact, specialities, uploads] = await runAll(executor, [
+    () =>
+      photographerContactController.getPhotographerContactByPhotographerId(
+        photographer.id,
+        executor,
+      ),
+    () =>
+      photographerSpecialityDal.getByPhotographerId(photographer.id, executor),
+    () => photographerUploadDal.getByPhotographerId(photographer.id, executor),
   ]);
 
   return {
@@ -868,15 +864,17 @@ function assertAllowedPhotographerReviewTransition(
 
 async function buildAdminPhotographerReviewEntry(
   photographer: PhotographerRecord,
-  executor: DBClient = db,
+  executor?: DBClient,
 ): Promise<AdminPhotographerReviewEntry> {
-  const [contact, specialities, uploads] = await Promise.all([
-    photographerContactController.getPhotographerContactByPhotographerId(
-      photographer.id,
-      executor,
-    ),
-    photographerSpecialityDal.getByPhotographerId(photographer.id, executor),
-    photographerUploadDal.getByPhotographerId(photographer.id, executor),
+  const [contact, specialities, uploads] = await runAll(executor, [
+    () =>
+      photographerContactController.getPhotographerContactByPhotographerId(
+        photographer.id,
+        executor,
+      ),
+    () =>
+      photographerSpecialityDal.getByPhotographerId(photographer.id, executor),
+    () => photographerUploadDal.getByPhotographerId(photographer.id, executor),
   ]);
 
   return {
@@ -926,7 +924,7 @@ async function buildAdminPhotographerReviewEntry(
 async function applyPhotographerProfileUpdate(
   existing: PhotographerRecord,
   input: UpdatePhotographerProfileInput,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   const photographerWithSlug = await ensurePhotographerSlug(
     existing,
@@ -1042,7 +1040,7 @@ export const photographerController = {
     return {
       photographer,
       contact,
-      onboarding: await buildOnboardingState(photographer, db, {
+      onboarding: await buildOnboardingState(photographer, undefined, {
         contact,
         specialities,
         uploads,
@@ -1064,7 +1062,7 @@ export const photographerController = {
     userId: string,
     input: SavePhotographerOnboardingStepInput,
   ) {
-    return db.transaction(async (tx) => {
+    return withTransaction(async (tx) => {
       const existing = await ensurePhotographerByUserId(userId, tx);
       assertPhotographerCanSaveOnboardingStep(existing, input.step);
 
@@ -1188,9 +1186,10 @@ export const photographerController = {
             });
           }
 
-          const [specialities, uploads] = await Promise.all([
-            photographerSpecialityDal.getByPhotographerId(existing.id, tx),
-            photographerUploadDal.getByPhotographerId(existing.id, tx),
+          const [specialities, uploads] = await runAll(tx, [
+            () =>
+              photographerSpecialityDal.getByPhotographerId(existing.id, tx),
+            () => photographerUploadDal.getByPhotographerId(existing.id, tx),
           ]);
 
           await assertReadyForPublication(
@@ -1525,7 +1524,7 @@ export const photographerController = {
     reviewerId: string,
     input: ReviewPhotographerInput,
   ): Promise<AdminPhotographerReviewEntry> {
-    const { entry, notification } = await db.transaction(async (tx) => {
+    const { entry, notification } = await withTransaction(async (tx) => {
       const photographer = await photographerDal.getById(id, tx);
 
       if (!photographer) {
@@ -1611,7 +1610,7 @@ export const photographerController = {
     email: string,
     input: CreateAdminPhotographerInput,
   ): Promise<AdminPhotographerReviewEntry> {
-    const photographer = await db.transaction(async (tx) => {
+    const photographer = await withTransaction(async (tx) => {
       const created = await photographerDal.create(
         {
           userId,
@@ -1696,7 +1695,13 @@ export const photographerController = {
 
   async deletePhotographer(userId: string) {
     const existing = await getPhotographerByUserIdOrThrow(userId);
-    const photographer = await photographerDal.deleteById(existing.id);
+    // Replaces the ON DELETE CASCADE foreign keys on contact, specialities,
+    // uploads and events.
+    const photographer = await withTransaction(async (tx) => {
+      await deletePhotographerDependents(existing.id, tx);
+
+      return photographerDal.deleteById(existing.id, tx);
+    });
 
     if (!photographer) {
       throw new InternalError("Failed to delete photographer");

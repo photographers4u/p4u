@@ -1,81 +1,59 @@
-import { text, timestamp, uuid } from "drizzle-orm/pg-core";
+/**
+ * Shared document fields - the MongoDB counterpart of the old Drizzle column
+ * helpers. Defaults that Postgres applied (`defaultRandom()`, `defaultNow()`)
+ * are applied by the DAL `create()` functions through these helpers.
+ */
 
-export function primaryKeyColumns() {
+export function newId() {
+  return crypto.randomUUID();
+}
+
+export type PrimaryKeyFields = {
+  _id: string;
+};
+
+export type TimestampFields = {
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export function primaryKeyFields(): PrimaryKeyFields {
   return {
-    id: uuid("id").primaryKey().defaultRandom(),
+    _id: newId(),
   };
 }
 
-export function timestampColumns() {
+export function timestampFields(now = new Date()): TimestampFields {
   return {
-    createdAt: requiredTimestamptz("created_at"),
-    updatedAt: requiredTimestamptz("updated_at"),
+    createdAt: now,
+    updatedAt: now,
   };
 }
 
-// TIMESTAMPS
+export const reviewStatusValues = [
+  "pending",
+  "approved",
+  "rejected",
+  "on_hold",
+] as const;
 
 /**
- * Required + auto-generated timestamp.
+ * Moderation / review fields.
  *
- * Use this when:
- * - the value should ALWAYS exist
- * - the DB should decide the time
- *
- * Examples:
- * - createdAt
- * - updatedAt
- * - invitedAt
+ * Spread into any document that goes through a moderation flow.
  */
-export function requiredTimestamptz(name: string) {
-  return timestamp(name, { withTimezone: true }).notNull().defaultNow();
-}
+export type ReviewFields = {
+  status: (typeof reviewStatusValues)[number] | null;
+  rejectionReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+};
 
-/**
- * Required, but NOT auto-generated.
- *
- * Use this when:
- * - the value must exist
- * - you KNOW it ahead of time
- * - but it should NOT be "now"
- *
- * Examples:
- * - inviteExpiresAt (now + 7 days)
- * - scheduledPublishAt
- */
-export function requiredManualTimestamptz(name: string) {
-  return timestamp(name, { withTimezone: true }).notNull();
-}
-
-/**
- * Optional event timestamp.
- *
- * Use this when:
- * - this starts as NULL
- * - you DON'T know when it will happen
- * - but you DO want to record WHEN it happens
- *
- * Examples:
- * - acceptedAt
- * - revokedAt
- * - publishedAt
- */
-export function eventTimestamptz(name: string) {
-  return timestamp(name, { withTimezone: true });
-}
-
-/**
- * Moderation / review columns.
- *
- * Spread into any table that goes through a moderation flow.
- */
-export function reviewColumns() {
+export function reviewFieldDefaults(): ReviewFields {
   return {
-    status: text("status", {
-      enum: ["pending", "approved", "rejected", "on_hold"],
-    }).default("pending"),
-    rejectionReason: text("rejection_reason"),
-    reviewedBy: text("reviewed_by"),
-    reviewedAt: eventTimestamptz("reviewed_at"),
+    status: "pending",
+    rejectionReason: null,
+    reviewedBy: null,
+    reviewedAt: null,
   };
 }

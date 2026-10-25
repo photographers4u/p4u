@@ -1,26 +1,58 @@
-import { sql } from "drizzle-orm";
-import { boolean, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { primaryKeyColumns, timestampColumns } from "../helpers/base-column";
-import { createTable } from "../helpers/create-table";
-import { photographer } from "./photographer";
+import type { PrimaryKeyFields, TimestampFields } from "../helpers/base-column";
+import { collectionName } from "../helpers/create-table";
+import {
+  caseInsensitiveCollation,
+  defineCollection,
+  field,
+  jsonSchema,
+} from "../helpers/mongo";
 
-export const photographerContact = createTable(
-  "photographer_contact",
-  {
-    ...primaryKeyColumns(),
-    ...timestampColumns(),
-    photographerId: uuid("photographer_id")
-      .notNull()
-      .unique()
-      .references(() => photographer.id, { onDelete: "cascade" }),
-    phone: text("phone").notNull(),
-    email: text("email").notNull(),
-    emailVerified: boolean("email_verified").default(false).notNull(),
-    isPublic: boolean("is_public").default(false).notNull(),
-  },
-  (table) => [
-    uniqueIndex("photographer_contact_email_ci_unique").on(
-      sql`lower(btrim(${table.email}))`,
-    ),
+export type PhotographerContactDoc = PrimaryKeyFields &
+  TimestampFields & {
+    /** References `app_photographer._id` (unique, cascade delete). */
+    photographerId: string;
+    phone: string;
+    email: string;
+    emailVerified: boolean;
+    isPublic: boolean;
+  };
+
+export const photographerContact = defineCollection({
+  name: collectionName("photographer_contact"),
+  validator: jsonSchema(
+    [
+      "photographerId",
+      "phone",
+      "email",
+      "emailVerified",
+      "isPublic",
+      "createdAt",
+      "updatedAt",
+    ],
+    {
+      photographerId: field("string"),
+      phone: field("string"),
+      email: field("string"),
+      emailVerified: field("bool"),
+      isPublic: field("bool"),
+      createdAt: field("date"),
+      updatedAt: field("date"),
+    },
+  ),
+  indexes: [
+    {
+      key: { photographerId: 1 },
+      name: "photographer_contact_photographerId_unique",
+      unique: true,
+    },
+    {
+      // Emails are stored trimmed + lowercased by the controller; the
+      // case-insensitive collation keeps the old `lower(btrim(email))`
+      // uniqueness guarantee.
+      key: { email: 1 },
+      name: "photographer_contact_email_ci_unique",
+      unique: true,
+      collation: caseInsensitiveCollation,
+    },
   ],
-);
+});

@@ -1,82 +1,95 @@
-import { eq, sql } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
-import { photographerContact } from "@/server/db/schema";
+import { collections, type DBClient } from "@/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "@/server/db/helpers/base-column";
+import {
+  caseInsensitiveCollation,
+  definedFields,
+  type RecordOf,
+  toRecord,
+} from "@/server/db/helpers/mongo";
+import type { PhotographerContactDoc } from "@/server/db/schema";
 
-type DBClient = DBExecutor | DBTransaction;
-
-export type PhotographerContactRecord = typeof photographerContact.$inferSelect;
+export type PhotographerContactRecord = RecordOf<PhotographerContactDoc>;
 export type CreatePhotographerContactData = Omit<
-  typeof photographerContact.$inferInsert,
-  "id" | "createdAt" | "updatedAt"
->;
+  PhotographerContactRecord,
+  "id" | "createdAt" | "updatedAt" | "emailVerified" | "isPublic"
+> &
+  Partial<Pick<PhotographerContactRecord, "emailVerified" | "isPublic">>;
 export type UpdatePhotographerContactData =
   Partial<CreatePhotographerContactData>;
 
 export const photographerContactDal = {
   async create(
     data: CreatePhotographerContactData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerContactRecord | null> {
-    const [record] = await executor
-      .insert(photographerContact)
-      .values(data)
-      .returning();
+    const doc: PhotographerContactDoc = {
+      ...primaryKeyFields(),
+      ...timestampFields(),
+      emailVerified: false,
+      isPublic: false,
+      ...definedFields(data),
+    };
 
-    return record ?? null;
+    await collections.photographerContact.insertOne(doc, { session });
+
+    return toRecord(doc);
   },
 
   async getByEmail(
     email: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerContactRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographerContact)
-      .where(
-        sql`lower(btrim(${photographerContact.email})) = ${email.trim().toLowerCase()}`,
-      );
+    const doc = await collections.photographerContact.findOne(
+      { email: email.trim().toLowerCase() },
+      { collation: caseInsensitiveCollation, session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async getByPhone(
     phone: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerContactRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographerContact)
-      .where(eq(photographerContact.phone, phone));
+    const doc = await collections.photographerContact.findOne(
+      { phone },
+      { session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async getByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerContactRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(photographerContact)
-      .where(eq(photographerContact.photographerId, photographerId));
+    const doc = await collections.photographerContact.findOne(
+      { photographerId },
+      { session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async updateById(
     id: string,
     data: UpdatePhotographerContactData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<PhotographerContactRecord | null> {
-    const [record] = await executor
-      .update(photographerContact)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(photographerContact.id, id))
-      .returning();
+    const doc = await collections.photographerContact.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          ...definedFields(data),
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after", session },
+    );
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 };

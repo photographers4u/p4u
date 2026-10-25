@@ -8,7 +8,8 @@ export const env = createEnv({
     IMAGEKIT_PRIVATE_KEY: z.string().min(1).optional(),
     IMAGEKIT_PUBLIC_KEY: z.string().min(1).optional(),
     RESEND_API_KEY: z.string().min(1),
-    DATABASE_URL: z.string().min(1),
+    MONGODB_URI: z.string().min(1),
+    MONGODB_DB_NAME: z.string().min(1).optional(),
     UPSTASH_REDIS_CACHE_ENABLED: z
       .enum(["true", "false"])
       .default("true")
@@ -26,7 +27,8 @@ export const env = createEnv({
     IMAGEKIT_PRIVATE_KEY: process.env.IMAGEKIT_PRIVATE_KEY,
     IMAGEKIT_PUBLIC_KEY: process.env.IMAGEKIT_PUBLIC_KEY,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
-    DATABASE_URL: process.env.DATABASE_URL,
+    MONGODB_URI: process.env.MONGODB_URI,
+    MONGODB_DB_NAME: process.env.MONGODB_DB_NAME,
     UPSTASH_REDIS_CACHE_ENABLED: process.env.UPSTASH_REDIS_CACHE_ENABLED,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,

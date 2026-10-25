@@ -1,5 +1,5 @@
 import { isApprovedPhotographer } from "@/lib/photographer-status";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
+import { type DBClient, withTransaction } from "@/server/db";
 import { photographerDal } from "@/server/db/dal/photographer";
 import {
   type PhotographerContactRecord,
@@ -15,8 +15,6 @@ import type {
   PhotographerContact,
   SavePhotographerContactInput,
 } from "@/zod/schema";
-
-type DBClient = DBExecutor | DBTransaction;
 
 function normalizePhotographerContactEmail(email: string) {
   return email.trim().toLowerCase();
@@ -43,7 +41,7 @@ function toPhotographerContact(
 
 async function getPhotographerByUserIdOrThrow(
   userId: string,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   const photographer = await photographerDal.getByUserId(userId, executor);
 
@@ -57,7 +55,7 @@ async function getPhotographerByUserIdOrThrow(
 async function savePhotographerContactByPhotographerId(
   photographerId: string,
   input: SavePhotographerContactInput,
-  executor: DBClient = db,
+  executor?: DBClient,
 ) {
   const normalizedEmail = normalizePhotographerContactEmail(input.email);
   const existingContact = await photographerContactDal.getByPhotographerId(
@@ -122,7 +120,7 @@ async function savePhotographerContactByPhotographerId(
 export const photographerContactController = {
   async getPhotographerContactByPhotographerId(
     photographerId: string,
-    executor: DBClient = db,
+    executor?: DBClient,
   ) {
     const contact = await photographerContactDal.getByPhotographerId(
       photographerId,
@@ -143,7 +141,7 @@ export const photographerContactController = {
   async savePhotographerContactByPhotographerId(
     photographerId: string,
     input: SavePhotographerContactInput,
-    executor: DBClient = db,
+    executor?: DBClient,
   ) {
     const contact = await savePhotographerContactByPhotographerId(
       photographerId,
@@ -158,7 +156,7 @@ export const photographerContactController = {
     userId: string,
     input: SavePhotographerContactInput,
   ) {
-    return db.transaction(async (tx) => {
+    return withTransaction(async (tx) => {
       const photographer = await getPhotographerByUserIdOrThrow(userId, tx);
 
       if (!isApprovedPhotographer(photographer)) {

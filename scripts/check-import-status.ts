@@ -2,7 +2,8 @@ import "dotenv/config";
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import postgres from "postgres";
+import { client } from "../src/server/db";
+import { getPhotographerUploadCounts } from "./lib/photographer-upload-counts";
 
 /**
  * READ-ONLY status check for the Instagram import.
@@ -53,7 +54,8 @@ function loadProfiles() {
   for (const entry of list) {
     const p = entry as ScrapedProfile;
     const profileUrl = p.url ?? p.inputUrl;
-    const username = p.username ?? (profileUrl ? normalizeHandle(profileUrl) : undefined);
+    const username =
+      p.username ?? (profileUrl ? normalizeHandle(profileUrl) : undefined);
     if (!username) continue;
     const handle = normalizeHandle(username);
     if (!handle || seen.has(handle)) continue;
@@ -68,28 +70,26 @@ function loadProfiles() {
 }
 
 async function main() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error("DATABASE_URL is required");
-
   const profiles = loadProfiles();
-  console.log(`Loaded ${profiles.length} unique profile(s) from ${JSON_PATH}\n`);
+  console.log(
+    `Loaded ${profiles.length} unique profile(s) from ${JSON_PATH}\n`,
+  );
 
-  const sql = postgres(connectionString, { prepare: false, max: 1 });
   try {
-    const rows = await sql<
-      { instagram_reel_url: string | null; avatar: string | null; upload_count: number }[]
-    >`
-      select p.instagram_reel_url, p.avatar,
-             (select count(*)::int from app_photographer_upload up where up.photographer_id = p.id) as upload_count
-      from app_photographer p
-    `;
-    const byHandle = new Map<string, { hasAvatar: boolean; uploadCount: number }>();
+    const rows = await getPhotographerUploadCounts();
+    const byHandle = new Map<
+      string,
+      { hasAvatar: boolean; uploadCount: number }
+    >();
     for (const r of rows) {
-      if (!r.instagram_reel_url) continue;
-      const h = normalizeHandle(r.instagram_reel_url);
-      if (h && !byHandle.has(h)) byHandle.set(h, { hasAvatar: !!r.avatar, uploadCount: r.upload_count });
+      if (!r.instagramReelUrl) continue;
+      const h = normalizeHandle(r.instagramReelUrl);
+      if (h && !byHandle.has(h))
+        byHandle.set(h, { hasAvatar: !!r.avatar, uploadCount: r.uploadCount });
     }
-    console.log(`DB has ${rows.length} photographer row(s); ${byHandle.size} matchable by handle.\n`);
+    console.log(
+      `DB has ${rows.length} photographer row(s); ${byHandle.size} matchable by handle.\n`,
+    );
 
     const done: string[] = [];
     const partial: string[] = [];
@@ -104,8 +104,12 @@ async function main() {
         continue;
       }
       const wantPosts = Math.min(p.postCount, MIN_POSTS);
-      if (m.hasAvatar && m.uploadCount >= wantPosts && m.uploadCount > 0) done.push(p.handle);
-      else partial.push(`${p.handle} (avatar=${m.hasAvatar}, uploads=${m.uploadCount}, json_posts=${p.postCount})`);
+      if (m.hasAvatar && m.uploadCount >= wantPosts && m.uploadCount > 0)
+        done.push(p.handle);
+      else
+        partial.push(
+          `${p.handle} (avatar=${m.hasAvatar}, uploads=${m.uploadCount}, json_posts=${p.postCount})`,
+        );
     }
 
     console.log("=== STATUS ===");
@@ -113,7 +117,9 @@ async function main() {
     console.log(`  partial (matched, incomplete):     ${partial.length}`);
     console.log(`  missing (no photographer row):     ${missing.length}`);
     console.log(`  no-data (json empty, skip anyway): ${noData.length}`);
-    console.log(`  TOTAL still needing a run:         ${partial.length + missing.length}\n`);
+    console.log(
+      `  TOTAL still needing a run:         ${partial.length + missing.length}\n`,
+    );
 
     if (partial.length) {
       console.log("--- PARTIAL (re-run will fill these) ---");
@@ -126,7 +132,7 @@ async function main() {
       console.log();
     }
   } finally {
-    await sql.end();
+    await client.close();
   }
 }
 
