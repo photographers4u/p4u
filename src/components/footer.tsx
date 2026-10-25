@@ -103,6 +103,13 @@ export function Footer() {
       {/* Decorative top line */}
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-300/30 dark:via-blue-200/20 to-transparent" />
 
+      {/* Gradient orbs */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-linear-to-br from-fuchsia-400 via-pink-400 to-rose-300 opacity-30 dark:opacity-20 blur-3xl" />
+        <div className="absolute top-1/3 -right-20 w-80 h-80 rounded-full bg-linear-to-br from-blue-400 via-cyan-300 to-teal-300 opacity-30 dark:opacity-20 blur-3xl" />
+        <div className="absolute -bottom-28 left-1/3 w-96 h-96 rounded-full bg-linear-to-br from-amber-300 via-orange-300 to-yellow-200 opacity-25 dark:opacity-15 blur-3xl" />
+      </div>
+
       <div className="relative max-w-7xl mx-auto px-6 lg:px-8">
         {/* Main content */}
         <div className="py-16 grid grid-cols-1 md:grid-cols-12 gap-12 lg:gap-16">
@@ -133,7 +140,7 @@ export function Footer() {
                   key={label}
                   href={href}
                   aria-label={label}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 dark:text-stone-600 bg-stone-100 dark:bg-white/[0.04] border border-stone-200 dark:border-stone-800/50 hover:text-stone-800 dark:hover:text-amber-200/80 hover:border-stone-300 dark:hover:border-amber-200/20 hover:-translate-y-0.5 transition-all duration-200"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 dark:text-stone-600 bg-stone-100 dark:bg-white/4 border border-stone-200 dark:border-stone-800/50 hover:text-stone-800 dark:hover:text-amber-200/80 hover:border-stone-300 dark:hover:border-amber-200/20 hover:-translate-y-0.5 transition-all duration-200"
                 >
                   {icon}
                 </Link>
