@@ -1,24 +1,37 @@
-import { pgEnum, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { bookmarkIdentifierValues } from "@/zod/helpers";
-import { createTable } from "../helpers/create-table";
-import { user } from "./auth-schema";
+import type { PrimaryKeyFields } from "../helpers/base-column";
+import { collectionName } from "../helpers/create-table";
+import {
+  defineCollection,
+  enumField,
+  field,
+  jsonSchema,
+} from "../helpers/mongo";
 
-export const bookmarkIdentifierEnum = pgEnum(
-  "bookmark_identifier",
-  bookmarkIdentifierValues,
-);
+export const bookmarkIdentifierEnum = bookmarkIdentifierValues;
 
-export const bookmarks = createTable(
-  "bookmark",
-  {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    identifier: bookmarkIdentifierEnum("identifier").notNull(),
-    value: text("value").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [unique().on(table.userId, table.identifier, table.value)],
-);
+export type BookmarkDoc = PrimaryKeyFields & {
+  /** References `app_user._id` (cascade delete). */
+  userId: string;
+  identifier: (typeof bookmarkIdentifierValues)[number];
+  value: string;
+  createdAt: Date;
+};
+
+export const bookmarks = defineCollection({
+  name: collectionName("bookmark"),
+  validator: jsonSchema(["userId", "identifier", "value", "createdAt"], {
+    userId: field("string"),
+    identifier: enumField(bookmarkIdentifierValues),
+    value: field("string"),
+    createdAt: field("date"),
+  }),
+  indexes: [
+    {
+      key: { userId: 1, identifier: 1, value: 1 },
+      name: "bookmark_user_identifier_value_unique",
+      unique: true,
+    },
+    { key: { identifier: 1, value: 1 }, name: "bookmark_target_idx" },
+  ],
+});

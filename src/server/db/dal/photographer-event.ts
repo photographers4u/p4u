@@ -1,15 +1,18 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
+import { collections, type DBClient } from "@/server/db";
+import { newId } from "@/server/db/helpers/base-column";
 import {
   type DashboardSeriesPoint,
   type DashboardTimeBucket,
-  dateTruncExpression,
+  seriesStages,
 } from "@/server/db/helpers/date-bucket";
-import { photographerEvent } from "@/server/db/schema";
 import type { PhotographerContactEventMethod } from "@/zod/schema/photographer-event";
 
-type DBClient = DBExecutor | DBTransaction;
 export type PhotographerEventType = "view" | "contact_call" | "contact_email";
+
+const CONTACT_EVENT_TYPES: PhotographerEventType[] = [
+  "contact_call",
+  "contact_email",
+];
 
 function contactMethodToEventType(
   method: PhotographerContactEventMethod,
@@ -30,46 +33,52 @@ export const photographerEventDal = {
       viewerUserId: string | null;
       eventType: PhotographerEventType;
     },
-    executor: DBClient = db,
+    session?: DBClient,
   ) {
-    await executor.insert(photographerEvent).values({
-      photographerId,
-      viewerUserId,
-      eventType,
-    });
+    await collections.photographerEvent.insertOne(
+      {
+        _id: newId(),
+        photographerId,
+        viewerUserId,
+        eventType,
+        createdAt: new Date(),
+      },
+      { session },
+    );
   },
 
   async getEventCounts(
     photographerId: string,
     since: Date,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<{ views: number; contactCalls: number; contactEmails: number }> {
-    const [result] = await executor
-      .select({
-        views:
-          sql<number>`count(*) filter (where ${photographerEvent.eventType} = 'view')`.mapWith(
-            Number,
-          ),
-        contactCalls:
-          sql<number>`count(*) filter (where ${photographerEvent.eventType} = 'contact_call')`.mapWith(
-            Number,
-          ),
-        contactEmails:
-          sql<number>`count(*) filter (where ${photographerEvent.eventType} = 'contact_email')`.mapWith(
-            Number,
-          ),
-      })
-      .from(photographerEvent)
-      .where(
-        and(
-          eq(photographerEvent.photographerId, photographerId),
-          gte(photographerEvent.createdAt, since),
-        ),
-      );
+    // count(*) filter (where event_type = ...)
+    const countOf = (eventType: PhotographerEventType) => ({
+      $sum: { $cond: [{ $eq: ["$eventType", eventType] }, 1, 0] },
+    });
+    const [result] = await collections.photographerEvent
+      .aggregate<{
+        views: number;
+        contactCalls: number;
+        contactEmails: number;
+      }>(
+        [
+          { $match: { photographerId, createdAt: { $gte: since } } },
+          {
+            $group: {
+              _id: null,
+              views: countOf("view"),
+              contactCalls: countOf("contact_call"),
+              contactEmails: countOf("contact_email"),
+            },
+          },
+          { $project: { _id: 0 } },
+        ],
+        { session },
+      )
+      .toArray();
 
-    return (
-      result ?? { views: 0, contactCalls: 0, contactEmails: 0 }
-    );
+    return result ?? { views: 0, contactCalls: 0, contactEmails: 0 };
   },
 
   async getEventSeries(
@@ -84,68 +93,61 @@ export const photographerEventDal = {
       bucket: DashboardTimeBucket;
       since: Date;
     },
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<DashboardSeriesPoint[]> {
-    const bucketExpr = dateTruncExpression(bucket, photographerEvent.createdAt);
-
-    return executor
-      .select({
-        bucket: bucketExpr,
-        count: sql<number>`count(*)`.mapWith(Number),
-      })
-      .from(photographerEvent)
-      .where(
-        and(
-          eq(photographerEvent.photographerId, photographerId),
-          eq(photographerEvent.eventType, eventType),
-          gte(photographerEvent.createdAt, since),
-        ),
+    return collections.photographerEvent
+      .aggregate<DashboardSeriesPoint>(
+        [
+          {
+            $match: { photographerId, eventType, createdAt: { $gte: since } },
+          },
+          ...seriesStages(bucket, "createdAt"),
+        ],
+        { session },
       )
-      .groupBy(bucketExpr)
-      .orderBy(asc(bucketExpr));
+      .toArray();
   },
 
   async getRecentContactEvents(
     photographerId: string,
     limit: number,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<{ eventType: PhotographerEventType; createdAt: Date }[]> {
-    return executor
-      .select({
-        eventType: photographerEvent.eventType,
-        createdAt: photographerEvent.createdAt,
-      })
-      .from(photographerEvent)
-      .where(
-        and(
-          eq(photographerEvent.photographerId, photographerId),
-          sql`${photographerEvent.eventType} in ('contact_call', 'contact_email')`,
-        ),
+    return collections.photographerEvent
+      .find(
+        { photographerId, eventType: { $in: CONTACT_EVENT_TYPES } },
+        { projection: { _id: 0, eventType: 1, createdAt: 1 }, session },
       )
-      .orderBy(sql`${photographerEvent.createdAt} desc`)
-      .limit(limit);
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .toArray();
   },
 
   async getContactedPhotographerIdsByUserId(
     userId: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<string[]> {
-    const lastContactedAt = sql<Date>`max(${photographerEvent.createdAt})`;
-    const rows = await executor
-      .select({
-        photographerId: photographerEvent.photographerId,
-        lastContactedAt,
-      })
-      .from(photographerEvent)
-      .where(
-        and(
-          eq(photographerEvent.viewerUserId, userId),
-          sql`${photographerEvent.eventType} in ('contact_call', 'contact_email')`,
-        ),
+    const rows = await collections.photographerEvent
+      .aggregate<{ _id: string }>(
+        [
+          {
+            $match: {
+              viewerUserId: userId,
+              eventType: { $in: CONTACT_EVENT_TYPES },
+            },
+          },
+          {
+            $group: {
+              _id: "$photographerId",
+              lastContactedAt: { $max: "$createdAt" },
+            },
+          },
+          { $sort: { lastContactedAt: -1 } },
+        ],
+        { session },
       )
-      .groupBy(photographerEvent.photographerId)
-      .orderBy(sql`${lastContactedAt} desc`);
+      .toArray();
 
-    return rows.map((row) => row.photographerId);
+    return rows.map((row) => row._id);
   },
 };

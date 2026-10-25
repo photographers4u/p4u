@@ -1,80 +1,98 @@
-import { asc, eq, inArray } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
-import { speciality } from "@/server/db/schema";
+import { collections, type DBClient } from "@/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "@/server/db/helpers/base-column";
+import {
+  type RecordOf,
+  textSortCollation,
+  toRecord,
+} from "@/server/db/helpers/mongo";
+import type { SpecialityDoc } from "@/server/db/schema";
 
-type DBClient = DBExecutor | DBTransaction;
-
-export type SpecialityRecord = typeof speciality.$inferSelect;
+export type SpecialityRecord = RecordOf<SpecialityDoc>;
 export type CreateSpecialityData = Omit<
-  typeof speciality.$inferInsert,
+  SpecialityRecord,
   "id" | "createdAt" | "updatedAt"
 >;
 
 export const specialityDal = {
   async create(
     data: CreateSpecialityData,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<SpecialityRecord | null> {
-    const [record] = await executor.insert(speciality).values(data).returning();
+    const doc: SpecialityDoc = {
+      ...primaryKeyFields(),
+      ...timestampFields(),
+      name: data.name,
+      slug: data.slug,
+    };
 
-    return record ?? null;
+    await collections.speciality.insertOne(doc, { session });
+
+    return toRecord(doc);
   },
 
-  async getAll(executor: DBClient = db): Promise<SpecialityRecord[]> {
-    return executor.select().from(speciality).orderBy(asc(speciality.name));
+  async getAll(session?: DBClient): Promise<SpecialityRecord[]> {
+    const docs = await collections.speciality
+      .find({}, { collation: textSortCollation, session })
+      .sort({ name: 1 })
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getByName(
     name: string,
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<SpecialityRecord | null> {
-    const [record] = await executor
-      .select()
-      .from(speciality)
-      .where(eq(speciality.name, name));
+    const doc = await collections.speciality.findOne({ name }, { session });
 
-    return record ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async getByNames(
     names: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<SpecialityRecord[]> {
     if (names.length === 0) {
       return [];
     }
 
-    return executor
-      .select()
-      .from(speciality)
-      .where(inArray(speciality.name, names));
+    const docs = await collections.speciality
+      .find({ name: { $in: names } }, { session })
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getBySlugs(
     slugs: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<SpecialityRecord[]> {
     if (slugs.length === 0) {
       return [];
     }
 
-    return executor
-      .select()
-      .from(speciality)
-      .where(inArray(speciality.slug, slugs));
+    const docs = await collections.speciality
+      .find({ slug: { $in: slugs } }, { session })
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async getByIds(
     ids: string[],
-    executor: DBClient = db,
+    session?: DBClient,
   ): Promise<SpecialityRecord[]> {
     if (ids.length === 0) {
       return [];
     }
 
-    return executor
-      .select()
-      .from(speciality)
-      .where(inArray(speciality.id, ids));
+    const docs = await collections.speciality
+      .find({ _id: { $in: ids } }, { session })
+      .toArray();
+
+    return docs.map(toRecord);
   },
 };

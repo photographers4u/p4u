@@ -1,6 +1,3 @@
-import { type SQL, sql } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
-
 export type DashboardTimeBucket = "day" | "week";
 
 export type DashboardSeriesPoint = {
@@ -8,17 +5,38 @@ export type DashboardSeriesPoint = {
   count: number;
 };
 
+/**
+ * `date_trunc('day' | 'week', <field>)` as an aggregation expression. Matches
+ * Postgres semantics: UTC (the database session time zone) and ISO weeks
+ * starting on Monday. Returns a real Date, like the old `mapWith` conversion.
+ */
 export function dateTruncExpression(
   bucket: DashboardTimeBucket,
-  column: PgColumn,
-): SQL<Date> {
-  const expression =
-    bucket === "week"
-      ? sql`date_trunc('week', ${column})`
-      : sql`date_trunc('day', ${column})`;
+  field: string,
+) {
+  return {
+    $dateTrunc: {
+      date: `$${field}`,
+      unit: bucket,
+      timezone: "UTC",
+      ...(bucket === "week" ? { startOfWeek: "monday" } : {}),
+    },
+  };
+}
 
-  // postgres.js returns date_trunc's timestamp as a string, not a Date —
-  // convert it here so every caller gets a real Date, same as the rest of
-  // the app's mapWith(Number) convention for aggregate columns.
-  return expression.mapWith((value: string) => new Date(value));
+/**
+ * Pipeline tail for a time series: `select <bucket>, count(*) ... group by
+ * bucket order by bucket`.
+ */
+export function seriesStages(bucket: DashboardTimeBucket, field: string) {
+  return [
+    {
+      $group: {
+        _id: dateTruncExpression(bucket, field),
+        count: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+    { $project: { _id: 0, bucket: "$_id", count: 1 } },
+  ];
 }

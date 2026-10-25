@@ -1,60 +1,66 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import db, { type DBExecutor, type DBTransaction } from "@/server/db";
-import { notification } from "@/server/db/schema";
+import { collections, type DBClient } from "@/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "@/server/db/helpers/base-column";
+import { type RecordOf, toRecord } from "@/server/db/helpers/mongo";
+import type { NotificationDoc } from "@/server/db/schema";
 import type { CreateNotificationInput } from "@/zod/schema/notification";
 
-type DBClient = DBExecutor | DBTransaction;
+export type NotificationRecord = RecordOf<NotificationDoc>;
 
 const NOTIFICATION_LIST_LIMIT = 30;
 
 export const notificationDal = {
-  async create(input: CreateNotificationInput, executor: DBClient = db) {
-    const [row] = await executor
-      .insert(notification)
-      .values({
-        body: input.body ?? null,
-        link: input.link ?? null,
-        title: input.title,
-        type: input.type,
-        userId: input.userId,
-      })
-      .returning();
+  async create(
+    input: CreateNotificationInput,
+    session?: DBClient,
+  ): Promise<NotificationRecord | null> {
+    const doc: NotificationDoc = {
+      ...primaryKeyFields(),
+      ...timestampFields(),
+      body: input.body ?? null,
+      link: input.link ?? null,
+      title: input.title,
+      type: input.type,
+      userId: input.userId,
+      readAt: null,
+    };
 
-    return row ?? null;
+    await collections.notification.insertOne(doc, { session });
+
+    return toRecord(doc);
   },
 
-  async listByUserId(userId: string) {
-    return db
-      .select()
-      .from(notification)
-      .where(eq(notification.userId, userId))
-      .orderBy(desc(notification.createdAt))
-      .limit(NOTIFICATION_LIST_LIMIT);
+  async listByUserId(userId: string): Promise<NotificationRecord[]> {
+    const docs = await collections.notification
+      .find({ userId })
+      .sort({ createdAt: -1 })
+      .limit(NOTIFICATION_LIST_LIMIT)
+      .toArray();
+
+    return docs.map(toRecord);
   },
 
   async countUnreadByUserId(userId: string) {
-    const [row] = await db
-      .select({ count: sql<number>`count(*)`.mapWith(Number) })
-      .from(notification)
-      .where(and(eq(notification.userId, userId), isNull(notification.readAt)));
-
-    return row?.count ?? 0;
+    return collections.notification.countDocuments({ userId, readAt: null });
   },
 
   async markRead(id: string, userId: string) {
-    const [row] = await db
-      .update(notification)
-      .set({ readAt: new Date() })
-      .where(and(eq(notification.id, id), eq(notification.userId, userId)))
-      .returning();
+    // `updated_at` was not touched by the old `.set({ readAt })` either.
+    const doc = await collections.notification.findOneAndUpdate(
+      { _id: id, userId },
+      { $set: { readAt: new Date() } },
+      { returnDocument: "after" },
+    );
 
-    return row ?? null;
+    return doc ? toRecord(doc) : null;
   },
 
   async markAllRead(userId: string) {
-    await db
-      .update(notification)
-      .set({ readAt: new Date() })
-      .where(and(eq(notification.userId, userId), isNull(notification.readAt)));
+    await collections.notification.updateMany(
+      { userId, readAt: null },
+      { $set: { readAt: new Date() } },
+    );
   },
 };

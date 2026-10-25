@@ -1,8 +1,10 @@
 import "dotenv/config";
-import { inArray, or } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { speciality } from "../src/server/db/schema/speciality";
+import { client, collections } from "../src/server/db";
+import {
+  primaryKeyFields,
+  timestampFields,
+} from "../src/server/db/helpers/base-column";
+import type { SpecialityDoc } from "../src/server/db/schema/speciality";
 import {
   type CreateSpecialityInput,
   createSpecialitySchema,
@@ -77,18 +79,6 @@ function getValidatedSpecialitiesFromFile(): CreateSpecialityInput[] {
 
 async function main() {
   const inputs = getValidatedSpecialitiesFromFile();
-  const connectionString = process.env.DATABASE_URL;
-
-  if (!connectionString) {
-    throw new Error("DATABASE_URL is required to seed specialities");
-  }
-
-  const client = postgres(connectionString, {
-    max: 1,
-    prepare: false,
-  });
-
-  const db = drizzle(client);
 
   try {
     console.log(
@@ -98,16 +88,18 @@ async function main() {
     const names = inputs.map((input) => input.name);
     const slugs = inputs.map((input) => input.slug);
 
-    const existingSpecialities = await db
-      .select({
-        id: speciality.id,
-        name: speciality.name,
-        slug: speciality.slug,
-      })
-      .from(speciality)
-      .where(
-        or(inArray(speciality.name, names), inArray(speciality.slug, slugs)),
-      );
+    const existingSpecialities = (
+      await collections.speciality
+        .find(
+          { $or: [{ name: { $in: names } }, { slug: { $in: slugs } }] },
+          { projection: { _id: 1, name: 1, slug: 1 } },
+        )
+        .toArray()
+    ).map((record) => ({
+      id: record._id,
+      name: record.name,
+      slug: record.slug,
+    }));
 
     const existingByName = new Map(
       existingSpecialities.map((record) => [record.name, record]),
@@ -155,14 +147,21 @@ async function main() {
     }
 
     if (specialitiesToInsert.length > 0) {
-      const insertedSpecialities = await db
-        .insert(speciality)
-        .values(specialitiesToInsert)
-        .returning({
-          id: speciality.id,
-          name: speciality.name,
-          slug: speciality.slug,
-        });
+      const now = new Date();
+      const docs: SpecialityDoc[] = specialitiesToInsert.map((input) => ({
+        ...primaryKeyFields(),
+        ...timestampFields(now),
+        name: input.name,
+        slug: input.slug,
+      }));
+
+      await collections.speciality.insertMany(docs);
+
+      const insertedSpecialities = docs.map((doc) => ({
+        id: doc._id,
+        name: doc.name,
+        slug: doc.slug,
+      }));
 
       console.log(
         `Inserted ${insertedSpecialities.length} ${
@@ -189,7 +188,7 @@ async function main() {
       }
     }
   } finally {
-    await client.end({ timeout: 5 });
+    await client.close();
   }
 }
 

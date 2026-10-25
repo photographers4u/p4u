@@ -1,15 +1,19 @@
 import { betterAuth } from "better-auth";
-import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
 import { admin, magicLink, openAPI } from "better-auth/plugins";
 import { env } from "@/lib/env";
-import db from "@/server/db";
-import { account, session, user, verification } from "@/server/db/schema";
+import db, { client } from "@/server/db";
+import { deleteUserCascade } from "@/server/db/helpers/cascade";
+import { COLLECTIONS } from "@/server/db/schema";
 import { email } from "@/server/email";
 
 export const auth = betterAuth({
   advanced: {
     database: {
+      // Keeps ids as UUID strings in `_id` (the mongodb adapter only coerces
+      // ids to ObjectId when no custom generator is set), so ids migrated
+      // from Postgres keep working.
       generateId: () => {
         return crypto.randomUUID();
       },
@@ -29,16 +33,30 @@ export const auth = betterAuth({
   basePath: "/api/auth",
   baseURL: env.NEXT_PUBLIC_BASE_URL,
   secret: env.BETTER_AUTH_SECRET,
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    schema: {
-      user: user,
-      account: account,
-      session: session,
-      verification: verification,
+  // Passing `client` enables better-auth's multi-document transactions.
+  database: mongodbAdapter(db, { client }),
+  databaseHooks: {
+    user: {
+      delete: {
+        // Replaces the ON DELETE CASCADE / SET NULL foreign keys that pointed
+        // at app_user (photographer subtree, bookmarks, notifications, events).
+        after: async (user) => {
+          await deleteUserCascade(user.id);
+        },
+      },
     },
-  }),
+  },
+  session: {
+    modelName: COLLECTIONS.session,
+  },
+  account: {
+    modelName: COLLECTIONS.account,
+  },
+  verification: {
+    modelName: COLLECTIONS.verification,
+  },
   user: {
+    modelName: COLLECTIONS.user,
     additionalFields: {
       role: {
         type: "string",
