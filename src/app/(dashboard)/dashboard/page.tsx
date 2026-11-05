@@ -1,19 +1,17 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getPhotographerStatusViewModel } from "@/lib/photographer-presentation";
-import { getCurrentPhotographer } from "@/server/services/photographer";
+import { getAuthSession } from "@/server/auth/session";
+import { isPhotographerAccount } from "@/server/services/studio";
 
+/**
+ * Post-login hub: photographers work from P4U Studio, everyone else lands
+ * on their saved photographers.
+ */
 export default async function DashboardIndexPage() {
-  const photographer = await getCurrentPhotographer(await headers());
+  const session = await getAuthSession({ headers: await headers() });
 
-  if (photographer) {
-    const status = getPhotographerStatusViewModel(photographer);
-
-    redirect(
-      status.shouldRedirectOnboardingToPortfolio
-        ? "/dashboard/overview"
-        : "/onboarding",
-    );
+  if (session?.user && (await isPhotographerAccount(session.user.id))) {
+    redirect("/studio");
   }
 
   redirect("/dashboard/bookmarks");

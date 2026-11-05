@@ -5,8 +5,7 @@ import {
 
 export const DASHBOARD_OVERVIEW_RANGES = ["1m", "3m", "6m", "1y"] as const;
 
-export type DashboardOverviewRange =
-  (typeof DASHBOARD_OVERVIEW_RANGES)[number];
+export type DashboardOverviewRange = (typeof DASHBOARD_OVERVIEW_RANGES)[number];
 
 export const DEFAULT_DASHBOARD_OVERVIEW_RANGE: DashboardOverviewRange = "1m";
 
@@ -18,9 +17,7 @@ function isDashboardOverviewRange(
   return typeof value === "string" && rangeSet.has(value);
 }
 
-export function getDashboardOverviewRangeFilters(
-  params: SearchParamsRecord,
-): {
+export function getDashboardOverviewRangeFilters(params: SearchParamsRecord): {
   range: DashboardOverviewRange;
 } {
   const range = getSearchParamFirstValue(params.range);
@@ -47,6 +44,6 @@ export function getDashboardOverviewRangeLabel(range: DashboardOverviewRange) {
 
 export function buildDashboardOverviewHref(range: DashboardOverviewRange) {
   return range === DEFAULT_DASHBOARD_OVERVIEW_RANGE
-    ? "/dashboard/overview"
-    : `/dashboard/overview?range=${range}`;
+    ? "/studio/profile/insights"
+    : `/studio/profile/insights?range=${range}`;
 }

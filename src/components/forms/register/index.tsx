@@ -1,30 +1,100 @@
 "use client";
 
+import { Camera, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { EmailOtpForm } from "@/components/forms/email-otp";
 import { FieldSeparator } from "@/components/ui/field";
 import {
-  AuthContainer,
-  AuthModeToggle,
-  type ModeToggleProps,
-} from "../../auth-ui";
+  getRegisterCallbackUrl,
+  type RegisterIntent,
+} from "@/lib/auth-redirect";
+import { cn } from "@/lib/utils";
+import { AuthContainer, type AuthMode, AuthModeToggle } from "../../auth-ui";
 import { MagicLinkForm } from "../magic-link";
 import { RegisterFields } from "./fields";
 
-export const RegisterForm = () => {
-  const [mode, setMode] = useState<ModeToggleProps["mode"]>("email-password");
+const intentOptions: Array<{
+  value: RegisterIntent;
+  label: string;
+  hint: string;
+  icon: typeof Camera;
+}> = [
+  {
+    value: "photographer",
+    label: "I'm a photographer",
+    hint: "List your work & run P4U Studio",
+    icon: Camera,
+  },
+  {
+    value: "client",
+    label: "I want to hire",
+    hint: "Save & contact photographers",
+    icon: Search,
+  },
+];
+
+export const RegisterForm = ({
+  initialIntent = "client",
+}: {
+  initialIntent?: RegisterIntent;
+}) => {
+  const [mode, setMode] = useState<AuthMode>("otp");
+  const [intent, setIntent] = useState<RegisterIntent>(initialIntent);
+  const callbackUrl = getRegisterCallbackUrl(intent);
 
   return (
     <AuthContainer
-      title="Create your account"
+      title={
+        intent === "photographer"
+          ? "Join Photographers4U as a photographer"
+          : "Create your account"
+      }
       subtitle={
-        mode === "magic"
-          ? "We'll email you a secure link to get started."
-          : "Sign up with your email and password, then verify your inbox to continue."
+        intent === "photographer"
+          ? "Get a free profile, enquiries from clients, and P4U Studio to run your shoots."
+          : "Save photographers you like and reach out to them directly."
       }
     >
       <div className="flex flex-col gap-6">
-        {mode === "email-password" ? <RegisterFields /> : <MagicLinkForm />}
+        <fieldset className="grid grid-cols-2 gap-2">
+          <legend className="sr-only">Account type</legend>
+          {intentOptions.map(({ value, label, hint, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={intent === value}
+              onClick={() => setIntent(value)}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors",
+                intent === value
+                  ? "border-primary bg-primary/5 ring-1 ring-primary"
+                  : "border-zinc-200 hover:border-zinc-300",
+              )}
+            >
+              <Icon
+                className={cn(
+                  "size-4",
+                  intent === value ? "text-primary" : "text-muted-foreground",
+                )}
+              />
+              <span className="text-sm font-medium">{label}</span>
+              <span className="text-xs text-muted-foreground">{hint}</span>
+            </button>
+          ))}
+        </fieldset>
+
+        {mode === "otp" ? (
+          <EmailOtpForm
+            callbackUrl={callbackUrl}
+            collectName
+            submitLabel="Continue"
+          />
+        ) : mode === "email-password" ? (
+          <RegisterFields callbackUrl={callbackUrl} />
+        ) : (
+          <MagicLinkForm callbackUrl={callbackUrl} />
+        )}
 
         <FieldSeparator>or</FieldSeparator>
 
@@ -33,7 +103,11 @@ export const RegisterForm = () => {
         <p className="text-center text-sm text-muted-foreground">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href={
+              intent === "photographer"
+                ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                : "/login"
+            }
             className="text-foreground underline underline-offset-4"
           >
             Sign in

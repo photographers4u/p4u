@@ -86,7 +86,9 @@ export default function Photographers4uJoinPage() {
                 asChild
                 className="rounded-full px-8 py-3 h-fit text-base"
               >
-                <Link href="/register">Register as Photographer</Link>
+                <Link href="/register?as=photographer">
+                  Register as Photographer
+                </Link>
               </Button>
               <Button
                 asChild
@@ -220,7 +222,7 @@ export default function Photographers4uJoinPage() {
                 asChild
                 className="rounded-full px-8 py-3.5 h-fit text-base"
               >
-                <Link href="/register">Register Now</Link>
+                <Link href="/register?as=photographer">Register Now</Link>
               </Button>
               <Button
                 asChild

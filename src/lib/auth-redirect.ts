@@ -1,4 +1,4 @@
-const DEFAULT_AUTH_CALLBACK_URL = "/account";
+const DEFAULT_AUTH_CALLBACK_URL = "/dashboard";
 
 export function getSafeAuthCallbackUrl(callbackUrl?: string | null) {
   const normalizedValue = callbackUrl?.trim();
@@ -7,10 +7,7 @@ export function getSafeAuthCallbackUrl(callbackUrl?: string | null) {
     return DEFAULT_AUTH_CALLBACK_URL;
   }
 
-  if (
-    !normalizedValue.startsWith("/") ||
-    normalizedValue.startsWith("//")
-  ) {
+  if (!normalizedValue.startsWith("/") || normalizedValue.startsWith("//")) {
     return DEFAULT_AUTH_CALLBACK_URL;
   }
 
@@ -34,6 +31,21 @@ export function buildAuthRedirectPath(
   const search = searchParams.toString();
 
   return search ? `${path}?${search}` : path;
+}
+
+export type RegisterIntent = "photographer" | "client";
+
+/** `/onboarding` gives the account the photographer role and a Studio. */
+export const PHOTOGRAPHER_SIGNUP_CALLBACK_URL = "/onboarding";
+
+export function getRegisterIntent(value?: string | null): RegisterIntent {
+  return value === "photographer" ? "photographer" : "client";
+}
+
+export function getRegisterCallbackUrl(intent: RegisterIntent) {
+  return intent === "photographer"
+    ? PHOTOGRAPHER_SIGNUP_CALLBACK_URL
+    : DEFAULT_AUTH_CALLBACK_URL;
 }
 
 export { DEFAULT_AUTH_CALLBACK_URL };

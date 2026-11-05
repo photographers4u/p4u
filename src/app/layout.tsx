@@ -16,6 +16,7 @@ const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: siteConfig.name,
+  alternateName: siteConfig.alternateNames,
   url: siteConfig.url,
   logo: `${siteConfig.url}/logo-192.png`,
   sameAs: Object.values(siteConfig.socials),
@@ -32,7 +33,7 @@ const websiteJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: siteConfig.name,
-  alternateName: ["Photographers For You", "Photographers For U"],
+  alternateName: siteConfig.alternateNames,
   url: siteConfig.url,
   potentialAction: {
     "@type": "SearchAction",

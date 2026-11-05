@@ -12,6 +12,11 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  PUBLIC_WORK_GRID_MAX_WIDTH,
+  PUBLIC_WORK_GRID_PROPS,
+  ResponsiveMasonryGrid,
+} from "@/components/masonary";
+import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -540,40 +545,48 @@ export function PhotographerImagesManager({
       </div>
 
       {galleryItems.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {galleryItems.map((item, index) => {
-            const isRemoving = queue.removingClientIds.includes(item.clientId);
-            const isPinning = queue.pinningClientIds.includes(item.clientId);
-            const isPinned = Boolean(item.pinnedAt);
-            const isBusy = isRemoving || isPinning;
+        <div style={{ maxWidth: PUBLIC_WORK_GRID_MAX_WIDTH }}>
+          <ResponsiveMasonryGrid
+            {...PUBLIC_WORK_GRID_PROPS}
+            uploads={galleryItems.map((item, index) => ({
+              // clientId, so the overlay can find the queue item again.
+              id: item.clientId,
+              imageUrl: item.previewUrl,
+              displayOrder: item.persistedOrder ?? index,
+              pinnedAt: item.pinnedAt ?? null,
+            }))}
+            getAlt={(upload, index) => {
+              const item = galleryItems.find(
+                (entry) => entry.clientId === upload.id,
+              );
+              return item
+                ? getItemTitle(item, index, fallbackItemLabel)
+                : `${fallbackItemLabel} ${index + 1}`;
+            }}
+            renderOverlay={(upload) => {
+              const item = galleryItems.find(
+                (entry) => entry.clientId === upload.id,
+              );
+              if (!item) return null;
 
-            return (
-              <div
-                key={item.clientId}
-                className="group overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:shadow-md"
-              >
-                <div className="relative aspect-square overflow-hidden bg-muted">
-                  {/* biome-ignore lint/performance/noImgElement: local blob previews and external uploaded assets are rendered here */}
-                  <img
-                    src={item.previewUrl}
-                    alt={getItemTitle(item, index, fallbackItemLabel)}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                  />
+              const isRemoving = queue.removingClientIds.includes(
+                item.clientId,
+              );
+              const isPinning = queue.pinningClientIds.includes(item.clientId);
+              const isPinned = Boolean(item.pinnedAt);
+              const isBusy = isRemoving || isPinning;
 
-                  {isPinned ? (
-                    <div className="absolute left-2.5 top-2.5 rounded-full bg-background/95 px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm">
-                      Pinned
-                    </div>
-                  ) : null}
-
-                  <div className="absolute right-2.5 top-2.5">
+              return (
+                <>
+                  {/* Top-left: the public grid already shows the pin badge top-right. */}
+                  <div className="absolute left-2 top-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
                           type="button"
                           size="icon"
                           variant="secondary"
-                          className="size-8 rounded-full bg-background/90 shadow-sm hover:bg-background"
+                          className="size-8 rounded-full bg-white/85 shadow-sm backdrop-blur-sm hover:bg-white"
                           disabled={isBusy}
                           aria-label="Open image actions"
                         >
@@ -585,7 +598,7 @@ export function PhotographerImagesManager({
                         </Button>
                       </DropdownMenuTrigger>
 
-                      <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuContent align="start" className="w-44">
                         <DropdownMenuItem
                           onSelect={() =>
                             void queue.setItemPinned(item.clientId, !isPinned)
@@ -607,14 +620,14 @@ export function PhotographerImagesManager({
                   </div>
 
                   {isBusy ? (
-                    <div className="absolute inset-0 flex items-center justify-center bg-background/65">
+                    <div className="absolute inset-0 flex items-center justify-center rounded-[4px] bg-background/65">
                       <Loader2 className="size-5 animate-spin text-foreground" />
                     </div>
                   ) : null}
-                </div>
-              </div>
-            );
-          })}
+                </>
+              );
+            }}
+          />
         </div>
       ) : (
         <div className="flex min-h-44 flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/20 px-4 py-8 text-center">

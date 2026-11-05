@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ImageLightbox } from "@/components/image-lightbox";
 import {
+  PUBLIC_WORK_GRID_PROPS,
   ResponsiveMasonryGrid,
   sortUploads,
   type Upload,
@@ -28,9 +29,7 @@ export function PhotographerWorkGallery({
         getAlt={(_upload, index) =>
           `${photographerName} portfolio photo ${index + 1}`
         }
-        mobileColumnCount={3}
-        borderRadius={4}
-        gap={4}
+        {...PUBLIC_WORK_GRID_PROPS}
       />
 
       <ImageLightbox

@@ -11,6 +11,7 @@ export const notificationTypeValues = [
   "photographer_rejected",
   "photographer_on_hold",
   "bookmark_received",
+  "enquiry_received",
 ] as const;
 export const notificationTypeSchema = z.enum(notificationTypeValues);
 

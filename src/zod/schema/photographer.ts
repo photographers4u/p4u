@@ -180,8 +180,12 @@ const photographerEntityShape = {
   ]),
   avatar: nullableTextSchema("Avatar"),
   bio: nullableTextSchema("Bio"),
-  instagramReelUrl: instagramReelUrlSchema,
-  youtubeVideoUrl: youtubeVideoUrlSchema,
+  // Stored rows can hold links that predate the current Reel/YouTube checks
+  // (e.g. a profile URL from the Instagram import). Reading must never fail
+  // on them, so an unsupported saved link reads as "no link"; the input
+  // shape below still rejects it on save.
+  instagramReelUrl: instagramReelUrlSchema.catch(null),
+  youtubeVideoUrl: youtubeVideoUrlSchema.catch(null),
   locationCity: z.enum(CITIES).nullable(),
   locationCountry: requiredTextSchema("Location country").default("india"),
   experienceYears: z.enum(EXPERIENCE_YEARS).nullable(),

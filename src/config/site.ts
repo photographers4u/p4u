@@ -5,6 +5,17 @@ const SITE_URL = "https://www.photographers4u.com";
 export const siteConfig = {
   name: "Photographers4U",
   shortName: "Photographers4U",
+  // Ways people type the brand into search. Used for schema.org
+  // `alternateName` so Google can map these queries to this site.
+  alternateNames: [
+    "Photographers For You",
+    "Photographer For You",
+    "Photographers For U",
+    "Photographers 4 U",
+    "Photographers4You",
+    "Photographer4U",
+    "Photographers4U.com",
+  ],
   handle: "@photographers4u",
   logo: "P",
   url: SITE_URL,
@@ -38,7 +49,8 @@ export const siteConfig = {
   metadata: {
     metadataBase: new URL(SITE_URL),
     title: {
-      default: "Photographers4U | Hire Verified Photographers in India",
+      default:
+        "Photographers4U - Photographers For You | Hire Photographers in India",
       template: "%s | Photographers4U",
     },
     description:
@@ -46,7 +58,11 @@ export const siteConfig = {
     keywords: [
       "Photographers4U",
       "Photographers For You",
+      "Photographer For You",
       "Photographers For U",
+      "Photographers 4 U",
+      "Photographers4You",
+      "photographer near me",
       "hire photographers in Pune",
       "hire photographers in Mumbai",
       "hire photographers in Delhi",
@@ -69,17 +85,17 @@ export const siteConfig = {
       locale: "en_IN",
       url: SITE_URL,
       siteName: "Photographers4U",
-      title: "Photographers4U | Hire Verified Photographers in India",
+      title: "Photographers4U - Photographers For You",
       description:
-        "Hire verified wedding, portrait, and event photographers across India. Browse portfolios, compare starting prices, and book directly.",
+        "Find and hire verified wedding, portrait, and event photographers across India. Browse portfolios, compare starting prices, and book directly.",
     },
     twitter: {
       card: "summary_large_image",
       site: "@photographers4u",
       creator: "@photographers4u",
-      title: "Photographers4U | Hire Verified Photographers in India",
+      title: "Photographers4U - Photographers For You",
       description:
-        "Hire verified wedding, portrait, and event photographers across India.",
+        "Find and hire verified wedding, portrait, and event photographers across India.",
     },
     robots: {
       index: true,

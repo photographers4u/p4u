@@ -1,12 +1,24 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
-import { admin, magicLink, openAPI } from "better-auth/plugins";
+import { admin, emailOTP, magicLink, openAPI } from "better-auth/plugins";
+import { SIGN_IN_OTP_EXPIRES_IN_SECONDS } from "@/lib/auth-otp";
 import { env } from "@/lib/env";
+import { IMPERSONATION_SESSION_SECONDS } from "@/lib/impersonation";
 import db, { client } from "@/server/db";
 import { deleteUserCascade } from "@/server/db/helpers/cascade";
 import { COLLECTIONS } from "@/server/db/schema";
 import { email } from "@/server/email";
+
+function nameFromEmail(address: string) {
+  return (
+    (address.split("@")[0] ?? "")
+      .replace(/[._-]+/g, " ")
+      .replace(/\d+/g, "")
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase()) || "Member"
+  );
+}
 
 export const auth = betterAuth({
   advanced: {
@@ -22,7 +34,27 @@ export const auth = betterAuth({
   plugins: [
     nextCookies(),
     openAPI(),
-    admin(),
+    admin({
+      // Only full admins may "log in as" a user (sales staff can't), and
+      // admins can't impersonate other admins (no impersonate-admins grant).
+      adminRoles: ["admin"],
+      impersonationSessionDuration: IMPERSONATION_SESSION_SECONDS,
+    }),
+    emailOTP({
+      // Primary sign-in for everyone. Unknown emails get an account on the
+      // fly (OTP proves the inbox, so it is created already verified).
+      otpLength: 6,
+      expiresIn: SIGN_IN_OTP_EXPIRES_IN_SECONDS,
+      allowedAttempts: 5,
+      storeOTP: "hashed",
+      sendVerificationOTP: async ({ email: to, otp, type }) => {
+        if (type !== "sign-in") return;
+        await email.sendSignInOtp(to, {
+          otp,
+          expiresInMinutes: SIGN_IN_OTP_EXPIRES_IN_SECONDS / 60,
+        });
+      },
+    }),
     magicLink({
       // emails
       sendMagicLink: async ({ email: to, url }) => {
@@ -37,6 +69,16 @@ export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
   databaseHooks: {
     user: {
+      create: {
+        // OTP sign-in can create an account from just an email; derive a
+        // readable name ("asha.k" -> "Asha K") so it's never blank.
+        before: async (user) => ({
+          data: {
+            ...user,
+            name: user.name?.trim() || nameFromEmail(user.email),
+          },
+        }),
+      },
       delete: {
         // Replaces the ON DELETE CASCADE / SET NULL foreign keys that pointed
         // at app_user (photographer subtree, bookmarks, notifications, events).

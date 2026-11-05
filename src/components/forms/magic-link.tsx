@@ -17,7 +17,7 @@ import { authClient } from "@/lib/auth-client";
 import { type EmailPasswordAuth, emailPasswordAuthSchema } from "@/zod/schema";
 
 export function MagicLinkForm({
-  callbackUrl = "/account",
+  callbackUrl = "/dashboard",
 }: {
   callbackUrl?: string;
 }) {

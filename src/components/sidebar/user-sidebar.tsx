@@ -6,9 +6,7 @@ import {
   Compass,
   Fan,
   House,
-  Images,
-  Layers3,
-  TrendingUp,
+  LayoutDashboard,
   User as UserIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -101,42 +99,29 @@ function getPhotographerGroup(
   }
 
   const photographerStatus = getPhotographerStatusViewModel(photographer);
-  const primaryPhotographerRoute =
-    photographerStatus.shouldRedirectOnboardingToPortfolio
-      ? ("/dashboard/portfolio" as Route)
-      : ("/onboarding" as Route);
-  const primaryPhotographerLabel =
-    photographerStatus.shouldRedirectOnboardingToPortfolio
-      ? "Manage photographer profile"
-      : "Complete onboarding";
-  const items = [
-    {
-      title: primaryPhotographerLabel,
-      url: primaryPhotographerRoute,
-      icon: Camera,
-    },
-  ];
 
-  if (photographerStatus.shouldRedirectOnboardingToPortfolio) {
-    items.unshift({
-      title: "Overview",
-      url: "/dashboard/overview" as Route,
-      icon: TrendingUp,
-    });
-  }
-
-  if (photographerStatus.canManageOfferings) {
-    items.push({
-      title: "Offerings",
-      url: "/dashboard/offerings" as Route,
-      icon: Layers3,
-    });
-    items.push({
-      title: "Images",
-      url: "/dashboard/images" as Route,
-      icon: Images,
-    });
-  }
+  // Approved photographers run everything (profile, portfolio, pricing,
+  // enquiries, projects) from P4U Studio.
+  const items = photographerStatus.shouldRedirectOnboardingToPortfolio
+    ? [
+        {
+          title: "P4U Studio",
+          url: "/studio" as Route,
+          icon: LayoutDashboard,
+        },
+        {
+          title: "Edit P4U profile",
+          url: "/studio/profile" as Route,
+          icon: Camera,
+        },
+      ]
+    : [
+        {
+          title: "Complete onboarding",
+          url: "/onboarding" as Route,
+          icon: Camera,
+        },
+      ];
 
   return {
     label: "Photographer",

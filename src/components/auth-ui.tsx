@@ -1,4 +1,11 @@
-import { Eye, EyeOff, Fan, MailIcon } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Fan,
+  KeyRound,
+  LockKeyhole,
+  MailIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import type { FieldError, UseFormRegisterReturn } from "react-hook-form";
@@ -31,34 +38,41 @@ export const AuthContainer = ({
   </div>
 );
 
+export type AuthMode = "otp" | "magic" | "email-password";
+
 export type ModeToggleProps = {
-  mode: "magic" | "email-password";
-  onChange: (mode: "magic" | "email-password") => void;
+  mode: AuthMode;
+  onChange: (mode: AuthMode) => void;
 };
 
+const authModeOptions: Array<{
+  mode: AuthMode;
+  label: string;
+  icon: typeof MailIcon;
+}> = [
+  { mode: "otp", label: "Use an email code", icon: KeyRound },
+  { mode: "email-password", label: "Use password", icon: LockKeyhole },
+  { mode: "magic", label: "Use a sign-in link", icon: MailIcon },
+];
+
+/** Shows the sign-in methods other than the current one. */
 export const AuthModeToggle = ({ mode, onChange }: ModeToggleProps) => (
-  <>
-    {mode === "magic" ? (
-      <Button
-        type="button"
-        variant="outline"
-        className="w-full"
-        onClick={() => onChange("email-password")}
-      >
-        Use password instead
-      </Button>
-    ) : (
-      <Button
-        type="button"
-        variant="outline"
-        className="w-full"
-        onClick={() => onChange("magic")}
-      >
-        <MailIcon data-icon="inline-start" />
-        Use a sign-in link instead
-      </Button>
-    )}
-  </>
+  <div className="grid gap-2 sm:grid-cols-2">
+    {authModeOptions
+      .filter((option) => option.mode !== mode)
+      .map(({ mode: optionMode, label, icon: Icon }) => (
+        <Button
+          key={optionMode}
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => onChange(optionMode)}
+        >
+          <Icon data-icon="inline-start" />
+          {label}
+        </Button>
+      ))}
+  </div>
 );
 
 type PasswordFieldProps = {

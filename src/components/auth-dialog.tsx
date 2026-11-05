@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -6,15 +7,14 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import type { AuthClientSession } from "@/lib/auth-client";
 import { LoginForm } from "./forms/login";
-import { AuthClientSession } from "@/lib/auth-client";
-import { X } from "lucide-react";
 
 export function AuthDialog({
   button,
   session,
   children,
-  callbackUrl = "/account",
+  callbackUrl = "/dashboard",
 }: {
   button: React.ReactNode;
   session: AuthClientSession | null;
@@ -22,7 +22,7 @@ export function AuthDialog({
   callbackUrl?: string;
 }) {
   return (
-      <AlertDialog>
+    <AlertDialog>
       <AlertDialogTrigger asChild>{button}</AlertDialogTrigger>
       <AlertDialogContent className="p-8">
         <AlertDialogCancel

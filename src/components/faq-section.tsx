@@ -15,9 +15,9 @@ type FAQItem = {
 const faqs: FAQItem[] = [
   {
     id: "1",
-    question: "What is Photographers4u?",
+    question: "What is Photographers4U (Photographers For You)?",
     answer:
-      "Photographers4u is a dedicated discovery platform designed to bridge the gap between talented photographers and potential clients. It allows photographers to create a professional profile, showcase their portfolio, and gain visibility within their specific niche and location.",
+      "Photographers4U, short for Photographers For You, is a dedicated discovery platform designed to bridge the gap between talented photographers and potential clients. It allows photographers to create a professional profile, showcase their portfolio, and gain visibility within their specific niche and location.",
   },
   {
     id: "2",
@@ -69,12 +69,29 @@ const faqs: FAQItem[] = [
   },
 ];
 
+// Answers are only mounted when expanded, so expose them to search
+// engines as FAQPage structured data.
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: { "@type": "Answer", text: faq.answer },
+  })),
+};
+
 const FAQSection = () => {
   const [openId, setOpenId] = useState<string | null>(null);
   const router = useRouter();
 
   return (
     <section className="px-6 py-20 font-sans text-[#222222] antialiased sm:bg-white max-md:px-4 max-md:py-8">
+      <script
+        type="application/ld+json"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: static JSON-LD, no user input
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
       <div className="mx-auto max-w-3xl">
         <div className="mb-12">
           <h2 className="mb-4 text-[32px] leading-tight font-semibold tracking-tight">

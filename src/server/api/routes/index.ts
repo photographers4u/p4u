@@ -10,6 +10,17 @@ import { photographerEventRouter } from "./photographer-event";
 import { photographerUploadRouter } from "./photographer-upload";
 import { photographersRouter } from "./photographers";
 import { specialitiesRouter } from "./specialities";
+import { studioRouter } from "./studio";
+import { deliveryPublicRouter, studioDeliveryRouter } from "./studio-delivery";
+import {
+  studioDataRouter,
+  studioFinanceRouter,
+  studioLandingRouter,
+  studioPublicRouter,
+  studioQuotationRouter,
+  studioRequestRouter,
+  studioTaskRouter,
+} from "./studio-ops";
 import { verificationRouter } from "./verification";
 
 export const routes = new Hono()
@@ -24,6 +35,16 @@ export const routes = new Hono()
   .route("/photographer/uploads", photographerUploadRouter)
   .route("/photographers", photographersRouter)
   .route("/specialities", specialitiesRouter)
+  .route("/studio", studioRouter)
+  .route("/studio/finance", studioFinanceRouter)
+  .route("/studio/quotations", studioQuotationRouter)
+  .route("/studio/tasks", studioTaskRouter)
+  .route("/studio/requests", studioRequestRouter)
+  .route("/studio/data", studioDataRouter)
+  .route("/studio/landing-page", studioLandingRouter)
+  .route("/studio/deliveries", studioDeliveryRouter)
+  .route("/studio-public/d", deliveryPublicRouter)
+  .route("/studio-public", studioPublicRouter)
   .route("/verification", verificationRouter);
 
 export type RoutesType = typeof routes;

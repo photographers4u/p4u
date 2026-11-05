@@ -1,8 +1,18 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { ChangePasswordForm } from "@/components/forms/change-password";
 import PageHeader from "@/components/page-header";
 import { SignOutButton } from "@/components/sign-out-button";
+import { getAuthSession } from "@/server/auth/session";
+import { isPhotographerAccount } from "@/server/services/studio";
 
-const page = () => {
+const page = async () => {
+  const session = await getAuthSession({ headers: await headers() });
+
+  if (session?.user && (await isPhotographerAccount(session.user.id))) {
+    redirect("/studio/settings?tab=security");
+  }
+
   return (
     <div className="space-y-10">
       <PageHeader

@@ -88,9 +88,9 @@ export default async function HomePage() {
               </h1>
 
               <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 sm:text-xl">
-                Capture the India's premier photographers. From intimate
-                portraits to grand weddings, find the artist who sees your
-                vision.
+                Photographers4U brings India's best photographers to you. From
+                intimate portraits to grand weddings, find the artist who sees
+                your vision.
               </p>
 
               <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
@@ -105,7 +105,7 @@ export default async function HomePage() {
                   className="rounded-md text-lg font-normal px-8 py-2 h-fit bg-neutral-50"
                   variant="outline"
                 >
-                  <Link href="/register">Join Us</Link>
+                  <Link href="/register?as=photographer">Join Us</Link>
                 </Button>
               </div>
             </div>
@@ -161,7 +161,7 @@ export default async function HomePage() {
               className="w-fit rounded-full h-fit text-[15px] sm:text-base px-6 sm:px-8 py-3"
               asChild
             >
-              <Link href="/register">Join Community</Link>
+              <Link href="/register?as=photographer">Join Community</Link>
             </Button>
           </div>
 

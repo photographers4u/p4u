@@ -9,6 +9,10 @@ export const imageUploadKinds = {
     fileNamePrefix: "photographer-portfolio",
     folder: "/photographers4u/photographers/portfolio",
   },
+  studioCover: {
+    fileNamePrefix: "studio-cover",
+    folder: "/photographers4u/studio/cover",
+  },
 } as const;
 
 export type ImageUploadKind = keyof typeof imageUploadKinds;

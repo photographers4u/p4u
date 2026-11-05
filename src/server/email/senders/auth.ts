@@ -6,6 +6,7 @@ import EmailVerifiedTemplate from "../templates/auth/email-verified";
 import MagicLinkTemplate from "../templates/auth/magic-link";
 import PasswordResetTemplate from "../templates/auth/password-reset";
 import PasswordResetSuccessTemplate from "../templates/auth/password-reset-success";
+import SignInOtpTemplate from "../templates/auth/sign-in-otp";
 import VerifyEmailTemplate from "../templates/auth/verify-email";
 
 const FROM = `${env.EMAIL_FROM_NAME} <${env.EMAIL_FROM_ADDRESS}>`;
@@ -98,5 +99,20 @@ export async function sendMagicLink(to: string, props: { url: string }) {
   });
 
   if (error) throw new EmailSendError("magic-link", to, error);
+  return data;
+}
+
+export async function sendSignInOtp(
+  to: string,
+  props: { otp: string; expiresInMinutes: number },
+) {
+  const { data, error } = await resend.emails.send({
+    from: FROM,
+    to,
+    subject: `${props.otp} is your sign-in code`,
+    react: SignInOtpTemplate(props),
+  });
+
+  if (error) throw new EmailSendError("sign-in-otp", to, error);
   return data;
 }

@@ -329,7 +329,7 @@ export function CreatePhotographerForm({
         );
 
         startRoutingToPortfolio(() => {
-          router.replace("/dashboard/portfolio");
+          router.replace("/studio/profile");
         });
 
         return;

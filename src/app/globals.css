@@ -186,6 +186,18 @@
   }
 }
 
+/* P4U Studio: tighter input radius. Keyed off a marker element so it also
+ * reaches dialogs/sheets/selects that Radix portals to <body>. Pill-shaped
+ * status selects (rounded-full) keep their shape. */
+body:has([data-studio])
+:is(
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"]:not(.rounded-full)
+) {
+  border-radius: var(--radius-sm);
+}
+
 @layer utilities {
   .scrollbar-none {
     -ms-overflow-style: none;

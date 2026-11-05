@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Compass, Home, User } from "lucide-react";
+import { Bookmark, Compass, Home, LayoutDashboard, User } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -32,6 +32,10 @@ function MobileBottomNavClient({
 }) {
   const pathname = usePathname();
   const isAuthenticated = Boolean(session?.user);
+  // Photographers swap "Saved" for their Studio, which is otherwise
+  // unreachable on mobile (the navbar's Studio button is desktop-only).
+  const isPhotographer =
+    session?.user?.role === "photographer" || Boolean(profile);
 
   const tabs = [
     { label: "Home", href: "/" as Route, matchPath: "/", icon: Home },
@@ -41,16 +45,23 @@ function MobileBottomNavClient({
       matchPath: "/photographers",
       icon: Compass,
     },
-    {
-      label: "Saved",
-      href: (isAuthenticated
-        ? "/dashboard/bookmarks"
-        : buildAuthRedirectPath("/login", {
-            callbackUrl: "/dashboard/bookmarks",
-          })) as Route,
-      matchPath: "/dashboard/bookmarks",
-      icon: Bookmark,
-    },
+    isPhotographer
+      ? {
+          label: "Studio",
+          href: "/studio" as Route,
+          matchPath: "/studio",
+          icon: LayoutDashboard,
+        }
+      : {
+          label: "Saved",
+          href: (isAuthenticated
+            ? "/dashboard/bookmarks"
+            : buildAuthRedirectPath("/login", {
+                callbackUrl: "/dashboard/bookmarks",
+              })) as Route,
+          matchPath: "/dashboard/bookmarks",
+          icon: Bookmark,
+        },
     {
       label: profile?.label ?? "Account",
       href: (profile?.href ??

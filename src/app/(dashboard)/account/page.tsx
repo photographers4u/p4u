@@ -2,51 +2,13 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AccountForm } from "@/components/forms/account/index";
 import PageHeader from "@/components/page-header";
-import { getEmailChangeErrorMessage } from "@/server/account/email-change";
+import { getAccountNotice } from "@/server/account/account-notice";
 import { getAccountOverview } from "@/server/services/account";
+import { isPhotographerAccount } from "@/server/services/studio";
 
 type AccountPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-type AccountNotice = {
-  message: string;
-  tone: "error" | "info" | "success";
-};
-
-function getFirstValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-function getAccountNotice(
-  params: Record<string, string | string[] | undefined>,
-): AccountNotice | null {
-  const emailChangeError = getEmailChangeErrorMessage(
-    getFirstValue(params.emailChangeError),
-  );
-
-  if (emailChangeError) {
-    return {
-      message: emailChangeError,
-      tone: "error",
-    };
-  }
-
-  if (getFirstValue(params.emailChanged) === "1") {
-    return {
-      message:
-        getFirstValue(params.verificationEmailSent) === "1"
-          ? "Your email was changed and we sent a verification link to the new address."
-          : "Your email was changed, but we couldn't send the verification email automatically. Use the resend button below.",
-      tone:
-        getFirstValue(params.verificationEmailSent) === "1"
-          ? "success"
-          : "info",
-    };
-  }
-
-  return null;
-}
 
 export default async function AccountPage({ searchParams }: AccountPageProps) {
   const requestHeaders = await headers();
@@ -55,6 +17,16 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
 
   if (!account?.user) {
     redirect("/login");
+  }
+
+  // Photographers manage their account inside P4U Studio. Query params
+  // (e.g. the email-change confirmation result) carry over.
+  if (await isPhotographerAccount(account.user.id)) {
+    const query = new URLSearchParams({ tab: "account" });
+    for (const [key, value] of Object.entries(params)) {
+      if (typeof value === "string") query.set(key, value);
+    }
+    redirect(`/studio/settings?${query}`);
   }
 
   return (

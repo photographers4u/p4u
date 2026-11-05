@@ -45,7 +45,8 @@ export async function assertCanUploadImageByUserId(
   userId: string,
   uploadKind: ImageUploadKind,
 ) {
-  if (uploadKind === "photographerAvatar") {
+  // Avatars and Studio landing-page covers only need a signed-in user.
+  if (uploadKind === "photographerAvatar" || uploadKind === "studioCover") {
     return;
   }
 

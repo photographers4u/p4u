@@ -13,15 +13,15 @@ export async function getApprovedPhotographerPanelData(headers: Headers) {
   ]);
 
   if (!photographer) {
-    redirect("/onboarding");
+    redirect("/studio/profile/setup");
   }
 
   if (photographer.status !== "approved" && !photographer.isPublished) {
-    redirect("/onboarding");
+    redirect("/studio/profile/setup");
   }
 
   if (!onboarding) {
-    redirect("/onboarding");
+    redirect("/studio/profile/setup");
   }
 
   return {

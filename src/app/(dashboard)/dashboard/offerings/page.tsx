@@ -1,29 +1,6 @@
-import { headers } from "next/headers";
-import { PhotographerOfferingsForm } from "@/components/forms/photographer/offerings";
-import PageHeader from "@/components/page-header";
-import { getApprovedPhotographerPanelData } from "@/server/services/photographer-panel";
-import { getSpecialityFormOptions } from "@/server/services/speciality";
+import { redirect } from "next/navigation";
 
-export default async function PhotographerOfferingsPage() {
-  const requestHeaders = await headers();
-  const [{ onboarding }, availableSpecialities] = await Promise.all([
-    getApprovedPhotographerPanelData(requestHeaders),
-    getSpecialityFormOptions(),
-  ]);
-
-  return (
-    <div className="space-y-8">
-      <PageHeader
-        title="Offerings"
-        subtitle="Manage the specialities and starting prices shown on your photographer profile."
-      />
-
-      <div className="max-w-4xl">
-        <PhotographerOfferingsForm
-          availableSpecialities={availableSpecialities}
-          onboarding={onboarding}
-        />
-      </div>
-    </div>
-  );
+/** Moved to P4U Studio; kept so old links, emails and notifications work. */
+export default function LegacyRedirect() {
+  redirect("/studio/profile/offerings");
 }
