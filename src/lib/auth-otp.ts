@@ -1,0 +1,3 @@
+export const SIGN_IN_OTP_EXPIRES_IN_SECONDS = 10 * 60;
+export const SIGN_IN_OTP_LENGTH = 6;
+export const SIGN_IN_OTP_RESEND_COOLDOWN_SECONDS = 30;

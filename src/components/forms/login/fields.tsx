@@ -29,7 +29,7 @@ import {
 } from "@/zod/schema/auth-schema";
 
 export function LoginFields({
-  callbackUrl = "/account",
+  callbackUrl = "/dashboard",
 }: {
   callbackUrl?: string;
 }) {

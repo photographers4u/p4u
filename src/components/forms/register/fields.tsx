@@ -17,12 +17,19 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
-import { buildAuthRedirectPath } from "@/lib/auth-redirect";
+import {
+  buildAuthRedirectPath,
+  DEFAULT_AUTH_CALLBACK_URL,
+} from "@/lib/auth-redirect";
 import { requestRegistrationEmailStatus } from "@/lib/request-registration-email-status";
 import { requestVerificationEmail } from "@/lib/request-verification-email";
 import { type EmailPasswordAuth, emailPasswordAuthSchema } from "@/zod/schema";
 
-export function RegisterFields() {
+export function RegisterFields({
+  callbackUrl = DEFAULT_AUTH_CALLBACK_URL,
+}: {
+  callbackUrl?: string;
+}) {
   const emailId = useId();
   const router = useRouter();
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -89,7 +96,7 @@ export function RegisterFields() {
       name: username,
       email: normalizedEmail,
       password: values.password,
-      callbackURL: "/account",
+      callbackURL: callbackUrl,
     });
 
     if (error) {
@@ -101,7 +108,7 @@ export function RegisterFields() {
 
     try {
       const result = await requestVerificationEmail({
-        callbackURL: "/account",
+        callbackURL: callbackUrl,
         email: normalizedEmail,
       });
 
@@ -116,7 +123,7 @@ export function RegisterFields() {
 
     router.replace(
       buildAuthRedirectPath("/email-verification", {
-        callbackUrl: "/account",
+        callbackUrl,
         delivery,
         email: normalizedEmail,
         intent: "signup",

@@ -1004,7 +1004,7 @@ async function createPhotographerReviewInAppNotification(
 
     await notificationController.create({
       body,
-      link: "/dashboard/portfolio",
+      link: "/studio/profile",
       title,
       type: `photographer_${notification.status}`,
       userId: notification.userId,
@@ -1569,7 +1569,7 @@ export const photographerController = {
         ),
         notification: {
           rejectionReason: input.rejectionReason ?? undefined,
-          reviewUrl: `${env.NEXT_PUBLIC_BASE_URL}/dashboard/portfolio`,
+          reviewUrl: `${env.NEXT_PUBLIC_BASE_URL}/studio/profile`,
           status: input.status,
           submissionName:
             reviewedPhotographer.name?.trim() || "photographer profile",

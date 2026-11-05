@@ -17,9 +17,15 @@ export default async function AdminTeamPage() {
   return (
     <div className="space-y-8">
       <section className="flex items-center justify-between gap-4 pb-2">
-        <h1 className="text-xl font-semibold text-foreground">
-          Staff accounts
-        </h1>
+        <div>
+          <h1 className="text-xl font-semibold text-foreground">
+            Staff accounts
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Only admins can log in as a photographer to check their account.
+            Sales staff can't.
+          </p>
+        </div>
         <AdminCreateStaffDialog />
       </section>
 

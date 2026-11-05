@@ -7,17 +7,18 @@ import {
   Clock,
   Fingerprint,
   ListChecks,
+  type LucideIcon,
   Mail,
   MapPin,
   Phone,
   ShieldCheck,
   UserRound,
   Video,
-  type LucideIcon,
 } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AdminImpersonateButton } from "@/components/admin/admin-impersonate-button";
 import { AdminPhotographerAvatarSection } from "@/components/admin/admin-photographer-avatar-section";
 import { AdminPhotographerContactSection } from "@/components/admin/admin-photographer-contact-section";
 import {
@@ -25,9 +26,9 @@ import {
   AdminPhotographerEditModeToggle,
 } from "@/components/admin/admin-photographer-edit-mode";
 import { AdminPhotographerPortfolioSection } from "@/components/admin/admin-photographer-portfolio-section";
-import { CopyLinkButton } from "@/components/copy-link-button";
 import { AdminPhotographerProfileSection } from "@/components/admin/admin-photographer-profile-section";
 import { AdminPhotographerSpecialitiesSection } from "@/components/admin/admin-photographer-specialities-section";
+import { CopyLinkButton } from "@/components/copy-link-button";
 import { AdminPhotographerFeatureToggle } from "@/components/review-workflow/admin-photographer-feature-toggle";
 import { AdminPhotographerReviewActions } from "@/components/review-workflow/admin-photographer-review-actions";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ import {
   getPhotographerStatusViewModel,
 } from "@/lib/photographer-presentation";
 import { getAllowedPhotographerReviewStatuses } from "@/lib/photographer-status";
+import { getAdminAuthSession } from "@/server/auth/session";
 import { NotFoundError } from "@/server/db/helpers/errors";
 import { getAdminPhotographerEntryById } from "@/server/services/photographer";
 import { getSpecialityFormOptions } from "@/server/services/speciality";
@@ -119,6 +121,8 @@ export default async function AdminPhotographerDetailPage({
     (await searchParams).returnTo,
   );
   const requestHeaders = await headers();
+  const session = await getAdminAuthSession({ headers: requestHeaders });
+  const canImpersonate = session.user.role === "admin";
   const forwardedProto = requestHeaders.get("x-forwarded-proto") ?? "https";
   const forwardedHost =
     requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
@@ -157,6 +161,13 @@ export default async function AdminPhotographerDetailPage({
                     url={previewUrl}
                     showLabel
                     label="Copy preview link"
+                  />
+                ) : null}
+                {canImpersonate ? (
+                  <AdminImpersonateButton
+                    userId={entry.userId}
+                    photographerName={entry.name}
+                    variant="outline"
                   />
                 ) : null}
                 <AdminPhotographerEditModeToggle />
@@ -331,7 +342,11 @@ export default async function AdminPhotographerDetailPage({
                 description="Moderation metadata and quick-reference profile facts."
               >
                 <div className="grid gap-4">
-                  <DetailField icon={MapPin} label="Location" value={location} />
+                  <DetailField
+                    icon={MapPin}
+                    label="Location"
+                    value={location}
+                  />
                   <DetailField
                     icon={CalendarCheck}
                     label="Last reviewed"

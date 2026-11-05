@@ -8,6 +8,19 @@ import { photographerEvent } from "./photographer-event";
 import { photographerSpeciality } from "./photographer-speciality";
 import { photographerUpload } from "./photographer-upload";
 import { speciality } from "./speciality";
+import {
+  studio,
+  studioClientRequest,
+  studioDataRecord,
+  studioDelivery,
+  studioEnquiry,
+  studioLandingVisit,
+  studioMember,
+  studioProject,
+  studioQuotation,
+  studioTask,
+  studioTransaction,
+} from "./studio";
 
 export * from "./auth-schema";
 export * from "./bookmark";
@@ -18,6 +31,7 @@ export * from "./photographer-event";
 export * from "./photographer-speciality";
 export * from "./photographer-upload";
 export * from "./speciality";
+export * from "./studio";
 
 /**
  * Every collection, in parent -> child order (the order the old foreign keys
@@ -36,6 +50,17 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   photographerEvent,
   bookmarks,
   notification,
+  studio,
+  studioMember,
+  studioEnquiry,
+  studioProject,
+  studioTransaction,
+  studioQuotation,
+  studioTask,
+  studioClientRequest,
+  studioDataRecord,
+  studioLandingVisit,
+  studioDelivery,
 ];
 
 export const COLLECTIONS = {
@@ -51,4 +76,15 @@ export const COLLECTIONS = {
   photographerSpeciality: photographerSpeciality.name,
   photographerUpload: photographerUpload.name,
   speciality: speciality.name,
+  studio: studio.name,
+  studioMember: studioMember.name,
+  studioEnquiry: studioEnquiry.name,
+  studioProject: studioProject.name,
+  studioTransaction: studioTransaction.name,
+  studioQuotation: studioQuotation.name,
+  studioTask: studioTask.name,
+  studioClientRequest: studioClientRequest.name,
+  studioDataRecord: studioDataRecord.name,
+  studioLandingVisit: studioLandingVisit.name,
+  studioDelivery: studioDelivery.name,
 } as const;

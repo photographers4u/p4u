@@ -8,8 +8,10 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { AdminCreatePhotographerDialog } from "@/components/admin/admin-create-photographer-dialog";
+import { AdminImpersonateButton } from "@/components/admin/admin-impersonate-button";
 import { AdminPhotographerFeatureToggle } from "@/components/review-workflow/admin-photographer-feature-toggle";
 import { AdminPhotographerInlineReviewActions } from "@/components/review-workflow/admin-photographer-inline-review-actions";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +37,7 @@ import {
 } from "@/lib/photographer-presentation";
 import type { SearchParamsRecord } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
+import { getAdminAuthSession } from "@/server/auth/session";
 import {
   ADMIN_PHOTOGRAPHER_LIST_CITIES,
   ADMIN_PHOTOGRAPHER_LIST_SORTS,
@@ -87,6 +90,8 @@ export default async function AdminPhotographersPage({
   searchParams,
 }: AdminPhotographersPageProps) {
   const params = await searchParams;
+  const session = await getAdminAuthSession({ headers: await headers() });
+  const canImpersonate = session.user.role === "admin";
   const filters = getAdminPhotographerListFilters(params);
   const [{ entries, page, pageSize, totalCount, totalPages }, quickCounts] =
     await Promise.all([
@@ -526,6 +531,12 @@ export default async function AdminPhotographersPage({
                           <Button asChild variant="ghost" size="sm">
                             <Link href={href}>Review</Link>
                           </Button>
+                          {canImpersonate ? (
+                            <AdminImpersonateButton
+                              userId={entry.userId}
+                              photographerName={entry.name}
+                            />
+                          ) : null}
                           <AdminPhotographerInlineReviewActions
                             photographerId={entry.id}
                             photographerName={entry.name ?? ""}

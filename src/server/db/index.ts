@@ -1,5 +1,6 @@
 /// <reference types="node" />
 
+import dns from "node:dns";
 import { type ClientSession, type Db, MongoClient } from "mongodb";
 import { getEnvVariable } from "@/lib/env";
 import {
@@ -14,6 +15,17 @@ import {
   type PhotographerUploadDoc,
   type SessionDoc,
   type SpecialityDoc,
+  type StudioClientRequestDoc,
+  type StudioDataRecordDoc,
+  type StudioDeliveryDoc,
+  type StudioDoc,
+  type StudioEnquiryDoc,
+  type StudioLandingVisitDoc,
+  type StudioMemberDoc,
+  type StudioProjectDoc,
+  type StudioQuotationDoc,
+  type StudioTaskDoc,
+  type StudioTransactionDoc,
   type UserDoc,
   type VerificationDoc,
 } from "@/server/db/schema";
@@ -35,7 +47,31 @@ const connectionOptions = {
   maxPoolSize: process.env.NODE_ENV === "production" ? 10 : 5,
 };
 
+/**
+ * `mongodb+srv://` needs a DNS SRV lookup, which Node does with its own
+ * resolver (c-ares), not the OS one. Some home routers advertise themselves
+ * as an IPv6 link-local DNS server (`fe80::…`) that answers SRV queries with
+ * garbage, failing every connection with `querySrv EBADRESP`. Point Node at
+ * explicit resolvers instead: `MONGODB_DNS_SERVERS` if set, otherwise public
+ * DNS in development. Only affects `dns.resolve*`, not normal host lookups.
+ */
+function configureSrvDns() {
+  if (!connectionString?.startsWith("mongodb+srv://")) return;
+
+  const configured = process.env.MONGODB_DNS_SERVERS?.split(",")
+    .map((server) => server.trim())
+    .filter(Boolean);
+  const servers = configured?.length
+    ? configured
+    : process.env.NODE_ENV === "production"
+      ? null
+      : ["1.1.1.1", "8.8.8.8"];
+
+  if (servers) dns.setServers(servers);
+}
+
 if (!global.mongoClient) {
+  configureSrvDns();
   global.mongoClient = new MongoClient(connectionString, connectionOptions);
 }
 
@@ -64,6 +100,27 @@ export const collections = {
   photographerEvent: db.collection<PhotographerEventDoc>(
     COLLECTIONS.photographerEvent,
   ),
+  studio: db.collection<StudioDoc>(COLLECTIONS.studio),
+  studioMember: db.collection<StudioMemberDoc>(COLLECTIONS.studioMember),
+  studioEnquiry: db.collection<StudioEnquiryDoc>(COLLECTIONS.studioEnquiry),
+  studioProject: db.collection<StudioProjectDoc>(COLLECTIONS.studioProject),
+  studioTransaction: db.collection<StudioTransactionDoc>(
+    COLLECTIONS.studioTransaction,
+  ),
+  studioQuotation: db.collection<StudioQuotationDoc>(
+    COLLECTIONS.studioQuotation,
+  ),
+  studioTask: db.collection<StudioTaskDoc>(COLLECTIONS.studioTask),
+  studioClientRequest: db.collection<StudioClientRequestDoc>(
+    COLLECTIONS.studioClientRequest,
+  ),
+  studioDataRecord: db.collection<StudioDataRecordDoc>(
+    COLLECTIONS.studioDataRecord,
+  ),
+  studioLandingVisit: db.collection<StudioLandingVisitDoc>(
+    COLLECTIONS.studioLandingVisit,
+  ),
+  studioDelivery: db.collection<StudioDeliveryDoc>(COLLECTIONS.studioDelivery),
 };
 
 /**

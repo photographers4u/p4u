@@ -187,7 +187,9 @@ export default async function CityPhotographersPage({ params }: CityPageProps) {
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Button asChild className="rounded-full px-5">
-                <Link href="/register">Join as a photographer</Link>
+                <Link href="/register?as=photographer">
+                  Join as a photographer
+                </Link>
               </Button>
               <Button asChild variant="outline" className="rounded-full px-5">
                 <Link href="/photographers">Browse all cities</Link>

@@ -1,0 +1,850 @@
+import "server-only";
+
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { ADMIN_PANEL_ROLES } from "@/lib/admin-role";
+import {
+  addDays,
+  dateKeyToDate,
+  dateToKey,
+  formatDay,
+  startOfWeek,
+  todayKey,
+} from "@/lib/studio";
+import { getAuthSession } from "@/server/auth/session";
+import { collections } from "@/server/db";
+import {
+  type EnquiryListFilters,
+  type ProjectListFilters,
+  type StudioEnquiryRecord,
+  type StudioMemberRecord,
+  type StudioProjectRecord,
+  type StudioRecord,
+  studioDal,
+  studioEnquiryDal,
+  studioMemberDal,
+  studioProjectDal,
+} from "@/server/db/dal/studio";
+import {
+  studioClientRequestDal,
+  studioDataRecordDal,
+  studioTaskDal,
+  studioTransactionDal,
+} from "@/server/db/dal/studio-ops";
+import { newId } from "@/server/db/helpers/base-column";
+
+/** Received / payouts / expenses dated within `[fromKey, toKey)`. */
+async function getMoneyForRange(
+  studioId: string,
+  fromKey: string,
+  toKey: string,
+) {
+  const rows = await studioTransactionDal.listBetween(
+    studioId,
+    dateKeyToDate(fromKey),
+    dateKeyToDate(toKey),
+  );
+  const totals = { received: 0, spent: 0 };
+  for (const row of rows) {
+    if (row.kind === "payment") totals.received += row.amount;
+    else totals.spent += row.amount;
+  }
+  return totals;
+}
+
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from "@/server/db/helpers/errors";
+import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
+import type { StudioProjectEvent } from "@/server/db/schema";
+import type {
+  EnquiryInput,
+  EnquiryStatus,
+  MemberInput,
+  ProjectEventInput,
+  ProjectInput,
+  StudioInput,
+} from "@/zod/schema/studio";
+
+export type {
+  StudioEnquiryRecord,
+  StudioMemberRecord,
+  StudioProjectRecord,
+  StudioRecord,
+};
+
+type StudioUser = { id: string; name: string; email: string };
+
+// ---------------------------------------------------------------------------
+// Workspace
+// ---------------------------------------------------------------------------
+
+export const getStudioByOwner = cache((ownerId: string) =>
+  studioDal.getByOwner(ownerId),
+);
+
+export async function requireStudio(userId: string) {
+  // The cached lookup can hold a stale `null` when the studio was created
+  // earlier in this same request (getStudioPageContext →
+  // ensureStudioForPhotographer on a photographer's first visit), so re-check
+  // the database before giving up.
+  const studio =
+    (await getStudioByOwner(userId)) ?? (await studioDal.getByOwner(userId));
+
+  if (!studio) {
+    throw new NotFoundError("Set up your studio first.");
+  }
+
+  return studio;
+}
+
+/**
+ * Page guard for every /studio screen: signed in and onboarded, otherwise
+ * redirected to login or onboarding.
+ */
+export async function getStudioPageContext(headers: Headers) {
+  const session = await getAuthSession({ headers });
+
+  if (!session?.user) {
+    redirect("/login?callbackUrl=/studio");
+  }
+
+  const studio =
+    (await getStudioByOwner(session.user.id)) ??
+    (await ensureStudioForPhotographer(session.user.id));
+
+  if (!studio) {
+    redirect("/studio/onboarding");
+  }
+
+  return { user: session.user, studio };
+}
+
+/**
+ * True for accounts that belong in P4U Studio: the photographer role, or a
+ * photographer profile in any state (draft, in review, live).
+ */
+export async function isPhotographerAccount(userId: string) {
+  const [user, photographer] = await Promise.all([
+    collections.user.findOne({ _id: userId }, { projection: { role: 1 } }),
+    collections.photographer.findOne({ userId }, { projection: { _id: 1 } }),
+  ]);
+  return user?.role === "photographer" || !!photographer;
+}
+
+/**
+ * Maps an account to its Studio workspace: returns the existing one, or
+ * creates it for photographer accounts (from the profile's name and phone,
+ * falling back to the account name). `force` creates it for any account,
+ * e.g. someone who just chose to become a photographer.
+ * Returns `null` for non-photographers when not forced.
+ */
+/**
+ * Turns an account into a photographer account: sets the `photographer`
+ * role (unless it's an admin/sales account) and makes sure it has a Studio.
+ * Called when someone signs up or opts in as a photographer.
+ */
+export async function becomePhotographer(userId: string) {
+  await collections.user.updateOne(
+    { _id: userId, role: { $nin: ["photographer", ...ADMIN_PANEL_ROLES] } },
+    { $set: { role: "photographer", updatedAt: new Date() } },
+  );
+  return ensureStudioForPhotographer(userId, { force: true });
+}
+
+export async function ensureStudioForPhotographer(
+  userId: string,
+  { force = false }: { force?: boolean } = {},
+): Promise<StudioRecord | null> {
+  const existing = await studioDal.getByOwner(userId);
+  if (existing) return existing;
+
+  const [owner, photographer] = await Promise.all([
+    collections.user.findOne(
+      { _id: userId },
+      { projection: { name: 1, email: 1, role: 1 } },
+    ),
+    collections.photographer.findOne(
+      { userId },
+      { projection: { _id: 1, name: 1 } },
+    ),
+  ]);
+  if (!owner) return null;
+  if (!force && !photographer && owner.role !== "photographer") return null;
+
+  const contact = photographer
+    ? await collections.photographerContact.findOne(
+        { photographerId: photographer._id },
+        { projection: { phone: 1 } },
+      )
+    : null;
+
+  try {
+    return await createStudio(
+      {
+        id: userId,
+        name: owner.name ?? photographer?.name ?? "Photographer",
+        email: owner.email ?? "",
+      },
+      {
+        name: photographer?.name ?? owner.name ?? "My studio",
+        kind: "solo",
+        phone: contact?.phone ?? null,
+        city: null,
+      },
+    );
+  } catch (error) {
+    // Created concurrently (e.g. by a first enquiry); use that one.
+    if (error instanceof ConflictError) return studioDal.getByOwner(userId);
+    throw error;
+  }
+}
+
+export async function createStudio(user: StudioUser, input: StudioInput) {
+  try {
+    const studio = await studioDal.create({ ownerId: user.id, ...input });
+
+    await studioMemberDal.create(studio.id, {
+      name: user.name || input.name,
+      role: "photographer",
+      type: "in_house",
+      phone: input.phone,
+      email: user.email,
+      dayRate: null,
+      isOwner: true,
+    });
+
+    return studio;
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new ConflictError("Your studio is already set up.");
+    }
+    throw error;
+  }
+}
+
+export async function updateStudio(userId: string, input: StudioInput) {
+  const studio = await requireStudio(userId);
+  return studioDal.update(studio.id, input);
+}
+
+// ---------------------------------------------------------------------------
+// Team
+// ---------------------------------------------------------------------------
+
+export async function listMembers(userId: string) {
+  const studio = await requireStudio(userId);
+  return studioMemberDal.list(studio.id);
+}
+
+export async function createMember(userId: string, input: MemberInput) {
+  const studio = await requireStudio(userId);
+  return studioMemberDal.create(studio.id, { ...input, isOwner: false });
+}
+
+export async function updateMember(
+  userId: string,
+  memberId: string,
+  input: MemberInput,
+) {
+  const studio = await requireStudio(userId);
+  const member = await studioMemberDal.update(studio.id, memberId, input);
+
+  if (!member) throw new NotFoundError("Team member not found.");
+  return member;
+}
+
+export async function deleteMember(userId: string, memberId: string) {
+  const studio = await requireStudio(userId);
+  const member = await studioMemberDal.delete(studio.id, memberId);
+
+  if (!member) {
+    throw new NotFoundError(
+      "Team member not found (the owner can't be removed).",
+    );
+  }
+
+  await Promise.all([
+    studioTaskDal.unassignMember(studio.id, memberId),
+    studioClientRequestDal.unassignMember(studio.id, memberId),
+    studioDataRecordDal.deleteByMember(studio.id, memberId),
+  ]);
+  return member;
+}
+
+// ---------------------------------------------------------------------------
+// Enquiries
+// ---------------------------------------------------------------------------
+
+async function assertAssignee(studioId: string, memberId: string | null) {
+  if (memberId && !(await studioMemberDal.exists(studioId, memberId))) {
+    throw new BadRequestError("Pick someone from your team.");
+  }
+}
+
+function toEnquiryFields(input: EnquiryInput) {
+  const { receivedOn, eventDate, ...rest } = input;
+
+  return {
+    ...rest,
+    receivedAt: dateKeyToDate(receivedOn),
+    eventDate: eventDate ? dateKeyToDate(eventDate) : null,
+  };
+}
+
+export async function listEnquiries(
+  userId: string,
+  filters: EnquiryListFilters,
+) {
+  const studio = await requireStudio(userId);
+  return studioEnquiryDal.list(studio.id, filters);
+}
+
+export async function createEnquiry(userId: string, input: EnquiryInput) {
+  const studio = await requireStudio(userId);
+  await assertAssignee(studio.id, input.assignedTo);
+
+  return studioEnquiryDal.create(studio.id, {
+    ...toEnquiryFields(input),
+    projectId: null,
+  });
+}
+
+export async function updateEnquiry(
+  userId: string,
+  enquiryId: string,
+  input: EnquiryInput,
+) {
+  const studio = await requireStudio(userId);
+  await assertAssignee(studio.id, input.assignedTo);
+  const enquiry = await studioEnquiryDal.update(
+    studio.id,
+    enquiryId,
+    toEnquiryFields(input),
+  );
+
+  if (!enquiry) throw new NotFoundError("Enquiry not found.");
+  return enquiry;
+}
+
+export async function setEnquiryStatus(
+  userId: string,
+  enquiryId: string,
+  status: EnquiryStatus,
+) {
+  const studio = await requireStudio(userId);
+  const enquiry = await studioEnquiryDal.update(studio.id, enquiryId, {
+    status,
+  });
+
+  if (!enquiry) throw new NotFoundError("Enquiry not found.");
+  return enquiry;
+}
+
+export async function deleteEnquiry(userId: string, enquiryId: string) {
+  const studio = await requireStudio(userId);
+  const enquiry = await studioEnquiryDal.delete(studio.id, enquiryId);
+
+  if (!enquiry) throw new NotFoundError("Enquiry not found.");
+  return enquiry;
+}
+
+/**
+ * Books an enquiry: creates a project carrying over the client details (and
+ * a first event when the enquiry had a date), then marks it booked.
+ */
+export async function convertEnquiryToProject(
+  userId: string,
+  enquiryId: string,
+) {
+  const studio = await requireStudio(userId);
+  const enquiry = await studioEnquiryDal.get(studio.id, enquiryId);
+
+  if (!enquiry) throw new NotFoundError("Enquiry not found.");
+  if (enquiry.projectId) {
+    const existing = await studioProjectDal.get(studio.id, enquiry.projectId);
+    if (existing) return existing;
+  }
+
+  const type = enquiry.shootType ?? "other";
+  const project = await studioProjectDal.create(studio.id, {
+    name: enquiry.name,
+    type,
+    clientName: enquiry.name,
+    clientPhone: enquiry.contact,
+    clientEmail: enquiry.email,
+    status: "active",
+    contractStatus: "pending",
+    totalValue: enquiry.budget,
+    notes: enquiry.notes,
+    enquiryId: enquiry.id,
+    events: enquiry.eventDate
+      ? [
+          {
+            id: newId(),
+            name: type === "other" ? "Shoot" : "Main event",
+            date: enquiry.eventDate,
+            startTime: null,
+            endTime: null,
+            venue: enquiry.venue,
+            crewNeeded: 1,
+            crew: [],
+          },
+        ]
+      : [],
+  });
+
+  await studioEnquiryDal.update(studio.id, enquiry.id, {
+    status: "booked",
+    projectId: project.id,
+  });
+
+  return project;
+}
+
+// ---------------------------------------------------------------------------
+// Projects & events
+// ---------------------------------------------------------------------------
+
+export async function listProjects(
+  userId: string,
+  filters: ProjectListFilters,
+) {
+  const studio = await requireStudio(userId);
+  const [projects, counts] = await Promise.all([
+    studioProjectDal.list(studio.id, filters),
+    studioProjectDal.countByStatus(studio.id),
+  ]);
+
+  return { projects, counts };
+}
+
+export async function getProject(userId: string, projectId: string) {
+  const studio = await requireStudio(userId);
+  return studioProjectDal.get(studio.id, projectId);
+}
+
+export async function createProject(userId: string, input: ProjectInput) {
+  const studio = await requireStudio(userId);
+  return studioProjectDal.create(studio.id, {
+    ...input,
+    enquiryId: null,
+    events: [],
+  });
+}
+
+export async function updateProject(
+  userId: string,
+  projectId: string,
+  input: ProjectInput,
+) {
+  const studio = await requireStudio(userId);
+  const project = await studioProjectDal.update(studio.id, projectId, input);
+
+  if (!project) throw new NotFoundError("Project not found.");
+  return project;
+}
+
+export async function deleteProject(userId: string, projectId: string) {
+  const studio = await requireStudio(userId);
+  const project = await studioProjectDal.delete(studio.id, projectId);
+
+  if (!project) throw new NotFoundError("Project not found.");
+
+  await Promise.all([
+    studioTransactionDal.detachProject(studio.id, projectId),
+    studioTaskDal.detachProject(studio.id, projectId),
+    studioClientRequestDal.deleteByProject(studio.id, projectId),
+    studioDataRecordDal.deleteByProject(studio.id, projectId),
+    collections.studioDelivery.deleteOne({ studioId: studio.id, projectId }),
+  ]);
+  return project;
+}
+
+function toEventFields(input: ProjectEventInput) {
+  if (input.startTime && input.endTime && input.endTime < input.startTime) {
+    throw new BadRequestError("End time must be after the start time.");
+  }
+
+  return { ...input, date: dateKeyToDate(input.date) };
+}
+
+export async function addProjectEvent(
+  userId: string,
+  projectId: string,
+  input: ProjectEventInput,
+) {
+  const studio = await requireStudio(userId);
+  const event: StudioProjectEvent = {
+    id: newId(),
+    ...toEventFields(input),
+    crew: [],
+  };
+
+  if (!(await studioProjectDal.addEvent(studio.id, projectId, event))) {
+    throw new NotFoundError("Project not found.");
+  }
+  return event;
+}
+
+export async function updateProjectEvent(
+  userId: string,
+  projectId: string,
+  eventId: string,
+  input: ProjectEventInput,
+) {
+  const studio = await requireStudio(userId);
+  const updated = await studioProjectDal.updateEvent(
+    studio.id,
+    projectId,
+    eventId,
+    toEventFields(input),
+  );
+
+  if (!updated) throw new NotFoundError("Event not found.");
+}
+
+export async function deleteProjectEvent(
+  userId: string,
+  projectId: string,
+  eventId: string,
+) {
+  const studio = await requireStudio(userId);
+
+  if (!(await studioProjectDal.deleteEvent(studio.id, projectId, eventId))) {
+    throw new NotFoundError("Event not found.");
+  }
+}
+
+export async function setProjectEventCrew(
+  userId: string,
+  projectId: string,
+  eventId: string,
+  memberIds: string[],
+) {
+  const studio = await requireStudio(userId);
+  const uniqueIds = [...new Set(memberIds)];
+  const members = await studioMemberDal.getMany(studio.id, uniqueIds);
+
+  if (members.length !== uniqueIds.length) {
+    throw new BadRequestError("Some of those people aren't on your team.");
+  }
+
+  const updated = await studioProjectDal.updateEvent(
+    studio.id,
+    projectId,
+    eventId,
+    {
+      crew: members.map((member) => ({
+        memberId: member.id,
+        role: member.role,
+      })),
+    },
+  );
+
+  if (!updated) throw new NotFoundError("Event not found.");
+}
+
+// ---------------------------------------------------------------------------
+// Schedule
+// ---------------------------------------------------------------------------
+
+export type ScheduledEvent = StudioProjectEvent & {
+  dateKey: string;
+  projectId: string;
+  projectName: string;
+  projectType: StudioProjectRecord["type"];
+  clientName: string;
+  openSlots: number;
+};
+
+function flattenEvents(
+  projects: StudioProjectRecord[],
+  fromKey: string,
+  toKey: string,
+): ScheduledEvent[] {
+  return projects
+    .flatMap((project) =>
+      project.events.map((event) => ({
+        ...event,
+        dateKey: dateToKey(event.date),
+        projectId: project.id,
+        projectName: project.name,
+        projectType: project.type,
+        clientName: project.clientName,
+        openSlots: Math.max(0, event.crewNeeded - event.crew.length),
+      })),
+    )
+    .filter((event) => event.dateKey >= fromKey && event.dateKey < toKey)
+    .sort(
+      (a, b) =>
+        a.dateKey.localeCompare(b.dateKey) ||
+        (a.startTime ?? "").localeCompare(b.startTime ?? ""),
+    );
+}
+
+/** Every event in `[fromKey, toKey)` across non-archived projects. */
+export async function getScheduledEvents(
+  studioId: string,
+  fromKey: string,
+  toKey: string,
+) {
+  const projects = await studioProjectDal.listWithEventsBetween(
+    studioId,
+    dateKeyToDate(fromKey),
+    dateKeyToDate(toKey),
+  );
+  return flattenEvents(projects, fromKey, toKey);
+}
+
+export async function getScheduleData(
+  userId: string,
+  fromKey: string,
+  toKey: string,
+) {
+  const studio = await requireStudio(userId);
+  const today = todayKey();
+  const [events, upcoming, members] = await Promise.all([
+    getScheduledEvents(studio.id, fromKey, toKey),
+    getScheduledEvents(studio.id, today, addDays(today, 180)),
+    studioMemberDal.list(studio.id),
+  ]);
+
+  return {
+    events,
+    understaffed: upcoming.filter((event) => event.openSlots > 0),
+    members,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+export const dashboardRangeValues = [
+  "this_month",
+  "last_month",
+  "quarter",
+  "year",
+] as const;
+export type DashboardRange = (typeof dashboardRangeValues)[number];
+
+export function getDashboardRangeKeys(range: DashboardRange, today: string) {
+  const [year, month] = today.split("-").map(Number);
+  const monthKey = (y: number, m: number) => {
+    const date = new Date(Date.UTC(y, m - 1, 1));
+    return dateToKey(date);
+  };
+
+  switch (range) {
+    case "last_month":
+      return { from: monthKey(year, month - 1), to: monthKey(year, month) };
+    case "quarter": {
+      const quarterStart = Math.floor((month - 1) / 3) * 3 + 1;
+      return {
+        from: monthKey(year, quarterStart),
+        to: monthKey(year, quarterStart + 3),
+      };
+    }
+    case "year":
+      return { from: monthKey(year, 1), to: monthKey(year + 1, 1) };
+    default:
+      return { from: monthKey(year, month), to: monthKey(year, month + 1) };
+  }
+}
+
+export type DashboardAction =
+  | {
+      kind: "request";
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
+    }
+  | {
+      kind: "task";
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
+    }
+  | {
+      kind: "reply";
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
+    }
+  | {
+      kind: "crew";
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
+    }
+  | {
+      kind: "follow_up";
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
+    };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function getStudioDashboard(
+  studio: StudioRecord,
+  range: DashboardRange,
+) {
+  const today = todayKey();
+  const { from, to } = getDashboardRangeKeys(range, today);
+  const weekStart = startOfWeek(today);
+
+  const [
+    enquiries,
+    bookedProjects,
+    openEnquiries,
+    projectCounts,
+    upcoming,
+    openRequests,
+    openTasks,
+    money,
+  ] = await Promise.all([
+    studioEnquiryDal.listReceivedBetween(
+      studio.id,
+      dateKeyToDate(from),
+      dateKeyToDate(to),
+    ),
+    studioProjectDal.listCreatedBetween(
+      studio.id,
+      dateKeyToDate(from),
+      dateKeyToDate(to),
+    ),
+    studioEnquiryDal.listOpen(studio.id),
+    studioProjectDal.countByStatus(studio.id),
+    getScheduledEvents(studio.id, weekStart, addDays(today, 90)),
+    studioClientRequestDal.list(studio.id, { status: "open" }),
+    studioTaskDal.list(studio.id, {}),
+    getMoneyForRange(studio.id, from, to),
+  ]);
+
+  const pipeline = {
+    new: 0,
+    proposal_sent: 0,
+    following_up: 0,
+    booked: 0,
+    lost: 0,
+  } satisfies Record<EnquiryStatus, number>;
+  for (const enquiry of enquiries) pipeline[enquiry.status] += 1;
+
+  const bookedValue = bookedProjects
+    .filter((project) => project.status !== "archived")
+    .reduce((sum, project) => sum + (project.totalValue ?? 0), 0);
+
+  const futureEvents = upcoming.filter((event) => event.dateKey >= today);
+  const weekEnd = addDays(weekStart, 7);
+
+  const actions: DashboardAction[] = [];
+  const now = Date.now();
+
+  // Client requests waiting longest come first: they cost the most goodwill.
+  for (const request of openRequests.slice(0, 3)) {
+    const ageDays = Math.floor((now - request.createdAt.getTime()) / DAY_MS);
+    actions.push({
+      kind: "request",
+      id: `request-${request.id}`,
+      title: `Client request: “${request.message.slice(0, 60)}${request.message.length > 60 ? "…" : ""}”`,
+      detail:
+        ageDays === 0
+          ? "Came in today"
+          : `Waiting ${ageDays} day${ageDays === 1 ? "" : "s"}`,
+      href: "/studio/requests",
+    });
+  }
+
+  const overdueTasks = openTasks.filter(
+    (task) =>
+      task.status !== "done" && task.dueDate && dateToKey(task.dueDate) < today,
+  );
+  if (overdueTasks.length > 0) {
+    actions.push({
+      kind: "task",
+      id: "tasks-overdue",
+      title: `${overdueTasks.length} deliverable${overdueTasks.length === 1 ? "" : "s"} overdue`,
+      detail: overdueTasks
+        .slice(0, 2)
+        .map((task) => task.title)
+        .join(", "),
+      href: "/studio/post-production?view=overdue",
+    });
+  }
+
+  for (const enquiry of openEnquiries) {
+    const ageDays = Math.floor((now - enquiry.createdAt.getTime()) / DAY_MS);
+
+    if (enquiry.status === "new" && ageDays >= 1) {
+      actions.push({
+        kind: "reply",
+        id: `reply-${enquiry.id}`,
+        title: `Reply to ${enquiry.name}`,
+        detail: `New enquiry waiting ${ageDays} day${ageDays === 1 ? "" : "s"}`,
+        href: `/studio/enquiries?q=${encodeURIComponent(enquiry.name)}`,
+      });
+    } else if (
+      enquiry.status !== "new" &&
+      enquiry.eventDate &&
+      dateToKey(enquiry.eventDate) <= addDays(today, 30) &&
+      dateToKey(enquiry.eventDate) >= today
+    ) {
+      actions.push({
+        kind: "follow_up",
+        id: `follow-${enquiry.id}`,
+        title: `Follow up with ${enquiry.name}`,
+        detail: "Their date is under 30 days away and still not booked",
+        href: `/studio/enquiries?q=${encodeURIComponent(enquiry.name)}`,
+      });
+    }
+  }
+
+  for (const event of futureEvents) {
+    if (event.openSlots > 0 && event.dateKey <= addDays(today, 60)) {
+      actions.push({
+        kind: "crew",
+        id: `crew-${event.id}`,
+        title: `${event.openSlots} crew slot${event.openSlots === 1 ? "" : "s"} open · ${event.projectName}`,
+        detail: `${event.name} · ${formatDay(event.dateKey, "weekday")}`,
+        href: `/studio/projects/${event.projectId}`,
+      });
+    }
+  }
+
+  return {
+    range: { from, to },
+    today,
+    money,
+    totals: {
+      enquiries: enquiries.length,
+      bookedValue,
+      bookings: bookedProjects.length,
+      activeProjects: projectCounts.active ?? 0,
+      upcomingShoots: futureEvents.filter(
+        (event) => event.dateKey < addDays(today, 30),
+      ).length,
+    },
+    pipeline,
+    conversion: enquiries.length
+      ? Math.round((pipeline.booked / enquiries.length) * 100)
+      : 0,
+    actions: actions.slice(0, 6),
+    actionCount: actions.length,
+    week: {
+      start: weekStart,
+      events: upcoming.filter(
+        (event) => event.dateKey >= weekStart && event.dateKey < weekEnd,
+      ),
+    },
+    nextShoots: futureEvents.slice(0, 5),
+  };
+}

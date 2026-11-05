@@ -33,7 +33,23 @@ export type ResponsiveMasonryGridProps = {
   mobileColumnCount?: number;
   /** Container width (px) under which `mobileColumnCount` applies. Defaults to 640 (Tailwind `sm`). */
   mobileBreakpoint?: number;
+  /** Extra UI drawn over each image (e.g. owner actions in Studio). */
+  renderOverlay?: (upload: Upload, index: number) => React.ReactNode;
 };
+
+/**
+ * Layout used for the photographer's work on their public profile. Studio's
+ * portfolio manager uses the same values so photographers see their grid
+ * exactly as visitors do.
+ */
+export const PUBLIC_WORK_GRID_PROPS = {
+  mobileColumnCount: 3,
+  borderRadius: 4,
+  gap: 4,
+} as const;
+
+/** Content width (px) of the gallery on the public profile at desktop size. */
+export const PUBLIC_WORK_GRID_MAX_WIDTH = 1056;
 
 type RatioMap = Record<string, number>;
 type MasonryColumn = {
@@ -111,6 +127,7 @@ type MasonryImageProps = {
   getAlt?: (upload: Upload, index: number) => string;
   onImageClick?: (upload: Upload, index: number) => void;
   onImageLoad: (uploadId: string, width: number, height: number) => void;
+  renderOverlay?: (upload: Upload, index: number) => React.ReactNode;
 };
 
 const MasonryImage = memo(function MasonryImage({
@@ -121,6 +138,7 @@ const MasonryImage = memo(function MasonryImage({
   getAlt,
   onImageClick,
   onImageLoad,
+  renderOverlay,
 }: MasonryImageProps) {
   const alt = getAlt?.(upload, index) ?? `Uploaded image ${index + 1}`;
   const isPinned = Boolean(upload.pinnedAt);
@@ -168,6 +186,8 @@ const MasonryImage = memo(function MasonryImage({
           <Pin className="size-5" />
         </div>
       ) : null}
+
+      {renderOverlay?.(upload, index)}
     </div>
   );
 
@@ -203,7 +223,8 @@ function areImagePropsEqual(prev: MasonryImageProps, next: MasonryImageProps) {
     prev.eager === next.eager &&
     prev.getAlt === next.getAlt &&
     prev.onImageClick === next.onImageClick &&
-    prev.onImageLoad === next.onImageLoad
+    prev.onImageLoad === next.onImageLoad &&
+    prev.renderOverlay === next.renderOverlay
   );
 }
 
@@ -220,6 +241,7 @@ export function ResponsiveMasonryGrid({
   fallbackAspectRatio = 4 / 5,
   mobileColumnCount,
   mobileBreakpoint = 640,
+  renderOverlay,
 }: ResponsiveMasonryGridProps) {
   const deferredUploads = useDeferredValue(uploads);
   const { ref, width: containerWidth } = useContainerWidth<HTMLDivElement>();
@@ -333,6 +355,7 @@ export function ResponsiveMasonryGrid({
                 getAlt={getAlt}
                 onImageClick={onImageClick}
                 onImageLoad={handleImageLoad}
+                renderOverlay={renderOverlay}
               />
             ))}
           </div>

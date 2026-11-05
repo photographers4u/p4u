@@ -54,6 +54,17 @@ const imageUploadInfoByKind = {
     replaceLabel: "Replace image",
     uploadLabel: "Upload image",
   },
+  studioCover: {
+    acceptedFilesLabel,
+    emptyDescription: "A wide 16:9 photo of your best work.",
+    emptyTitle: "Choose a cover photo",
+    helperText: `${acceptedFilesLabel}. ${maxSizeLabel}.`,
+    maxSizeLabel,
+    readyMessage: "Cover ready.",
+    removeLabel: "Remove cover",
+    replaceLabel: "Change cover",
+    uploadLabel: "Upload cover",
+  },
 } satisfies Record<ImageUploadKind, ImageUploadInfo>;
 
 export function getImageUploadErrorMessage(error: unknown) {

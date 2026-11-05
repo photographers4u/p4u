@@ -8,3 +8,5 @@ export * from "./photographer-event";
 export * from "./photographer-speciality";
 export * from "./photographer-upload";
 export * from "./speciality";
+export * from "./studio";
+export * from "./studio-delivery";

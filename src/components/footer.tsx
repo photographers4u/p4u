@@ -6,7 +6,7 @@ type FooterLink = { label: string; href: string };
 
 const DIRECTORY: FooterLink[] = [
   { label: "Photographers", href: "/photographers" },
-  { label: "Dashboard", href: "/dashboard/bookmarks" },
+  { label: "Dashboard", href: "/dashboard" },
 ];
 
 const CITIES_LINKS: FooterLink[] = FEATURED_CITY_LINKS.map((city) => ({

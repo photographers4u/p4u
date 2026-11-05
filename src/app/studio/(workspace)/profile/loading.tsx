@@ -1,14 +1,11 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-export default function PortfolioLoading() {
+export default function StudioProfileLoading() {
   return (
     <div className="space-y-8">
-      <div className="rounded-3xl border border-sky-200 bg-sky-50/80 px-5 py-4">
-        <p className="text-sm font-semibold text-sky-950">
-          Loading your photographer portfolio...
-        </p>
-        <p className="mt-1 text-sm text-sky-900/80">
-          We&apos;re pulling in your latest profile details and review status.
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
+        <p className="text-sm font-semibold text-slate-900">
+          Loading your P4U profile…
         </p>
       </div>
 

@@ -1,0 +1,572 @@
+import {
+  type ContractStatus,
+  contractStatusValues,
+  type DataStatus,
+  dataStatusValues,
+  type EnquiryChannel,
+  type EnquirySource,
+  type EnquiryStatus,
+  type ExpenseCategory,
+  enquiryChannelValues,
+  enquirySourceValues,
+  enquiryStatusValues,
+  expenseCategoryValues,
+  type LandingField,
+  type MemberRole,
+  type MemberType,
+  memberRoleValues,
+  memberTypeValues,
+  type PaymentMode,
+  type ProjectStatus,
+  paymentModeValues,
+  projectStatusValues,
+  type QuotationStatus,
+  quotationStatusValues,
+  type RequestCategory,
+  type RequestStatus,
+  requestCategoryValues,
+  requestStatusValues,
+  type ShootType,
+  type StudioKind,
+  shootTypeValues,
+  studioKindValues,
+  type TaskPriority,
+  type TaskStatus,
+  type TaskType,
+  type TransactionKind,
+  taskPriorityValues,
+  taskStatusValues,
+  taskTypeValues,
+  transactionKindValues,
+} from "@/zod/schema/studio";
+import {
+  type DeliveryBlock,
+  type DeliveryDesign,
+  type DeliveryStatus,
+  type DeliveryTheme,
+  deliveryStatusValues,
+  deliveryThemeValues,
+} from "@/zod/schema/studio-delivery";
+import type { PrimaryKeyFields, TimestampFields } from "../helpers/base-column";
+import { collectionName } from "../helpers/create-table";
+import {
+  defineCollection,
+  enumField,
+  field,
+  jsonSchema,
+  nullableEnumField,
+  nullableField,
+} from "../helpers/mongo";
+
+const amountField = () => nullableField(["int", "long", "double"]);
+
+/** One workspace per owner. `kind` decides solo vs multi-member wording. */
+export type StudioDoc = PrimaryKeyFields &
+  TimestampFields & {
+    /** References `app_user._id`. */
+    ownerId: string;
+    name: string;
+    kind: StudioKind;
+    phone: string | null;
+    city: string | null;
+    /** Defaults for new quotations; absent until first saved. */
+    quoteSettings?: StudioQuoteSettings;
+    /** Public enquiry page at /book/[slug]; absent until first opened. */
+    landingPage?: StudioLandingPage;
+  };
+
+export type StudioLandingPage = {
+  enabled: boolean;
+  slug: string;
+  headline: string;
+  subtext: string | null;
+  buttonLabel: string;
+  thankYou: string | null;
+  coverUrl: string | null;
+  fields: LandingField[];
+};
+
+export type StudioRateCardItem = {
+  id: string;
+  name: string;
+  unitPrice: number;
+};
+
+export type StudioQuoteSettings = {
+  validDays: number;
+  taxPercent: number;
+  paymentPolicy: string | null;
+  terms: string | null;
+  rateCard: StudioRateCardItem[];
+};
+
+export type StudioMemberDoc = PrimaryKeyFields &
+  TimestampFields & {
+    /** References `app_studio._id` (cascade delete). */
+    studioId: string;
+    name: string;
+    role: MemberRole;
+    type: MemberType;
+    phone: string | null;
+    email: string | null;
+    dayRate: number | null;
+    /** The owner's own roster entry, created with the studio. */
+    isOwner: boolean;
+  };
+
+export type StudioEnquiryDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    name: string;
+    contact: string;
+    email: string | null;
+    receivedAt: Date;
+    shootType: ShootType | null;
+    eventDate: Date | null;
+    venue: string | null;
+    budget: number | null;
+    guests: number | null;
+    source: EnquirySource;
+    status: EnquiryStatus;
+    /** References `app_studio_member._id`. */
+    assignedTo: string | null;
+    notes: string | null;
+    /** Set once the enquiry is converted into a project. */
+    projectId: string | null;
+    /** Absent on enquiries created before lead capture = "manual". */
+    channel?: EnquiryChannel;
+    /** Campaign tag from a tracked link (`?c=`), if any. */
+    campaign?: string | null;
+  };
+
+export type StudioEventCrew = {
+  memberId: string;
+  role: MemberRole;
+};
+
+/** Events (haldi, wedding, reception...) are embedded in their project. */
+export type StudioProjectEvent = {
+  id: string;
+  name: string;
+  /** UTC midnight of the event day. */
+  date: Date;
+  startTime: string | null;
+  endTime: string | null;
+  venue: string | null;
+  crewNeeded: number;
+  crew: StudioEventCrew[];
+};
+
+export type StudioProjectDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    name: string;
+    type: ShootType;
+    clientName: string;
+    clientPhone: string | null;
+    clientEmail: string | null;
+    status: ProjectStatus;
+    contractStatus: ContractStatus;
+    totalValue: number | null;
+    notes: string | null;
+    enquiryId: string | null;
+    events: StudioProjectEvent[];
+    /** Secret for the client portal link; created on first share. */
+    portalToken?: string | null;
+  };
+
+const timestamps = {
+  createdAt: field("date"),
+  updatedAt: field("date"),
+};
+
+export const studio = defineCollection({
+  name: collectionName("studio"),
+  validator: jsonSchema(["ownerId", "name", "kind", "createdAt"], {
+    ownerId: field("string"),
+    name: field("string"),
+    kind: enumField(studioKindValues),
+    phone: nullableField("string"),
+    city: nullableField("string"),
+    ...timestamps,
+  }),
+  indexes: [
+    { key: { ownerId: 1 }, name: "studio_owner_unique", unique: true },
+    {
+      key: { "landingPage.slug": 1 },
+      name: "studio_landing_slug_unique",
+      unique: true,
+      partialFilterExpression: { "landingPage.slug": { $type: "string" } },
+    },
+  ],
+});
+
+export const studioMember = defineCollection({
+  name: collectionName("studio_member"),
+  validator: jsonSchema(["studioId", "name", "role", "type", "createdAt"], {
+    studioId: field("string"),
+    name: field("string"),
+    role: enumField(memberRoleValues),
+    type: enumField(memberTypeValues),
+    phone: nullableField("string"),
+    email: nullableField("string"),
+    dayRate: amountField(),
+    isOwner: field("bool"),
+    ...timestamps,
+  }),
+  indexes: [{ key: { studioId: 1, name: 1 }, name: "studio_member_idx" }],
+});
+
+export const studioEnquiry = defineCollection({
+  name: collectionName("studio_enquiry"),
+  validator: jsonSchema(
+    ["studioId", "name", "contact", "receivedAt", "source", "status"],
+    {
+      studioId: field("string"),
+      name: field("string"),
+      contact: field("string"),
+      email: nullableField("string"),
+      receivedAt: field("date"),
+      shootType: nullableEnumField(shootTypeValues),
+      eventDate: nullableField("date"),
+      venue: nullableField("string"),
+      budget: amountField(),
+      guests: amountField(),
+      source: enumField(enquirySourceValues),
+      status: enumField(enquiryStatusValues),
+      assignedTo: nullableField("string"),
+      notes: nullableField("string"),
+      projectId: nullableField("string"),
+      channel: enumField(enquiryChannelValues),
+      campaign: nullableField("string"),
+      ...timestamps,
+    },
+  ),
+  indexes: [
+    {
+      key: { studioId: 1, receivedAt: -1 },
+      name: "studio_enquiry_received_idx",
+    },
+  ],
+});
+
+export const studioProject = defineCollection({
+  name: collectionName("studio_project"),
+  validator: jsonSchema(
+    ["studioId", "name", "type", "clientName", "status", "events"],
+    {
+      studioId: field("string"),
+      name: field("string"),
+      type: enumField(shootTypeValues),
+      clientName: field("string"),
+      clientPhone: nullableField("string"),
+      clientEmail: nullableField("string"),
+      status: enumField(projectStatusValues),
+      contractStatus: enumField(contractStatusValues),
+      totalValue: amountField(),
+      notes: nullableField("string"),
+      enquiryId: nullableField("string"),
+      events: { bsonType: "array" },
+      ...timestamps,
+    },
+  ),
+  indexes: [
+    {
+      key: { studioId: 1, createdAt: -1 },
+      name: "studio_project_created_idx",
+    },
+    {
+      key: { studioId: 1, "events.date": 1 },
+      name: "studio_project_event_idx",
+    },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Finances, quotations, post production, client requests, data backup
+// ---------------------------------------------------------------------------
+
+export type StudioTransactionDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    kind: TransactionKind;
+    projectId: string | null;
+    /** Crew member paid (payouts). */
+    memberId: string | null;
+    category: ExpenseCategory | null;
+    mode: PaymentMode;
+    amount: number;
+    /** UTC midnight of the transaction day. */
+    date: Date;
+    description: string | null;
+  };
+
+export type StudioQuotationItem = {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+};
+
+export type StudioQuotationDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    /** Per-studio running number, shown as Q-0001. */
+    number: number;
+    /** Secret for the client-facing quotation link. */
+    token: string;
+    title: string;
+    clientName: string;
+    clientPhone: string | null;
+    clientEmail: string | null;
+    shootType: ShootType;
+    eventDate: Date | null;
+    venue: string | null;
+    enquiryId: string | null;
+    projectId: string | null;
+    items: StudioQuotationItem[];
+    discount: number;
+    taxPercent: number;
+    validUntil: Date;
+    paymentPolicy: string | null;
+    terms: string | null;
+    status: QuotationStatus;
+    clientMessage: string | null;
+    respondedAt: Date | null;
+  };
+
+export type StudioTaskDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    projectId: string | null;
+    title: string;
+    type: TaskType;
+    assignedTo: string | null;
+    status: TaskStatus;
+    priority: TaskPriority;
+    dueDate: Date | null;
+    notes: string | null;
+    completedAt: Date | null;
+  };
+
+export type StudioClientRequestDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    projectId: string;
+    category: RequestCategory;
+    message: string;
+    /** "client" when sent from the portal, "studio" when logged by hand. */
+    origin: "client" | "studio";
+    status: RequestStatus;
+    assignedTo: string | null;
+    remark: string | null;
+    resolvedAt: Date | null;
+  };
+
+export type StudioDataRecordDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    projectId: string;
+    eventId: string;
+    memberId: string;
+    status: DataStatus;
+    primaryLocation: string | null;
+    backupLocation: string | null;
+    notes: string | null;
+  };
+
+export const studioTransaction = defineCollection({
+  name: collectionName("studio_transaction"),
+  validator: jsonSchema(["studioId", "kind", "mode", "amount", "date"], {
+    studioId: field("string"),
+    kind: enumField(transactionKindValues),
+    projectId: nullableField("string"),
+    memberId: nullableField("string"),
+    category: nullableEnumField(expenseCategoryValues),
+    mode: enumField(paymentModeValues),
+    amount: field(["int", "long", "double"]),
+    date: field("date"),
+    description: nullableField("string"),
+    ...timestamps,
+  }),
+  indexes: [
+    { key: { studioId: 1, date: -1 }, name: "studio_transaction_date_idx" },
+    {
+      key: { studioId: 1, projectId: 1 },
+      name: "studio_transaction_project_idx",
+    },
+  ],
+});
+
+export const studioQuotation = defineCollection({
+  name: collectionName("studio_quotation"),
+  validator: jsonSchema(
+    ["studioId", "number", "token", "title", "clientName", "items", "status"],
+    {
+      studioId: field("string"),
+      number: field(["int", "long"]),
+      token: field("string"),
+      title: field("string"),
+      clientName: field("string"),
+      shootType: enumField(shootTypeValues),
+      items: { bsonType: "array" },
+      status: enumField(quotationStatusValues),
+      validUntil: field("date"),
+      ...timestamps,
+    },
+  ),
+  indexes: [
+    { key: { token: 1 }, name: "studio_quotation_token_unique", unique: true },
+    {
+      key: { studioId: 1, number: -1 },
+      name: "studio_quotation_number_unique",
+      unique: true,
+    },
+  ],
+});
+
+export const studioTask = defineCollection({
+  name: collectionName("studio_task"),
+  validator: jsonSchema(["studioId", "title", "type", "status", "priority"], {
+    studioId: field("string"),
+    projectId: nullableField("string"),
+    title: field("string"),
+    type: enumField(taskTypeValues),
+    assignedTo: nullableField("string"),
+    status: enumField(taskStatusValues),
+    priority: enumField(taskPriorityValues),
+    dueDate: nullableField("date"),
+    notes: nullableField("string"),
+    ...timestamps,
+  }),
+  indexes: [
+    { key: { studioId: 1, createdAt: -1 }, name: "studio_task_created_idx" },
+    { key: { studioId: 1, projectId: 1 }, name: "studio_task_project_idx" },
+  ],
+});
+
+export const studioClientRequest = defineCollection({
+  name: collectionName("studio_client_request"),
+  validator: jsonSchema(
+    ["studioId", "projectId", "category", "message", "status"],
+    {
+      studioId: field("string"),
+      projectId: field("string"),
+      category: enumField(requestCategoryValues),
+      message: field("string"),
+      origin: enumField(["client", "studio"]),
+      status: enumField(requestStatusValues),
+      assignedTo: nullableField("string"),
+      remark: nullableField("string"),
+      resolvedAt: nullableField("date"),
+      ...timestamps,
+    },
+  ),
+  indexes: [
+    {
+      key: { studioId: 1, status: 1, createdAt: 1 },
+      name: "studio_client_request_status_idx",
+    },
+  ],
+});
+
+export const studioDataRecord = defineCollection({
+  name: collectionName("studio_data_record"),
+  validator: jsonSchema(
+    ["studioId", "projectId", "eventId", "memberId", "status"],
+    {
+      studioId: field("string"),
+      projectId: field("string"),
+      eventId: field("string"),
+      memberId: field("string"),
+      status: enumField(dataStatusValues),
+      primaryLocation: nullableField("string"),
+      backupLocation: nullableField("string"),
+      notes: nullableField("string"),
+      ...timestamps,
+    },
+  ),
+  indexes: [
+    {
+      key: { studioId: 1, projectId: 1, eventId: 1, memberId: 1 },
+      name: "studio_data_record_unique",
+      unique: true,
+    },
+  ],
+});
+
+/** Daily landing-page visit counter per tracking tag (`_id` is the bucket). */
+export type StudioLandingVisitDoc = {
+  _id: string;
+  studioId: string;
+  /** UTC midnight of the visit day (studio time). */
+  date: Date;
+  source: EnquirySource;
+  campaign: string | null;
+  count: number;
+};
+
+export const studioLandingVisit = defineCollection({
+  name: collectionName("studio_landing_visit"),
+  validator: jsonSchema(["studioId", "date", "source", "count"], {
+    studioId: field("string"),
+    date: field("date"),
+    source: enumField(enquirySourceValues),
+    campaign: nullableField("string"),
+    count: field(["int", "long"]),
+  }),
+  indexes: [
+    { key: { studioId: 1, date: -1 }, name: "studio_landing_visit_date_idx" },
+  ],
+});
+
+// ---------------------------------------------------------------------------
+// Deliverables pages (one per project, public at /d/[slug])
+// ---------------------------------------------------------------------------
+
+export type StudioDeliveryPassword = {
+  /** better-auth scrypt hash; the plain password is never stored. */
+  hash: string;
+  hint: string | null;
+};
+
+export type StudioDeliveryDoc = PrimaryKeyFields &
+  TimestampFields & {
+    studioId: string;
+    projectId: string;
+    slug: string;
+    name: string;
+    status: DeliveryStatus;
+    theme: DeliveryTheme;
+    design: DeliveryDesign;
+    blocks: DeliveryBlock[];
+    password: StudioDeliveryPassword | null;
+  };
+
+export const studioDelivery = defineCollection({
+  name: collectionName("studio_delivery"),
+  validator: jsonSchema(
+    ["studioId", "projectId", "slug", "name", "status", "theme", "blocks"],
+    {
+      studioId: field("string"),
+      projectId: field("string"),
+      slug: field("string"),
+      name: field("string"),
+      status: enumField(deliveryStatusValues),
+      theme: enumField(deliveryThemeValues),
+      design: { bsonType: "object" },
+      blocks: { bsonType: "array" },
+      password: { bsonType: ["object", "null"] },
+      ...timestamps,
+    },
+  ),
+  indexes: [
+    {
+      key: { studioId: 1, projectId: 1 },
+      name: "studio_delivery_project_unique",
+      unique: true,
+    },
+    { key: { slug: 1 }, name: "studio_delivery_slug_unique", unique: true },
+    { key: { studioId: 1, updatedAt: -1 }, name: "studio_delivery_list_idx" },
+  ],
+});

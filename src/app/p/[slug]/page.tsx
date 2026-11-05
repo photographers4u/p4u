@@ -1,4 +1,4 @@
-import { Mail, MapPin, Pencil, Phone, Plus } from "lucide-react";
+import { MapPin, Pencil, Phone, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
@@ -6,13 +6,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { ContactActionButton } from "@/components/contact-action-button";
-import { CopyLinkButton } from "@/components/copy-link-button";
 import { Footer } from "@/components/footer";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import Navbar from "@/components/navbar";
 import { PhotographerVerificationBadge } from "@/components/photographer-verification-badge";
 import { PhotographerWorkGallery } from "@/components/photographer-work-gallery";
 import { ProfileHeroAvatar } from "@/components/profile-hero-avatar";
+import { ShareProfileButton } from "@/components/share-profile-button";
+import { ProfileEnquiryButton } from "@/components/studio/profile-enquiry-button";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { siteConfig } from "@/config/site";
@@ -25,16 +26,21 @@ import {
   formatPhotographerExperience,
   getProfileInitials,
 } from "@/lib/photographer-presentation";
+import {
+  buildPhotographerShareDescription,
+  formatDisplayName,
+} from "@/lib/photographer-share";
 import { getYouTubeVideoEmbedUrl } from "@/lib/video-embeds";
 import { getAuthSession } from "@/server/auth/session";
 import { NotFoundError } from "@/server/db/helpers/errors";
 import { hasBookmarkByUserId } from "@/server/services/bookmark";
-import { recordProfileView } from "@/server/services/photographer-event";
 import {
   getCurrentPhotographer,
   getPreviewPhotographerBySlug,
   getPublicPhotographerBySlug,
 } from "@/server/services/photographer";
+import { recordProfileView } from "@/server/services/photographer-event";
+import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
 
 type PhotographerMetadataParams = {
   params: Promise<{ slug: string }>;
@@ -47,17 +53,20 @@ export async function generateMetadata({
 
   try {
     const photographer = await getPublicPhotographerBySlug(slug);
-    const name = photographer.name ?? "Photographer";
-    const city = photographer.locationCity;
-    const locationLabel = city
-      ? `${city}, ${formatPhotographerCountry(photographer.locationCountry)}`
-      : formatPhotographerCountry(photographer.locationCountry);
+    const name = formatDisplayName(photographer.name);
+    const city = photographer.locationCity?.trim();
     const title = city ? `${name} - Photographer in ${city}` : name;
     const socialTitle = `${title} | ${siteConfig.name}`;
-    const description = photographer.bio?.trim()
-      ? photographer.bio.trim().slice(0, 155)
-      : `Hire ${name}, a verified photographer in ${locationLabel}, on ${siteConfig.name}. View portfolio, specialities, and starting prices.`;
-    const image = photographer.avatar ?? photographer.uploads[0]?.imageUrl;
+    const description = buildPhotographerShareDescription(photographer);
+    // Points at the sibling opengraph-image route (branded card with
+    // name, city, specialities, price and portfolio shots).
+    const shareImage = {
+      url: `/p/${slug}/opengraph-image`,
+      width: 1200,
+      height: 630,
+      type: "image/jpeg",
+      alt: `${name} on ${siteConfig.name}`,
+    };
 
     return {
       title,
@@ -67,14 +76,17 @@ export async function generateMetadata({
         title: socialTitle,
         description,
         url: `/p/${slug}`,
+        siteName: siteConfig.name,
+        locale: "en_IN",
         type: "profile",
-        images: [image ? { url: image } : siteConfig.ogImage],
+        images: [shareImage],
       },
       twitter: {
         card: "summary_large_image",
+        site: siteConfig.handle,
         title: socialTitle,
         description,
-        images: [image ?? siteConfig.ogImage.url],
+        images: [shareImage],
       },
     };
   } catch {
@@ -148,9 +160,6 @@ export default async function PublicPhotographerPage({
   const { preview } = await searchParams;
   const isPreview = preview === "1";
   const requestHeaders = await headers();
-  const forwardedProto = requestHeaders.get("x-forwarded-proto") ?? "https";
-  const forwardedHost =
-    requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
   const [session, currentPhotographer] = await Promise.all([
     getAuthSession({ headers: requestHeaders }),
     getCurrentPhotographer(requestHeaders),
@@ -174,13 +183,12 @@ export default async function PublicPhotographerPage({
       });
     }
 
-    const isBookmarked = session?.user
-      ? await hasBookmarkByUserId(
-          session.user.id,
-          "photographer",
-          photographer.id,
-        )
-      : false;
+    const [isBookmarked, enquiryConfig] = await Promise.all([
+      session?.user
+        ? hasBookmarkByUserId(session.user.id, "photographer", photographer.id)
+        : false,
+      getProfileEnquiryConfig(photographer.id),
+    ]);
 
     const initialBookmarkStore = sanitizeBookmarkStore({
       photographer: isBookmarked ? [photographer.id] : [],
@@ -211,9 +219,6 @@ export default async function PublicPhotographerPage({
           )
         : null;
     const instagramHref = photographer.instagramReelUrl?.trim() || null;
-    const publicPageUrl = forwardedHost
-      ? `${forwardedProto}://${forwardedHost}/p/${slug}`
-      : `/p/${slug}`;
 
     const photographerJsonLd = {
       "@context": "https://schema.org",
@@ -221,7 +226,7 @@ export default async function PublicPhotographerPage({
       name: profileName,
       url: `${siteConfig.url}/p/${slug}`,
       image: photographer.avatar ?? photographer.uploads[0]?.imageUrl,
-      description: photographer.bio?.trim() || undefined,
+      description: buildPhotographerShareDescription(photographer, 300),
       address: photographer.locationCity
         ? {
             "@type": "PostalAddress",
@@ -270,32 +275,37 @@ export default async function PublicPhotographerPage({
         <MobileBottomNav session={session} />
 
         <BookmarkProvider initialStore={initialBookmarkStore} session={session}>
-          {!isOwnProfile &&
-          (photographer.contact?.phone ||
-            (!isAuthenticated && photographer.hasPublicContact)) ? (
+          {!isOwnProfile ? (
             <div
               className="fixed inset-x-0 z-40 mx-4 flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-[0_8px_30px_-8px_rgba(15,23,42,0.25)] backdrop-blur md:hidden"
               style={{
                 bottom: "calc(4rem + env(safe-area-inset-bottom) + 0.75rem)",
               }}
             >
-              <Button asChild className="h-11 flex-1 rounded-xl">
-                <ContactActionButton
-                  href={isAuthenticated ? `tel:${phoneHref}` : loginHref}
-                  method="call"
-                  photographerId={photographer.id}
-                  shouldTrack={isAuthenticated}
-                >
-                  <Phone className="size-4" />
-                  Call now
-                </ContactActionButton>
-              </Button>
-              <BookmarkButton
-                identifier="photographer"
-                value={photographer.id}
-                size="icon-lg"
-                className="h-11 w-11 rounded-xl border-slate-200"
+              <ProfileEnquiryButton
+                photographerId={photographer.id}
+                photographerName={photographer.name ?? "the photographer"}
+                config={enquiryConfig}
+                className="h-11 flex-1 rounded-xl"
               />
+              {photographer.contact?.phone ||
+              (!isAuthenticated && photographer.hasPublicContact) ? (
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-11 rounded-xl border-slate-200"
+                >
+                  <ContactActionButton
+                    href={isAuthenticated ? `tel:${phoneHref}` : loginHref}
+                    method="call"
+                    photographerId={photographer.id}
+                    shouldTrack={isAuthenticated}
+                  >
+                    <Phone className="size-4" />
+                    Call
+                  </ContactActionButton>
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
@@ -401,7 +411,7 @@ export default async function PublicPhotographerPage({
                     {isOwnProfile ? (
                       <>
                         <Button asChild className="rounded-full px-5">
-                          <Link href="/dashboard/portfolio">
+                          <Link href="/studio/profile">
                             <Pencil className="size-3.5" />
                             Edit profile
                           </Link>
@@ -412,7 +422,7 @@ export default async function PublicPhotographerPage({
                           variant="outline"
                           className="rounded-full px-5"
                         >
-                          <Link href="/dashboard/images">
+                          <Link href="/studio/profile/portfolio">
                             <Plus className="size-3.5" />
                             Add work
                           </Link>
@@ -420,11 +430,23 @@ export default async function PublicPhotographerPage({
                       </>
                     ) : (
                       <>
+                        <ProfileEnquiryButton
+                          photographerId={photographer.id}
+                          photographerName={
+                            photographer.name ?? "the photographer"
+                          }
+                          config={enquiryConfig}
+                          className="max-md:hidden"
+                        />
                         {(photographer.contact?.phone ||
                           (!isAuthenticated &&
                             photographer.hasPublicContact)) && (
                           <div className="flex items-center gap-2 max-md:hidden">
-                            <Button asChild className="rounded-full px-5">
+                            <Button
+                              asChild
+                              variant="outline"
+                              className="rounded-full px-5"
+                            >
                               <ContactActionButton
                                 href={
                                   isAuthenticated
@@ -447,37 +469,12 @@ export default async function PublicPhotographerPage({
                             ) : null}
                           </div>
                         )}
-
-                        {(photographer.contact?.email ||
-                          (!isAuthenticated &&
-                            photographer.hasPublicContact)) && (
-                          <Button
-                            asChild
-                            variant="outline"
-                            className="rounded-full px-5"
-                          >
-                            <ContactActionButton
-                              href={
-                                isAuthenticated
-                                  ? `mailto:${photographer.contact?.email ?? ""}`
-                                  : loginHref
-                              }
-                              method="email"
-                              photographerId={photographer.id}
-                              shouldTrack={isAuthenticated}
-                            >
-                              <Mail className="size-3.5" />
-                              Email
-                            </ContactActionButton>
-                          </Button>
-                        )}
                       </>
                     )}
 
-                    <CopyLinkButton
-                      url={publicPageUrl}
-                      showLabel
-                      className="px-5"
+                    <ShareProfileButton
+                      path={`/p/${slug}`}
+                      title={profileName}
                     />
 
                     {!isOwnProfile ? (

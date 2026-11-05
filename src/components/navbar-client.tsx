@@ -1,6 +1,13 @@
 "use client";
 
-import { Images, Pencil, Settings, Shield, UserRound } from "lucide-react";
+import {
+  Images,
+  LayoutDashboard,
+  Pencil,
+  Settings,
+  Shield,
+  UserRound,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -95,15 +102,21 @@ function AccountMenu({
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={"/dashboard/portfolio" as Route}>
+              <Link href={"/studio/profile" as Route}>
                 <Pencil />
                 Edit profile
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={"/dashboard/images" as Route}>
+              <Link href={"/studio/profile/portfolio" as Route}>
                 <Images />
                 Add work
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={"/studio" as Route}>
+                <LayoutDashboard />
+                P4U Studio
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -139,10 +152,20 @@ function DesktopActions({
   profile: OwnPhotographerProfileLink | null;
 }) {
   if (session?.user) {
+    const isPhotographer =
+      session.user.role === "photographer" || Boolean(profile);
+
     return (
       <>
         <Button asChild size="lg">
-          <Link href="/dashboard">Dashboard</Link>
+          {isPhotographer ? (
+            <Link href={"/studio" as Route}>
+              <LayoutDashboard />
+              P4U Studio
+            </Link>
+          ) : (
+            <Link href="/dashboard">Dashboard</Link>
+          )}
         </Button>
         <NotificationBell />
         <AccountMenu profile={profile} />

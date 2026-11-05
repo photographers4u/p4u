@@ -1,49 +1,25 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { CreatePhotographerForm } from "@/components/forms/create-photographer-form";
-import PageHeader from "@/components/page-header";
 import { isAdminPanelRole } from "@/lib/admin-role";
-import { getPhotographerStatusViewModel } from "@/lib/photographer-presentation";
-import { getAccountOverview } from "@/server/services/account";
-import { getCurrentPhotographerOnboarding } from "@/server/services/photographer";
-import { getSpecialityFormOptions } from "@/server/services/speciality";
+import { getAuthSession } from "@/server/auth/session";
+import { becomePhotographer } from "@/server/services/studio";
 
+/**
+ * "Become a photographer" entry point (also the post-signup callback for
+ * photographer registrations): marks the account as a photographer, sets
+ * up its Studio, and hands over to profile setup inside P4U Studio.
+ */
 export default async function OnboardingPage() {
-  const requestHeaders = await headers();
+  const session = await getAuthSession({ headers: await headers() });
 
-  const [account, onboarding, availableSpecialities] = await Promise.all([
-    getAccountOverview(requestHeaders),
-    getCurrentPhotographerOnboarding(requestHeaders),
-    getSpecialityFormOptions(),
-  ]);
-
-  if (!account?.user || !onboarding) {
-    redirect("/login");
+  if (!session?.user) {
+    redirect("/login?callbackUrl=/onboarding");
   }
 
-  if (isAdminPanelRole(account.user.role)) {
+  if (isAdminPanelRole(session.user.role)) {
     redirect("/admin");
   }
 
-  const photographerStatus = getPhotographerStatusViewModel(onboarding);
-  if (photographerStatus.shouldRedirectOnboardingToPortfolio) {
-    redirect("/dashboard/portfolio");
-  }
-
-  const defaultEmail = account.pendingEmail ?? account.user.email ?? "";
-
-  return (
-    <div className="space-y-8">
-      <PageHeader
-        className="max-w-3xl mx-auto pt-44 px-5 sm:px-6"
-        title="Photographer Onboarding"
-        subtitle="Complete your profile, upload your avatar, add specialities and review photos, then submit your details for moderation."
-      />
-      <CreatePhotographerForm
-        availableSpecialities={availableSpecialities}
-        defaultEmail={defaultEmail}
-        initialData={onboarding}
-      />
-    </div>
-  );
+  await becomePhotographer(session.user.id);
+  redirect("/studio/profile/setup");
 }
