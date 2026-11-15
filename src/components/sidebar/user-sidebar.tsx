@@ -3,7 +3,6 @@
 import {
   Bookmark,
   Camera,
-  Compass,
   Fan,
   House,
   LayoutDashboard,
@@ -39,11 +38,6 @@ const exploreGroup: SidebarGroupData = {
       title: "Home",
       url: "/" as Route,
       icon: House,
-    },
-    {
-      title: "Explore photographers",
-      url: "/photographers" as Route,
-      icon: Compass,
     },
   ],
 };

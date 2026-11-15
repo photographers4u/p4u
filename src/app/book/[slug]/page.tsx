@@ -1,10 +1,11 @@
 import { MapPin } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { LandingContactLinks } from "@/components/studio/landing-contact-links";
 import { LandingVisitBeacon } from "@/components/studio/landing-visit-beacon";
 import { PublicEnquiryForm } from "@/components/studio/public-enquiry-form";
 import type { SearchParamsRecord } from "@/lib/search-params";
-import { STUDIO_NAME } from "@/lib/studio";
+import { resolveLandingContacts } from "@/lib/studio";
 import { getPublicLandingPage } from "@/server/services/studio-leads";
 import { LANDING_SLUG_PATTERN } from "@/zod/schema/studio";
 
@@ -53,6 +54,7 @@ export default async function LandingPage({ params, searchParams }: Props) {
   const { studio, page } = data;
   const src = readTag(query.src ?? query.utm_source, 40);
   const campaign = readTag(query.c ?? query.utm_campaign, 60);
+  const contacts = resolveLandingContacts(page, studio.phone);
 
   return (
     <main data-studio className="min-h-svh bg-white">
@@ -98,9 +100,7 @@ export default async function LandingPage({ params, searchParams }: Props) {
             buttonLabel={page.buttonLabel}
             thankYou={page.thankYou}
           />
-          <p className="text-center text-xs text-muted-foreground">
-            Powered by {STUDIO_NAME} · Photographers4U
-          </p>
+          <LandingContactLinks contacts={contacts} studioName={studio.name} />
         </div>
       </div>
     </main>

@@ -1,4 +1,5 @@
 import z from "zod";
+import { normalizePhoneNumber } from "@/lib/phone";
 import { idValueSchema, requiredTextSchema } from "@/zod/helpers";
 
 /**
@@ -125,6 +126,63 @@ export const studioInputSchema = z.object({
   city: optionalText(80),
 });
 
+// ---------------------------------------------------------------------------
+// Services (Settings -> Services)
+// ---------------------------------------------------------------------------
+
+const servicePriceSchema = z.number().int().min(0).max(100_000_000);
+
+/**
+ * A studio's own service, always listed under one platform category so it
+ * shows up in that category's search filter on Photographers4U.
+ */
+export const customServiceSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{6,40}$/i),
+  name: requiredTextSchema("Service name").max(80),
+  /** Platform category (`app_speciality._id`) it's listed under. */
+  specialityId: idValueSchema,
+  startingPrice: servicePriceSchema.nullable(),
+  showOnProfile: z.boolean(),
+});
+
+export const studioServicesInputSchema = z.object({
+  /** Platform categories offered, each with a starting price. */
+  categories: z
+    .array(
+      z.object({
+        specialityId: idValueSchema,
+        startingPrice: servicePriceSchema,
+      }),
+    )
+    .max(60),
+  customServices: z.array(customServiceSchema).max(50),
+});
+
+export type CustomService = z.infer<typeof customServiceSchema>;
+export type StudioServicesInput = z.infer<typeof studioServicesInputSchema>;
+
+/** Invites to Photographers4U photographers to join a studio's team. */
+export const memberInviteStatusValues = [
+  "invited",
+  "accepted",
+  "declined",
+] as const;
+export type MemberInviteStatus = (typeof memberInviteStatusValues)[number];
+
+export const memberInviteInputSchema = z.object({
+  photographerId: idValueSchema,
+  role: z.enum(memberRoleValues),
+  type: z.enum(memberTypeValues),
+});
+
+export const p4uPhotographerSearchSchema = z.object({
+  q: z.string().trim().min(2, "Type at least 2 letters").max(60),
+});
+
+export const memberInviteResponseSchema = z.object({
+  accept: z.boolean(),
+});
+
 export const memberInputSchema = z.object({
   name: requiredTextSchema("Name").max(120),
   role: z.enum(memberRoleValues),
@@ -175,13 +233,181 @@ export const projectInputSchema = z.object({
   notes: optionalText(2000),
 });
 
+/** What a project promises to deliver (Deliverables tab). */
+export const deliverableTypeValues = [
+  "candid_photos",
+  "traditional_photos",
+  "cinematic_film",
+  "traditional_video",
+  "highlight_reel",
+  "teaser",
+  "reels",
+  "album",
+  "drone_footage",
+  "raw_footage",
+  "prints",
+] as const;
+
+export type DeliverableType = (typeof deliverableTypeValues)[number];
+
+export const deliverableEditValues = ["edited", "unedited"] as const;
+export type DeliverableEdit = (typeof deliverableEditValues)[number];
+
+export const projectDeliverableSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{6,40}$/i),
+  type: z.enum(deliverableTypeValues),
+  /** null = unlimited. */
+  quantity: z.number().int().min(1).max(100_000).nullable(),
+  edit: z.enum(deliverableEditValues),
+});
+
+export const projectDeliverablesInputSchema = z.object({
+  items: z.array(projectDeliverableSchema).max(50),
+});
+
+export type ProjectDeliverable = z.infer<typeof projectDeliverableSchema>;
+
+export const PORTAL_PIN_PATTERN = /^\d{4}$/;
+
+export const projectContractInputSchema = z.object({
+  visible: z.boolean().optional(),
+  requireSignature: z.boolean().optional(),
+  terms: z.string().trim().max(10_000).nullable().optional(),
+  pin: z
+    .string()
+    .regex(PORTAL_PIN_PATTERN, "The PIN must be 4 digits")
+    .nullable()
+    .optional(),
+  /** Clears the client's signature so they sign the current terms again. */
+  resetSignature: z.literal(true).optional(),
+});
+
+export type ProjectContractInput = z.infer<typeof projectContractInputSchema>;
+
+export const portalUnlockInputSchema = z.object({
+  pin: z.string().regex(PORTAL_PIN_PATTERN, "Enter the 4-digit PIN"),
+});
+
+export const portalSignInputSchema = z.object({
+  name: requiredTextSchema("Your full name").max(120),
+  agree: z.literal(true, "Please tick the box to agree"),
+});
+
+/** Who the client sees on their project (Team tab). Not crew assignment. */
+export const projectTeamEntrySchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{6,40}$/i),
+  /** Studio roster member, or null for someone typed in by name. */
+  memberId: idValueSchema.nullable(),
+  name: requiredTextSchema("Name").max(80),
+  role: z.string().trim().max(60),
+});
+
+export const projectTeamInputSchema = z.object({
+  team: z.array(projectTeamEntrySchema).max(40),
+});
+
+export type ProjectTeamEntry = z.infer<typeof projectTeamEntrySchema>;
+
+export const paymentSplitSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{6,40}$/i),
+  label: requiredTextSchema("Split label").max(120),
+  amount: z.number().int().min(0).max(1_000_000_000),
+  dueDate: z
+    .union([z.literal(""), dateKeySchema])
+    .nullish()
+    .transform((value) => value || null),
+});
+
+export const projectPaymentsInputSchema = z.object({
+  totalValue: z.number().int().min(0).max(1_000_000_000).nullable().optional(),
+  taxPercent: z.number().min(0).max(100).optional(),
+  visible: z.boolean().optional(),
+  splits: z.array(paymentSplitSchema).max(24).optional(),
+});
+
+export type PaymentSplit = z.infer<typeof paymentSplitSchema>;
+export type ProjectPaymentsInput = z.infer<typeof projectPaymentsInputSchema>;
+
+export const projectQuoteInputSchema = z.object({
+  visible: z.boolean().optional(),
+  /** A pasted link replaces the document; null removes it. */
+  url: z
+    .url({
+      protocol: /^https?$/,
+      message: "Enter a valid link starting with https://",
+    })
+    .max(1000)
+    .nullable()
+    .optional(),
+});
+
+/** Invite links look like https://chat.whatsapp.com/AbCdEf123... */
+const WHATSAPP_GROUP_URL =
+  /^https:\/\/chat\.whatsapp\.com\/(invite\/)?[A-Za-z0-9]{10,40}\/?$/;
+
+export const projectWhatsappGroupInputSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .transform((value) =>
+      value && !/^https?:\/\//i.test(value) ? `https://${value}` : value,
+    )
+    .refine((value) => !value || WHATSAPP_GROUP_URL.test(value), {
+      message:
+        "Paste a WhatsApp group invite link (https://chat.whatsapp.com/…)",
+    })
+    .transform((value) => value || null),
+});
+
+/** Crew slots planned per event on the Schedule tab. */
+export const crewSlotValues = [
+  "candid_photographer",
+  "traditional_photographer",
+  "cinematographer",
+  "videographer",
+  "drone",
+  "assistant",
+  "lightman",
+] as const;
+
+export type CrewSlot = (typeof crewSlotValues)[number];
+
+/** Extras a photographer can add to an event. */
+export const eventServiceValues = [
+  "photo_booth",
+  "booth_360",
+  "live_streaming",
+  "led_wall",
+  "same_day_edit",
+  "instant_prints",
+  "reels",
+  "album",
+] as const;
+
+export type EventService = (typeof eventServiceValues)[number];
+
+const crewCountSchema = z.number().int().min(0).max(50);
+
+// Fields added for the Schedule tab are optional (not nullish -> null), so
+// older callers that don't send them leave the stored values alone.
 export const projectEventInputSchema = z.object({
   name: requiredTextSchema("Event name").max(120),
   date: dateKeySchema,
   startTime: optionalTimeSchema,
   endTime: optionalTimeSchema,
   venue: optionalText(200),
-  crewNeeded: z.number().int().min(0).max(50),
+  crewNeeded: crewCountSchema.optional(),
+  guestCount: z.number().int().min(0).max(100_000).nullable().optional(),
+  contactNumber: z.string().trim().max(30).nullable().optional(),
+  mapsUrl: z
+    .union([z.literal(""), z.url("Paste a valid Google Maps link")])
+    .nullable()
+    .optional(),
+  crewSizes: z
+    .partialRecord(z.enum(crewSlotValues), crewCountSchema)
+    .optional(),
+  services: z.array(z.enum(eventServiceValues)).max(20).optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
 });
 
 export const projectEventCrewInputSchema = z.object({
@@ -201,6 +427,20 @@ export type EnquiryInput = z.infer<typeof enquiryInputSchema>;
 export type ProjectInput = z.infer<typeof projectInputSchema>;
 export type ProjectEventInput = z.infer<typeof projectEventInputSchema>;
 
+/** A named set of deliverables + extras (Settings -> Packages). */
+export const studioPackageSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{6,40}$/i),
+  name: requiredTextSchema("Package name").max(80),
+  deliverables: z.array(projectDeliverableSchema).max(30),
+  services: z.array(z.enum(eventServiceValues)).max(20),
+});
+
+export const studioPackagesInputSchema = z.object({
+  packages: z.array(studioPackageSchema).max(30),
+});
+
+export type StudioPackage = z.infer<typeof studioPackageSchema>;
+
 // ---------------------------------------------------------------------------
 // Finances
 // ---------------------------------------------------------------------------
@@ -214,6 +454,7 @@ export const paymentModeValues = [
   "cash",
   "card",
   "cheque",
+  "online",
   "other",
 ] as const;
 
@@ -465,7 +706,54 @@ export const landingPageInputSchema = z.object({
     .nullish()
     .transform((value) => value || null),
   fields: z.array(z.enum(landingFieldValues)).max(landingFieldValues.length),
+  instagram: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((value, ctx) => {
+      if (!value) return null;
+      const handle = parseInstagramHandle(value);
+      if (!handle) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Enter your Instagram username, e.g. @yourstudio",
+        });
+        return z.NEVER;
+      }
+      return handle;
+    }),
+  whatsapp: optionalPhoneSchema("WhatsApp number"),
+  phone: optionalPhoneSchema("Phone number"),
 });
+
+/** "@name", "name" or an instagram.com profile link -> "name". */
+export function parseInstagramHandle(input: string): string | null {
+  const handle = input
+    .trim()
+    .replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  return /^[A-Za-z0-9._]{1,30}$/.test(handle) ? handle.toLowerCase() : null;
+}
+
+function optionalPhoneSchema(label: string) {
+  return z
+    .string()
+    .trim()
+    .nullish()
+    .transform((value, ctx) => {
+      if (!value) return null;
+      const e164 = normalizePhoneNumber(value);
+      if (!e164) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${label} must be a valid 10-digit Indian mobile number`,
+        });
+        return z.NEVER;
+      }
+      return e164;
+    });
+}
 
 export type LandingPageInput = z.infer<typeof landingPageInputSchema>;
 
@@ -501,8 +789,11 @@ export const publicEnquiryInputSchema = z.object({
   message: optionalText(1500),
   src: trackingTag(40),
   campaign: trackingTag(60),
-  /** Honeypot: humans never see or fill this. */
-  website: z.string().max(200).optional(),
+  /**
+   * Honeypot: humans never see or fill this. Deliberately not named after a
+   * real field (e.g. "website") so browser/password-manager autofill skips it.
+   */
+  hpField: z.string().max(200).optional(),
 });
 
 export type PublicEnquiryInput = z.infer<typeof publicEnquiryInputSchema>;
@@ -519,3 +810,71 @@ export const landingSlugParamSchema = z.object({
 export const photographerIdParamSchema = z.object({
   photographerId: idValueSchema,
 });
+
+// ---------------------------------------------------------------------------
+// Payment & invoice settings (Settings -> Payment & invoice)
+// ---------------------------------------------------------------------------
+
+export const splitDueValues = ["before", "after", "custom"] as const;
+export type SplitDue = (typeof splitDueValues)[number];
+
+/** One default instalment; dates are relative to the first event day. */
+export const splitTemplateSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{6,40}$/i),
+  label: requiredTextSchema("Split name").max(120),
+  percent: z.number().min(0).max(100),
+  due: z.enum(splitDueValues),
+  days: z.number().int().min(0).max(730),
+});
+
+export const paymentSettingsInputSchema = z.object({
+  splits: z
+    .array(splitTemplateSchema)
+    .max(12)
+    .refine(
+      (splits) =>
+        splits.length === 0 ||
+        Math.abs(splits.reduce((sum, s) => sum + s.percent, 0) - 100) < 0.01,
+      "Splits must add up to 100%",
+    ),
+  modes: z
+    .array(z.enum(paymentModeValues))
+    .min(1, "Keep at least one payment mode")
+    .refine((modes) => new Set(modes).size === modes.length, "Duplicate mode"),
+});
+
+export const invoiceDueValues = [
+  "custom",
+  "on_receipt",
+  "7",
+  "15",
+  "30",
+] as const;
+export type InvoiceDue = (typeof invoiceDueValues)[number];
+
+export const invoiceSettingsInputSchema = z.object({
+  prefix: z
+    .string()
+    .trim()
+    .max(20)
+    .regex(/^[A-Za-z0-9/_-]*$/, "Use letters, numbers, - / or _"),
+  nextNumber: z.number().int().min(1).max(9_999_999),
+  terms: optionalText(300),
+  dueIn: z.enum(invoiceDueValues),
+  gstNumber: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(
+      /^$|^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/,
+      "Enter a valid 15-character GSTIN",
+    )
+    .transform((v) => v || null),
+  bankDetails: optionalText(500),
+  notes: optionalText(500),
+  showAmountInWords: z.boolean(),
+});
+
+export type SplitTemplate = z.infer<typeof splitTemplateSchema>;
+export type PaymentSettingsInput = z.infer<typeof paymentSettingsInputSchema>;
+export type InvoiceSettings = z.infer<typeof invoiceSettingsInputSchema>;

@@ -18,14 +18,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import { maxImageUploadSizeBytes } from "@/lib/imagekit";
+import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import {
   landingFieldLabels,
+  resolveLandingContacts,
   slugifyLanding,
   TRACKED_LINK_PRESETS,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import type { StudioLandingPage } from "@/server/db/schema";
-import { type LandingField, landingFieldValues } from "@/zod/schema/studio";
+import {
+  type LandingField,
+  landingFieldValues,
+  parseInstagramHandle,
+} from "@/zod/schema/studio";
+import { LandingContactLinks } from "./landing-contact-links";
 import { FormField, useStudioAction } from "./studio-form";
 import { StudioCard } from "./studio-ui";
 
@@ -81,14 +88,28 @@ function CopyRow({ url, label }: { url: string; label?: string }) {
   );
 }
 
+/** The editable copy: contacts resolved, numbers shown the way people type them. */
+function toEditable(page: StudioLandingPage, studioPhone: string | null) {
+  const contacts = resolveLandingContacts(page, studioPhone);
+  return {
+    ...page,
+    instagram: contacts.instagram ? `@${contacts.instagram}` : null,
+    whatsapp: contacts.whatsapp ? formatPhoneNumber(contacts.whatsapp) : null,
+    phone: contacts.phone ? formatPhoneNumber(contacts.phone) : null,
+  };
+}
+
 export function LandingPageEditor({
-  page: saved,
+  page: savedPage,
   studioName,
+  studioPhone,
 }: {
   page: StudioLandingPage;
   studioName: string;
+  studioPhone: string | null;
 }) {
   const { run, isPending } = useStudioAction();
+  const saved = toEditable(savedPage, studioPhone);
   const [page, setPage] = useState(saved);
   const [origin, setOrigin] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -323,6 +344,52 @@ export function LandingPageEditor({
         </Section>
 
         <Section
+          title="Contact links"
+          description="Shown below the form so clients can reach you directly. Leave a field empty to hide it."
+        >
+          <FormField label="Instagram username">
+            {(id) => (
+              <Input
+                id={id}
+                value={page.instagram ?? ""}
+                onChange={(e) => set("instagram", e.target.value || null)}
+                placeholder="@yourstudio"
+                maxLength={120}
+                autoComplete="off"
+              />
+            )}
+          </FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="WhatsApp number">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="tel"
+                  inputMode="tel"
+                  value={page.whatsapp ?? ""}
+                  onChange={(e) => set("whatsapp", e.target.value || null)}
+                  placeholder="+91 98765 43210"
+                  maxLength={20}
+                />
+              )}
+            </FormField>
+            <FormField label="Phone number for calls">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="tel"
+                  inputMode="tel"
+                  value={page.phone ?? ""}
+                  onChange={(e) => set("phone", e.target.value || null)}
+                  placeholder="+91 98765 43210"
+                  maxLength={20}
+                />
+              )}
+            </FormField>
+          </div>
+        </Section>
+
+        <Section
           title="Form fields"
           description="Name and phone are always asked. Pick what else you need. Fewer fields means more enquiries."
         >
@@ -402,6 +469,9 @@ export function LandingPageEditor({
                     json: {
                       ...page,
                       coverUrl: page.coverUrl ?? "",
+                      instagram: page.instagram ?? "",
+                      whatsapp: page.whatsapp ?? "",
+                      phone: page.phone ?? "",
                     },
                   }),
                 { success: "Landing page saved" },
@@ -470,6 +540,23 @@ export function LandingPageEditor({
                   <div className="flex h-8 items-center justify-center rounded-lg bg-primary text-[11px] font-medium text-primary-foreground">
                     {page.buttonLabel || "Send enquiry"}
                   </div>
+                </div>
+                <div className="pt-3">
+                  <LandingContactLinks
+                    compact
+                    studioName={studioName}
+                    contacts={{
+                      instagram: page.instagram
+                        ? parseInstagramHandle(page.instagram)
+                        : null,
+                      whatsapp: page.whatsapp
+                        ? normalizePhoneNumber(page.whatsapp)
+                        : null,
+                      phone: page.phone
+                        ? normalizePhoneNumber(page.phone)
+                        : null,
+                    }}
+                  />
                 </div>
               </div>
             </div>

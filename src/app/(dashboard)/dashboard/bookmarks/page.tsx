@@ -62,7 +62,7 @@ export default async function DashboardBookmarksPage() {
           subtitle="Photographers you've wishlisted or reached out to."
         />
         <Button asChild variant="outline">
-          <Link href="/photographers">Browse photographers</Link>
+          <Link href="/">Browse photographers</Link>
         </Button>
       </div>
 

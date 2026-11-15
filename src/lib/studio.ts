@@ -1,10 +1,16 @@
 import type {
   ContractStatus,
+  CrewSlot,
   DataStatus,
+  DeliverableEdit,
+  DeliverableType,
   EnquiryChannel,
   EnquirySource,
   EnquiryStatus,
+  EventService,
   ExpenseCategory,
+  InvoiceDue,
+  InvoiceSettings,
   LandingField,
   MemberRole,
   MemberType,
@@ -13,11 +19,13 @@ import type {
   QuotationStatus,
   RequestCategory,
   ShootType,
+  SplitTemplate,
   TaskPriority,
   TaskStatus,
   TaskType,
   TransactionKind,
 } from "@/zod/schema/studio";
+import { normalizePhoneNumber } from "./phone";
 
 export const STUDIO_NAME = "P4U Studio";
 
@@ -143,6 +151,40 @@ const inrFormatter = new Intl.NumberFormat("en-IN", {
 });
 
 /** `₹1,08,000` (or `₹1.1L` when `compact`). */
+/** Package value plus tax: what the client owes in total. */
+export function projectGrandTotal(project: {
+  totalValue: number | null;
+  taxPercent?: number;
+}) {
+  const base = project.totalValue ?? 0;
+  return Math.round(base * (1 + (project.taxPercent ?? 0) / 100));
+}
+
+export type SplitStatus = "paid" | "partial" | "overdue" | "pending";
+
+/**
+ * Applies money received to the plan in order, so each instalment shows
+ * whether it's covered without anyone ticking boxes.
+ */
+export function allocateSplits<
+  T extends { amount: number; dueDate: string | null },
+>(splits: T[], received: number, today: string) {
+  let left = received;
+  return splits.map((split) => {
+    const covered = Math.min(split.amount, Math.max(0, left));
+    left -= covered;
+    const status: SplitStatus =
+      covered >= split.amount
+        ? "paid"
+        : covered > 0
+          ? "partial"
+          : split.dueDate && split.dueDate < today
+            ? "overdue"
+            : "pending";
+    return { ...split, covered, status };
+  });
+}
+
 export function formatInr(value: number | null | undefined, compact = false) {
   if (value === null || value === undefined) return "—";
 
@@ -264,6 +306,7 @@ export const paymentModeLabels: Record<PaymentMode, string> = {
   cash: "Cash",
   card: "Card",
   cheque: "Cheque",
+  online: "Online",
   other: "Other",
 };
 
@@ -430,6 +473,51 @@ export const enquiryChannelLabels: Record<EnquiryChannel, string> = {
   p4u_call: "Called via P4U",
 };
 
+/** Members who can be put on events: anyone not waiting on an invite. */
+export function isMemberActive(member: { inviteStatus?: string }) {
+  return !member.inviteStatus || member.inviteStatus === "accepted";
+}
+
+export const crewSlotLabels: Record<CrewSlot, string> = {
+  candid_photographer: "Candid photographers",
+  traditional_photographer: "Traditional photographers",
+  cinematographer: "Cinematographers",
+  videographer: "Videographers",
+  drone: "Drone",
+  assistant: "Assistants",
+  lightman: "Lightmen",
+};
+
+export const deliverableTypeLabels: Record<DeliverableType, string> = {
+  candid_photos: "Candid photos",
+  traditional_photos: "Traditional photos",
+  cinematic_film: "Cinematic film",
+  traditional_video: "Traditional video",
+  highlight_reel: "Highlight reel",
+  teaser: "Teaser",
+  reels: "Instagram reels",
+  album: "Album",
+  drone_footage: "Drone footage",
+  raw_footage: "Raw footage",
+  prints: "Prints",
+};
+
+export const deliverableEditLabels: Record<DeliverableEdit, string> = {
+  edited: "Edited",
+  unedited: "Unedited",
+};
+
+export const eventServiceLabels: Record<EventService, string> = {
+  photo_booth: "Photo booth",
+  booth_360: "360° video booth",
+  live_streaming: "Live streaming",
+  led_wall: "LED wall",
+  same_day_edit: "Same-day edit",
+  instant_prints: "Instant prints",
+  reels: "Reels coverage",
+  album: "Album",
+};
+
 export const landingFieldLabels: Record<LandingField, string> = {
   email: "Email",
   shootType: "Shoot type",
@@ -443,7 +531,7 @@ export const landingFieldLabels: Record<LandingField, string> = {
 export const DEFAULT_LANDING_PAGE = {
   enabled: true,
   headline: "Let's capture your story",
-  subtext: "Share a few details and we'll get back to you within 24 hours.",
+  subtext: "Thank you for sharing details and we'll get back to you soon.",
   buttonLabel: "Send enquiry",
   thankYou: "Thank you! We've got your details and will reach out shortly.",
   coverUrl: null as string | null,
@@ -456,6 +544,29 @@ export const DEFAULT_LANDING_PAGE = {
     "message",
   ] as LandingField[],
 };
+
+export type LandingContacts = {
+  instagram: string | null;
+  whatsapp: string | null;
+  phone: string | null;
+};
+
+/**
+ * Contact links for a landing page. Pages saved before these settings existed
+ * have them undefined, so phone and WhatsApp default to the studio phone;
+ * null means the photographer removed it.
+ */
+export function resolveLandingContacts(
+  page: Partial<LandingContacts>,
+  studioPhone: string | null,
+): LandingContacts {
+  const fallback = studioPhone ? normalizePhoneNumber(studioPhone) : null;
+  return {
+    instagram: page.instagram ?? null,
+    whatsapp: page.whatsapp === undefined ? fallback : page.whatsapp,
+    phone: page.phone === undefined ? fallback : page.phone,
+  };
+}
 
 /** One-click tracked links on the Landing page tab. */
 export const TRACKED_LINK_PRESETS: {
@@ -520,4 +631,85 @@ export function slugifyLanding(value: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 32);
+}
+
+// ---------------------------------------------------------------------------
+// Payment & invoice settings
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_SPLIT_TEMPLATE: SplitTemplate[] = [
+  { id: "advance000", label: "Advance", percent: 30, due: "before", days: 60 },
+  {
+    id: "eventday00",
+    label: "Payment on the event day",
+    percent: 60,
+    due: "before",
+    days: 0,
+  },
+  {
+    id: "photodlv00",
+    label: "Payment before photo delivery",
+    percent: 5,
+    due: "after",
+    days: 30,
+  },
+  {
+    id: "videodlv00",
+    label: "Payment before video delivery",
+    percent: 5,
+    due: "custom",
+    days: 0,
+  },
+];
+
+export const DEFAULT_PAYMENT_MODES: PaymentMode[] = [
+  "cash",
+  "upi",
+  "bank_transfer",
+  "cheque",
+  "online",
+];
+
+export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
+  prefix: "INV",
+  nextNumber: 1,
+  terms: "As mentioned in the quotation / contract",
+  dueIn: "custom",
+  gstNumber: null,
+  bankDetails: null,
+  notes: null,
+  showAmountInWords: true,
+};
+
+export const invoiceDueLabels: Record<InvoiceDue, string> = {
+  custom: "Custom",
+  on_receipt: "On receipt",
+  "7": "7 days",
+  "15": "15 days",
+  "30": "30 days",
+};
+
+/** Due date of a template split for a project, or null if set by hand. */
+export function resolveSplitDueDate(
+  split: Pick<SplitTemplate, "due" | "days">,
+  firstEventKey: string | null,
+) {
+  if (split.due === "custom" || !firstEventKey) return null;
+  return addDays(
+    firstEventKey,
+    split.due === "before" ? -split.days : split.days,
+  );
+}
+
+/** "60 days before first event day", "on the first event day", … */
+export function describeSplitDue(split: Pick<SplitTemplate, "due" | "days">) {
+  if (split.due === "custom") return "custom date, set per project";
+  if (split.days === 0) return "on the first event day";
+  return `${split.days} day${split.days === 1 ? "" : "s"} ${split.due} first event day`;
+}
+
+/** "INV" + 13 -> "INV-0013" */
+export function formatInvoiceNumber(prefix: string, number: number) {
+  const padded = String(number).padStart(4, "0");
+  return prefix ? `${prefix}-${padded}` : padded;
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import ClientProvider from "@/components/client-provider";
+import { WhatsAppFloatButton } from "@/components/whatsapp-float-button";
 import { siteConfig } from "@/config/site";
 import { poppins } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,7 @@ const websiteJsonLd = {
   url: siteConfig.url,
   potentialAction: {
     "@type": "SearchAction",
-    target: `${siteConfig.url}/photographers?q={search_term_string}`,
+    target: `${siteConfig.url}/?q={search_term_string}`,
     "query-input": "required name=search_term_string",
   },
 };
@@ -73,6 +74,7 @@ export default function RootLayout({
         />
         <NuqsAdapter>
           <ClientProvider>{children}</ClientProvider>
+          <WhatsAppFloatButton />
         </NuqsAdapter>
       </body>
     </html>

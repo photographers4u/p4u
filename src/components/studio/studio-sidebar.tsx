@@ -6,17 +6,15 @@ import {
   Camera,
   Database,
   Eye,
-  FileText,
   Film,
   FolderOpen,
-  Gift,
   Images,
   Inbox,
   LayoutDashboard,
   type LucideIcon,
   MessagesSquare,
+  PlayCircle,
   Settings,
-  Tags,
   Users,
   Wallet,
 } from "lucide-react";
@@ -53,11 +51,9 @@ type NavBadges = Partial<Record<"requests", number>>;
 const workItems: NavItem[] = [
   { title: "Dashboard", url: "/studio", icon: LayoutDashboard, exact: true },
   { title: "Enquiries", url: "/studio/enquiries", icon: Inbox },
-  { title: "Quotations", url: "/studio/quotations", icon: FileText },
   { title: "Projects", url: "/studio/projects", icon: FolderOpen },
   { title: "Crew schedule", url: "/studio/schedule", icon: CalendarDays },
   { title: "Post production", url: "/studio/post-production", icon: Film },
-  { title: "Deliverables", url: "/studio/deliverables", icon: Gift },
   {
     title: "Client requests",
     url: "/studio/requests",
@@ -87,11 +83,6 @@ function getProfileItems(listing: StudioListing): NavItem[] {
   return [
     { title: "Profile", url: "/studio/profile", icon: Camera, exact: true },
     { title: "Portfolio", url: "/studio/profile/portfolio", icon: Images },
-    {
-      title: "Offerings & pricing",
-      url: "/studio/profile/offerings",
-      icon: Tags,
-    },
     { title: "Profile insights", url: "/studio/profile/insights", icon: Eye },
   ];
 }
@@ -104,6 +95,7 @@ export type StudioListing = {
 const studioItems: NavItem[] = [
   { title: "Team", url: "/studio/team", icon: Users },
   { title: "Settings", url: "/studio/settings", icon: Settings },
+  { title: "How it works", url: "/studio/how-it-works", icon: PlayCircle },
 ];
 
 function isActive(pathname: string, item: NavItem) {

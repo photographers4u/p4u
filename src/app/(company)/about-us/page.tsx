@@ -163,7 +163,7 @@ export default function Photographers4uAboutPage() {
                 asChild
                 className="rounded-full px-8 py-3 h-fit text-base"
               >
-                <Link href="/register?as=photographer">Register Free</Link>
+                <Link href="/become-a-photographer">Register Free</Link>
               </Button>
               <Button
                 asChild

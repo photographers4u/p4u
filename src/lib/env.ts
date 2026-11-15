@@ -18,6 +18,13 @@ export const env = createEnv({
     UPSTASH_REDIS_REST_URL: z.string().url().optional(),
     EMAIL_FROM_NAME: z.string().min(1),
     EMAIL_FROM_ADDRESS: z.string().email(),
+    // WhatsApp Cloud API (Meta) for phone sign-in codes. Optional in
+    // development: without them the code is printed to the server log.
+    WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
+    WHATSAPP_OTP_TEMPLATE_NAME: z.string().min(1).optional(),
+    WHATSAPP_OTP_TEMPLATE_LANGUAGE: z.string().min(1).default("en"),
+    WHATSAPP_API_VERSION: z.string().min(1).default("v21.0"),
   },
   client: {
     NEXT_PUBLIC_BASE_URL: z.string().min(1),
@@ -36,6 +43,11 @@ export const env = createEnv({
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
     EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME,
     EMAIL_FROM_ADDRESS: process.env.EMAIL_FROM_ADDRESS,
+    WHATSAPP_ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN,
+    WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,
+    WHATSAPP_OTP_TEMPLATE_NAME: process.env.WHATSAPP_OTP_TEMPLATE_NAME,
+    WHATSAPP_OTP_TEMPLATE_LANGUAGE: process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE,
+    WHATSAPP_API_VERSION: process.env.WHATSAPP_API_VERSION,
   },
 });
 

@@ -12,6 +12,7 @@ export type PhotographerContactDoc = PrimaryKeyFields &
     /** References `app_photographer._id` (unique, cascade delete). */
     photographerId: string;
     phone: string;
+    /** Optional since phone became the primary contact; "" when not given. */
     email: string;
     emailVerified: boolean;
     isPublic: boolean;
@@ -48,11 +49,14 @@ export const photographerContact = defineCollection({
     {
       // Emails are stored trimmed + lowercased by the controller; the
       // case-insensitive collation keeps the old `lower(btrim(email))`
-      // uniqueness guarantee.
+      // uniqueness guarantee. Email is optional, so blank ones are excluded.
       key: { email: 1 },
-      name: "photographer_contact_email_ci_unique",
+      name: "photographer_contact_email_ci_unique_nonblank",
       unique: true,
       collation: caseInsensitiveCollation,
+      partialFilterExpression: { email: { $gt: "" } },
     },
   ],
+  // Replaced by the partial index above (it rejected a second blank email).
+  dropIndexes: ["photographer_contact_email_ci_unique"],
 });

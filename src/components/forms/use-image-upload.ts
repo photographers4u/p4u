@@ -65,6 +65,17 @@ const imageUploadInfoByKind = {
     replaceLabel: "Change cover",
     uploadLabel: "Upload cover",
   },
+  studioDocument: {
+    acceptedFilesLabel: "PDF, JPG or PNG",
+    emptyDescription: "The quote you sent to the client.",
+    emptyTitle: "Choose a file",
+    helperText: "PDF, JPG or PNG. Max 2 MB.",
+    maxSizeLabel: "Max 2 MB",
+    readyMessage: "File ready.",
+    removeLabel: "Remove file",
+    replaceLabel: "Replace file",
+    uploadLabel: "Upload file",
+  },
 } satisfies Record<ImageUploadKind, ImageUploadInfo>;
 
 export function getImageUploadErrorMessage(error: unknown) {

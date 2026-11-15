@@ -3,16 +3,11 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { LinkTabs, StudioPageHeader } from "./studio-ui";
 
-export type ProfileSection = "profile" | "portfolio" | "offerings" | "insights";
+export type ProfileSection = "profile" | "portfolio" | "insights";
 
 const sections: { key: ProfileSection; label: string; href: string }[] = [
   { key: "profile", label: "Profile", href: "/studio/profile" },
   { key: "portfolio", label: "Portfolio", href: "/studio/profile/portfolio" },
-  {
-    key: "offerings",
-    label: "Offerings & pricing",
-    href: "/studio/profile/offerings",
-  },
   { key: "insights", label: "Insights", href: "/studio/profile/insights" },
 ];
 

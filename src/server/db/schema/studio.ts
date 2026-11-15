@@ -1,23 +1,31 @@
 import {
   type ContractStatus,
+  type CrewSlot,
+  type CustomService,
   contractStatusValues,
   type DataStatus,
   dataStatusValues,
   type EnquiryChannel,
   type EnquirySource,
   type EnquiryStatus,
+  type EventService,
   type ExpenseCategory,
   enquiryChannelValues,
   enquirySourceValues,
   enquiryStatusValues,
   expenseCategoryValues,
+  type InvoiceSettings,
   type LandingField,
+  type MemberInviteStatus,
   type MemberRole,
   type MemberType,
   memberRoleValues,
   memberTypeValues,
   type PaymentMode,
+  type PaymentSplit,
+  type ProjectDeliverable,
   type ProjectStatus,
+  type ProjectTeamEntry,
   paymentModeValues,
   projectStatusValues,
   type QuotationStatus,
@@ -27,7 +35,9 @@ import {
   requestCategoryValues,
   requestStatusValues,
   type ShootType,
+  type SplitTemplate,
   type StudioKind,
+  type StudioPackage,
   shootTypeValues,
   studioKindValues,
   type TaskPriority,
@@ -73,6 +83,17 @@ export type StudioDoc = PrimaryKeyFields &
     quoteSettings?: StudioQuoteSettings;
     /** Public enquiry page at /book/[slug]; absent until first opened. */
     landingPage?: StudioLandingPage;
+    /**
+     * The studio's own services (Settings -> Services). Platform categories
+     * and their prices live in `app_photographer_speciality`, which powers
+     * the public search filters; each custom service sits under one of them.
+     */
+    customServices?: CustomService[];
+    /** Reusable deliverable packages, applied from a project's Deliverables tab. */
+    packages?: StudioPackage[];
+    /** Default payment plan and enabled modes (Settings -> Payment & invoice). */
+    paymentSettings?: { splits: SplitTemplate[]; modes: PaymentMode[] };
+    invoiceSettings?: InvoiceSettings;
   };
 
 export type StudioLandingPage = {
@@ -84,6 +105,14 @@ export type StudioLandingPage = {
   thankYou: string | null;
   coverUrl: string | null;
   fields: LandingField[];
+  /**
+   * Contact links shown at the bottom of /book/[slug]. Absent on pages saved
+   * before these existed (then phone/WhatsApp fall back to the studio phone);
+   * null means the photographer chose to hide it.
+   */
+  instagram?: string | null;
+  whatsapp?: string | null;
+  phone?: string | null;
 };
 
 export type StudioRateCardItem = {
@@ -112,6 +141,15 @@ export type StudioMemberDoc = PrimaryKeyFields &
     dayRate: number | null;
     /** The owner's own roster entry, created with the studio. */
     isOwner: boolean;
+    // Set when invited from Photographers4U (Team -> Add from P4U).
+    /** References `app_photographer._id`. */
+    p4uPhotographerId?: string | null;
+    /** References `app_user._id`; the invitee who must accept. */
+    p4uUserId?: string | null;
+    /** Absent for people added by hand (always usable). */
+    inviteStatus?: MemberInviteStatus;
+    invitedAt?: Date;
+    respondedAt?: Date | null;
   };
 
 export type StudioEnquiryDoc = PrimaryKeyFields &
@@ -153,8 +191,35 @@ export type StudioProjectEvent = {
   startTime: string | null;
   endTime: string | null;
   venue: string | null;
+  /** Total crew wanted; the sum of `crewSizes` when those are set. */
   crewNeeded: number;
   crew: StudioEventCrew[];
+  // Added with the Schedule tab; absent on older events.
+  guestCount?: number | null;
+  /** On-ground contact for the day. */
+  contactNumber?: string | null;
+  mapsUrl?: string | null;
+  crewSizes?: Partial<Record<CrewSlot, number>>;
+  services?: EventService[];
+  notes?: string | null;
+};
+
+export type StudioContractSignature = {
+  /** Full name the client typed when signing. */
+  name: string;
+  signedAt: Date;
+  /** The additional terms as they were when signed. */
+  terms: string | null;
+};
+
+export type StudioProjectDocument = {
+  url: string;
+  /** Original file name for uploads; null for pasted links. */
+  fileName: string | null;
+  /** Storage file id for uploads (to delete on replace); null for links. */
+  fileId: string | null;
+  kind: "pdf" | "image" | "link";
+  updatedAt: Date;
 };
 
 export type StudioProjectDoc = PrimaryKeyFields &
@@ -173,6 +238,34 @@ export type StudioProjectDoc = PrimaryKeyFields &
     events: StudioProjectEvent[];
     /** Secret for the client portal link; created on first share. */
     portalToken?: string | null;
+    /** Client WhatsApp group invite (chat.whatsapp.com); set on Overview. */
+    whatsappGroupUrl?: string | null;
+    /** Quote sent to the client (Quote tab): an upload or a pasted link. */
+    quoteDocument?: StudioProjectDocument | null;
+    /** Show the quote on the client portal. Defaults to true when unset. */
+    quoteVisible?: boolean;
+    /** What was promised to the client, in display order (Deliverables tab). */
+    deliverables?: ProjectDeliverable[];
+    /** Tax on top of `totalValue`, in percent (Payments tab). */
+    taxPercent?: number;
+    /** Planned instalments; statuses are derived from payments received. */
+    paymentSplits?: PaymentSplit[];
+    /** Show amounts and the payment plan on the client portal. Default true. */
+    paymentsVisible?: boolean;
+    /** Client-facing team list (Team tab); separate from event crew. */
+    clientTeam?: ProjectTeamEntry[];
+    // Contract tab -------------------------------------------------------
+    /** Show the contract on the client portal. Default true. */
+    contractVisible?: boolean;
+    /** Client must sign before team, deliverables and WhatsApp unlock. */
+    contractRequireSignature?: boolean;
+    /** Extra terms added under the standard contract. */
+    contractTerms?: string | null;
+    contractSignature?: StudioContractSignature | null;
+    /** 4-digit PIN for the client portal; null/absent = no PIN. */
+    portalPin?: string | null;
+    portalPinFailures?: number;
+    portalPinLockedUntil?: Date | null;
   };
 
 const timestamps = {
@@ -214,7 +307,21 @@ export const studioMember = defineCollection({
     isOwner: field("bool"),
     ...timestamps,
   }),
-  indexes: [{ key: { studioId: 1, name: 1 }, name: "studio_member_idx" }],
+  indexes: [
+    { key: { studioId: 1, name: 1 }, name: "studio_member_idx" },
+    {
+      // One invite/link per photographer per studio.
+      key: { studioId: 1, p4uUserId: 1 },
+      name: "studio_member_p4u_user_unique",
+      unique: true,
+      partialFilterExpression: { p4uUserId: { $type: "string" } },
+    },
+    {
+      key: { p4uUserId: 1, inviteStatus: 1 },
+      name: "studio_member_invitee_idx",
+      partialFilterExpression: { p4uUserId: { $type: "string" } },
+    },
+  ],
 });
 
 export const studioEnquiry = defineCollection({

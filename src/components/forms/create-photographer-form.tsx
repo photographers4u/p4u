@@ -174,10 +174,13 @@ function getPreviousStep(step: StepNumber): StepNumber | null {
 export function CreatePhotographerForm({
   availableSpecialities,
   defaultEmail,
+  defaultPhone = "",
   initialData,
 }: {
   availableSpecialities: AvailableSpecialityOption[];
   defaultEmail: string;
+  /** The account's WhatsApp-verified number, used to prefill contact phone. */
+  defaultPhone?: string;
   initialData: PhotographerOnboardingState;
 }) {
   const router = useRouter();
@@ -186,6 +189,7 @@ export function CreatePhotographerForm({
     initialData,
     defaultEmail,
     availableSpecialities,
+    defaultPhone,
   );
 
   const [savingStep, setSavingStep] = useState<StepNumber | null>(null);
@@ -339,6 +343,7 @@ export function CreatePhotographerForm({
         nextState,
         defaultEmail,
         availableSpecialities,
+        defaultPhone,
       );
 
       const nextResumeStep = getFirstIncompleteStep(nextValues);

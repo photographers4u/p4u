@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Compass, Home, LayoutDashboard, User } from "lucide-react";
+import { Bookmark, Compass, LayoutDashboard, User } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -38,13 +38,7 @@ function MobileBottomNavClient({
     session?.user?.role === "photographer" || Boolean(profile);
 
   const tabs = [
-    { label: "Home", href: "/" as Route, matchPath: "/", icon: Home },
-    {
-      label: "Explore",
-      href: "/photographers" as Route,
-      matchPath: "/photographers",
-      icon: Compass,
-    },
+    { label: "Explore", href: "/" as Route, matchPath: "/", icon: Compass },
     isPhotographer
       ? {
           label: "Studio",

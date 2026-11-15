@@ -85,6 +85,7 @@ export function toFormValues(
   initialData: PhotographerOnboardingState,
   defaultEmail: string,
   availableSpecialities: AvailableSpecialityOption[],
+  defaultPhone = "",
 ): OnboardingFormValues {
   return {
     avatar: initialData.avatar ?? "",
@@ -92,7 +93,7 @@ export function toFormValues(
     contact: {
       email: initialData.contact?.email ?? defaultEmail,
       isPublic: initialData.contact?.isPublic ?? false,
-      phone: initialData.contact?.phone ?? "",
+      phone: initialData.contact?.phone ?? defaultPhone,
     },
     experienceYears: initialData.experienceYears ?? "",
     locationCity: initialData.locationCity ?? "",

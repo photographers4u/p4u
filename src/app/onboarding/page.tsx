@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAdminPanelRole } from "@/lib/admin-role";
+import { PHOTOGRAPHER_JOIN_PATH } from "@/lib/auth-redirect";
 import { getAuthSession } from "@/server/auth/session";
 import { becomePhotographer } from "@/server/services/studio";
 
@@ -13,11 +14,17 @@ export default async function OnboardingPage() {
   const session = await getAuthSession({ headers: await headers() });
 
   if (!session?.user) {
-    redirect("/login?callbackUrl=/onboarding");
+    redirect(PHOTOGRAPHER_JOIN_PATH);
   }
 
   if (isAdminPanelRole(session.user.role)) {
     redirect("/admin");
+  }
+
+  // Phone is a photographer's primary contact, so it must be verified (over
+  // WhatsApp) before the account is turned into a photographer account.
+  if (!session.user.phoneNumberVerified) {
+    redirect(PHOTOGRAPHER_JOIN_PATH);
   }
 
   await becomePhotographer(session.user.id);

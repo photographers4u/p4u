@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { CreatePhotographerForm } from "@/components/forms/create-photographer-form";
 import { StudioPageHeader } from "@/components/studio/studio-ui";
 import { getPhotographerStatusViewModel } from "@/lib/photographer-presentation";
+import { formatPhoneNumber, getContactEmail } from "@/lib/phone";
 import { getAccountOverview } from "@/server/services/account";
 import { getCurrentPhotographerOnboarding } from "@/server/services/photographer";
 import { getSpecialityFormOptions } from "@/server/services/speciality";
@@ -45,7 +46,10 @@ export default async function StudioProfileSetupPage() {
       <div className="-mx-4 sm:-mx-6 lg:-mx-10">
         <CreatePhotographerForm
           availableSpecialities={availableSpecialities}
-          defaultEmail={account.pendingEmail ?? account.user.email ?? ""}
+          defaultEmail={getContactEmail(
+            account.pendingEmail ?? account.user.email,
+          )}
+          defaultPhone={formatPhoneNumber(account.user.phoneNumber)}
           initialData={onboarding}
         />
       </div>

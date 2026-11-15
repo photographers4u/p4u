@@ -37,9 +37,14 @@ export function ProjectSheet({
 
   return (
     <FormSheet<{ id?: string }>
+      variant="dialog"
       trigger={trigger}
       title={project ? "Edit project" : "New project"}
-      description="A booked job. Add its events (haldi, wedding, reception…) next."
+      description={
+        project
+          ? "Update the client and package details."
+          : "Start a project directly, no enquiry needed. Add its events (haldi, wedding, reception…) next."
+      }
       submitLabel={project ? "Save changes" : "Create project"}
       success={project ? "Project updated" : "Project created"}
       onSuccess={(payload) => {

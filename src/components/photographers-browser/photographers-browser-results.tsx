@@ -28,6 +28,7 @@ export function PhotographersBrowserResults({
   totalCount: number;
   visibleCount: number;
 }) {
+  // Loads the next page as the visitor nears the end of the grid.
   const sentinelRef = useInfiniteScroll({
     hasMore,
     isLoading: isInteractionDisabled,
@@ -53,7 +54,7 @@ export function PhotographersBrowserResults({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
         {photographers.map((photographer, index) => (
           <ExplorePhotographerCard
             key={photographer.id}
@@ -66,14 +67,17 @@ export function PhotographersBrowserResults({
       {hasMore ? (
         <div
           ref={sentinelRef}
-          className="flex flex-col items-center gap-3 py-2"
+          className="flex flex-col items-center gap-3 py-4"
+          aria-live="polite"
         >
-          <p className="text-sm text-slate-500">
-            Showing {visibleCount} of {totalCount} photographers
-          </p>
           {isLoadingMore ? (
             <LoaderCircle className="size-5 animate-spin text-slate-400" />
           ) : null}
+          <p className="text-sm text-slate-500">
+            {isLoadingMore
+              ? "Loading more photographers..."
+              : `Showing ${visibleCount} of ${totalCount} photographers`}
+          </p>
         </div>
       ) : totalCount > 12 ? (
         <p className="text-center text-sm text-slate-500">

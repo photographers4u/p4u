@@ -21,6 +21,7 @@ import {
   textSortCollation,
   toRecord,
 } from "@/server/db/helpers/mongo";
+import { syncStudioOwnerName } from "@/server/db/helpers/studio-owner-name";
 import { COLLECTIONS, type PhotographerDoc } from "@/server/db/schema";
 import {
   type AdminPhotographerListCityFilter,
@@ -277,6 +278,7 @@ export const photographerDal = {
     };
 
     await collections.photographer.insertOne(doc, { session });
+    await syncStudioOwnerName(doc.userId, doc.name, null, session);
 
     return toPhotographerRecord(doc);
   },
@@ -519,6 +521,12 @@ export const photographerDal = {
     data: UpdatePhotographerData,
     session?: DBClient,
   ): Promise<PhotographerRecord | null> {
+    const before = data.name
+      ? await collections.photographer.findOne(
+          { _id: id },
+          { projection: { name: 1 }, session },
+        )
+      : null;
     const doc = await collections.photographer.findOneAndUpdate(
       { _id: id },
       {
@@ -529,6 +537,10 @@ export const photographerDal = {
       },
       { returnDocument: "after", session },
     );
+
+    if (doc && before && before.name !== doc.name) {
+      await syncStudioOwnerName(doc.userId, doc.name, before.name, session);
+    }
 
     return doc ? toPhotographerRecord(doc) : null;
   },
