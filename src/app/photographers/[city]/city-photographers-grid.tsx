@@ -3,7 +3,7 @@
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { PhotographersBrowserResults } from "@/app/photographers/_components/photographers-browser-results";
+import { PhotographersBrowserResults } from "@/components/photographers-browser/photographers-browser-results";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import type { CityName } from "@/lib/city-pages";

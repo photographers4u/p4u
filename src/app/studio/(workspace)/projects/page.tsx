@@ -3,6 +3,11 @@ import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { DeleteProjectButton } from "@/components/studio/project-actions";
+import {
+  ProjectFolderGrid,
+  type ProjectsView,
+  ProjectViewToggle,
+} from "@/components/studio/project-folders";
 import { ProjectSheet } from "@/components/studio/project-sheet";
 import { StudioFilters } from "@/components/studio/studio-filters";
 import {
@@ -45,6 +50,23 @@ export default async function StudioProjectsPage({
   const { projects, counts } = await listProjects(user.id, { q, status });
   const total = Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
   const today = todayKey();
+  const view: ProjectsView = params.view === "folders" ? "folders" : "table";
+
+  /** Builds a projects URL, keeping search, status and view unless overridden. */
+  function projectsHref(changes: Record<string, string | undefined>) {
+    const next = new URLSearchParams();
+    const merged = {
+      q,
+      status,
+      view: view === "folders" ? "folders" : undefined,
+      ...changes,
+    };
+    for (const [key, value] of Object.entries(merged)) {
+      if (value) next.set(key, value);
+    }
+    const query = next.toString();
+    return query ? `/studio/projects?${query}` : "/studio/projects";
+  }
 
   const newButton = (
     <ProjectSheet
@@ -69,20 +91,31 @@ export default async function StudioProjectsPage({
         tabs={[
           {
             label: "All",
-            href: "/studio/projects",
+            href: projectsHref({ status: undefined, q: undefined }),
             active: !status,
             count: total,
           },
           ...projectStatusValues.map((value) => ({
             label: projectStatusLabels[value],
-            href: `/studio/projects?status=${value}`,
+            href: projectsHref({ status: value, q: undefined }),
             active: status === value,
             count: counts[value] ?? 0,
           })),
         ]}
       />
 
-      <StudioFilters placeholder="Search project or client…" />
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <StudioFilters placeholder="Search project or client…" />
+        </div>
+        <ProjectViewToggle
+          view={view}
+          hrefFor={{
+            table: projectsHref({ view: undefined }),
+            folders: projectsHref({ view: "folders" }),
+          }}
+        />
+      </div>
 
       {projects.length === 0 ? (
         <EmptyState
@@ -96,6 +129,8 @@ export default async function StudioProjectsPage({
           }
           action={total ? undefined : newButton}
         />
+      ) : view === "folders" ? (
+        <ProjectFolderGrid projects={projects} today={today} />
       ) : (
         <TableShell>
           <thead>

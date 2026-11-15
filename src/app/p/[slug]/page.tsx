@@ -41,6 +41,7 @@ import {
 } from "@/server/services/photographer";
 import { recordProfileView } from "@/server/services/photographer-event";
 import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
+import { getPublicCustomServices } from "@/server/services/studio-services";
 
 type PhotographerMetadataParams = {
   params: Promise<{ slug: string }>;
@@ -183,12 +184,20 @@ export default async function PublicPhotographerPage({
       });
     }
 
-    const [isBookmarked, enquiryConfig] = await Promise.all([
+    const [isBookmarked, enquiryConfig, customServices] = await Promise.all([
       session?.user
         ? hasBookmarkByUserId(session.user.id, "photographer", photographer.id)
         : false,
       getProfileEnquiryConfig(photographer.id),
+      getPublicCustomServices(photographer.id),
     ]);
+    const servicesBySpeciality = new Map<string, typeof customServices>();
+    for (const service of customServices) {
+      servicesBySpeciality.set(service.specialityId, [
+        ...(servicesBySpeciality.get(service.specialityId) ?? []),
+        service,
+      ]);
+    }
 
     const initialBookmarkStore = sanitizeBookmarkStore({
       photographer: isBookmarked ? [photographer.id] : [],
@@ -697,6 +706,29 @@ export default async function PublicPhotographerPage({
                                     )}
                                   </p>
                                 </div>
+                                {(servicesBySpeciality.get(speciality.id) ?? [])
+                                  .length > 0 && (
+                                  <ul className="mt-3 space-y-2 border-l-2 border-slate-100 pl-3">
+                                    {(
+                                      servicesBySpeciality.get(speciality.id) ??
+                                      []
+                                    ).map((service) => (
+                                      <li
+                                        key={service.id}
+                                        className="flex items-start justify-between gap-4 text-sm"
+                                      >
+                                        <span className="min-w-0 text-slate-700">
+                                          {service.name}
+                                        </span>
+                                        <span className="shrink-0 text-slate-600">
+                                          {formatStartingPrice(
+                                            service.startingPrice ?? 0,
+                                          )}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
                               </div>
                             ))}
                           </div>

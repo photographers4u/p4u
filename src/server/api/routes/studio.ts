@@ -20,23 +20,55 @@ import {
   deleteProject,
   deleteProjectEvent,
   setEnquiryStatus,
+  setProjectDeliverables,
   setProjectEventCrew,
+  setProjectPayments,
+  setProjectTeam,
+  setProjectWhatsappGroup,
   updateEnquiry,
   updateMember,
   updateProject,
   updateProjectEvent,
   updateStudio,
 } from "@/server/services/studio";
+import { updateProjectQuote } from "@/server/services/studio-documents";
+import {
+  inviteP4uPhotographer,
+  leaveTeam,
+  listMyInvites,
+  respondToInvite,
+  searchP4uPhotographers,
+} from "@/server/services/studio-invites";
+import { updateProjectContract } from "@/server/services/studio-portal";
+import {
+  saveInvoiceSettings,
+  savePaymentSettings,
+  saveStudioPackages,
+  saveStudioServices,
+} from "@/server/services/studio-services";
 import {
   enquiryInputSchema,
   enquiryStatusInputSchema,
+  invoiceSettingsInputSchema,
   memberInputSchema,
+  memberInviteInputSchema,
+  memberInviteResponseSchema,
+  p4uPhotographerSearchSchema,
+  paymentSettingsInputSchema,
+  projectContractInputSchema,
+  projectDeliverablesInputSchema,
   projectEventCrewInputSchema,
   projectEventInputSchema,
   projectInputSchema,
+  projectPaymentsInputSchema,
+  projectQuoteInputSchema,
+  projectTeamInputSchema,
+  projectWhatsappGroupInputSchema,
   studioEventParamSchema,
   studioIdParamSchema,
   studioInputSchema,
+  studioPackagesInputSchema,
+  studioServicesInputSchema,
 } from "@/zod/schema/studio";
 
 /** JSON body validator that answers `{ message }` like every other error. */
@@ -79,6 +111,71 @@ export const studioRouter = new Hono<ApiAuthEnv>()
     }
   })
   // Team ------------------------------------------------------------------
+  .put("/payment-settings", json(paymentSettingsInputSchema), async (c) => {
+    try {
+      await savePaymentSettings(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/invoice-settings", json(invoiceSettingsInputSchema), async (c) => {
+    try {
+      await saveInvoiceSettings(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/packages", json(studioPackagesInputSchema), async (c) => {
+    try {
+      await saveStudioPackages(
+        getRequiredUser(c).id,
+        c.req.valid("json").packages,
+      );
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/services", json(studioServicesInputSchema), async (c) => {
+    try {
+      const result = await saveStudioServices(
+        getRequiredUser(c).id,
+        c.req.valid("json"),
+      );
+      return c.json(result, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .get(
+    "/team/p4u-search",
+    zValidator("query", p4uPhotographerSearchSchema, (result, c) => {
+      if (!result.success) {
+        return c.json({ message: getValidationMessage(result.error) }, 400);
+      }
+    }),
+    async (c) => {
+      try {
+        const results = await searchP4uPhotographers(
+          getRequiredUser(c).id,
+          c.req.valid("query").q,
+        );
+        return c.json({ results }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .post("/members/invite", json(memberInviteInputSchema), async (c) => {
+    try {
+      await inviteP4uPhotographer(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 201);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
   .post("/members", json(memberInputSchema), async (c) => {
     try {
       const member = await createMember(
@@ -194,6 +291,108 @@ export const studioRouter = new Hono<ApiAuthEnv>()
       return c.json(...fail(error));
     }
   })
+  .patch(
+    "/projects/:id/whatsapp-group",
+    idParam,
+    json(projectWhatsappGroupInputSchema),
+    async (c) => {
+      try {
+        await setProjectWhatsappGroup(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json").url,
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .patch(
+    "/projects/:id/contract",
+    idParam,
+    json(projectContractInputSchema),
+    async (c) => {
+      try {
+        await updateProjectContract(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .put(
+    "/projects/:id/team",
+    idParam,
+    json(projectTeamInputSchema),
+    async (c) => {
+      try {
+        await setProjectTeam(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json").team,
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .patch(
+    "/projects/:id/payments",
+    idParam,
+    json(projectPaymentsInputSchema),
+    async (c) => {
+      try {
+        await setProjectPayments(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .put(
+    "/projects/:id/deliverables",
+    idParam,
+    json(projectDeliverablesInputSchema),
+    async (c) => {
+      try {
+        await setProjectDeliverables(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json").items,
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .patch(
+    "/projects/:id/quote",
+    idParam,
+    json(projectQuoteInputSchema),
+    async (c) => {
+      try {
+        await updateProjectQuote(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
   .delete("/projects/:id", idParam, async (c) => {
     try {
       await deleteProject(getRequiredUser(c).id, c.req.valid("param").id);
@@ -261,6 +460,42 @@ export const studioRouter = new Hono<ApiAuthEnv>()
     try {
       const { id, eventId } = c.req.valid("param");
       await deleteProjectEvent(getRequiredUser(c).id, id, eventId);
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  });
+
+/** The invited photographer's side: see, accept, decline and leave teams. */
+export const studioInviteRouter = new Hono<ApiAuthEnv>()
+  .use("*", requireAuth)
+  .get("/", async (c) => {
+    try {
+      return c.json(await listMyInvites(getRequiredUser(c).id), 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .post(
+    "/:id/respond",
+    idParam,
+    json(memberInviteResponseSchema),
+    async (c) => {
+      try {
+        await respondToInvite(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json").accept,
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .post("/:id/leave", idParam, async (c) => {
+    try {
+      await leaveTeam(getRequiredUser(c).id, c.req.valid("param").id);
       return c.json({ ok: true }, 200);
     } catch (error) {
       return c.json(...fail(error));

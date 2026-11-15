@@ -30,6 +30,22 @@ export async function ensureCollectionsAndIndexes(db: Db) {
       await db.createCollection(definition.name, validatorOptions);
     }
 
+    const { dropIndexes = [] } = definition as { dropIndexes?: string[] };
+
+    if (dropIndexes.length > 0) {
+      const existingIndexes = new Set(
+        (await db.collection(definition.name).indexes()).map(
+          (index) => index.name,
+        ),
+      );
+
+      for (const indexName of dropIndexes) {
+        if (existingIndexes.has(indexName)) {
+          await db.collection(definition.name).dropIndex(indexName);
+        }
+      }
+    }
+
     const indexes = await db
       .collection(definition.name)
       .createIndexes(definition.indexes);

@@ -3,11 +3,13 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ADMIN_PANEL_ROLES } from "@/lib/admin-role";
+import { getContactEmail } from "@/lib/phone";
 import {
   addDays,
   dateKeyToDate,
   dateToKey,
   formatDay,
+  isMemberActive,
   startOfWeek,
   todayKey,
 } from "@/lib/studio";
@@ -58,13 +60,16 @@ import {
   NotFoundError,
 } from "@/server/db/helpers/errors";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
-import type { StudioProjectEvent } from "@/server/db/schema";
+import type { StudioProjectDoc, StudioProjectEvent } from "@/server/db/schema";
 import type {
   EnquiryInput,
   EnquiryStatus,
   MemberInput,
+  ProjectDeliverable,
   ProjectEventInput,
   ProjectInput,
+  ProjectPaymentsInput,
+  ProjectTeamEntry,
   StudioInput,
 } from "@/zod/schema/studio";
 
@@ -164,7 +169,7 @@ export async function ensureStudioForPhotographer(
   const [owner, photographer] = await Promise.all([
     collections.user.findOne(
       { _id: userId },
-      { projection: { name: 1, email: 1, role: 1 } },
+      { projection: { name: 1, email: 1, role: 1, phoneNumber: 1 } },
     ),
     collections.photographer.findOne(
       { userId },
@@ -186,12 +191,12 @@ export async function ensureStudioForPhotographer(
       {
         id: userId,
         name: owner.name ?? photographer?.name ?? "Photographer",
-        email: owner.email ?? "",
+        email: getContactEmail(owner.email),
       },
       {
         name: photographer?.name ?? owner.name ?? "My studio",
         kind: "solo",
-        phone: contact?.phone ?? null,
+        phone: contact?.phone ?? owner.phoneNumber ?? null,
         city: null,
       },
     );
@@ -205,13 +210,19 @@ export async function ensureStudioForPhotographer(
 export async function createStudio(user: StudioUser, input: StudioInput) {
   try {
     const studio = await studioDal.create({ ownerId: user.id, ...input });
+    // Prefer the photographer profile name: the account name is often just
+    // derived from the email address at sign-up.
+    const photographer = await collections.photographer.findOne(
+      { userId: user.id },
+      { projection: { name: 1 } },
+    );
 
     await studioMemberDal.create(studio.id, {
-      name: user.name || input.name,
+      name: photographer?.name?.trim() || user.name || input.name,
       role: "photographer",
       type: "in_house",
       phone: input.phone,
-      email: user.email,
+      email: getContactEmail(user.email) || null,
       dayRate: null,
       isOwner: true,
     });
@@ -447,6 +458,102 @@ export async function updateProject(
   return project;
 }
 
+export async function setProjectWhatsappGroup(
+  userId: string,
+  projectId: string,
+  url: string | null,
+) {
+  const studio = await requireStudio(userId);
+  const result = await collections.studioProject.updateOne(
+    { _id: projectId, studioId: studio.id },
+    { $set: { whatsappGroupUrl: url, updatedAt: new Date() } },
+  );
+
+  if (result.matchedCount === 0) throw new NotFoundError("Project not found.");
+}
+
+export async function setProjectTeam(
+  userId: string,
+  projectId: string,
+  team: ProjectTeamEntry[],
+) {
+  if (new Set(team.map((entry) => entry.id)).size !== team.length) {
+    throw new BadRequestError("Each team entry needs its own id.");
+  }
+
+  const studio = await requireStudio(userId);
+  const memberIds = [
+    ...new Set(
+      team.flatMap((entry) => (entry.memberId ? [entry.memberId] : [])),
+    ),
+  ];
+  const known = new Set(
+    memberIds.length
+      ? (await studioMemberDal.getMany(studio.id, memberIds)).map((m) => m.id)
+      : [],
+  );
+  // Someone removed from the roster (or not in this studio) stays on the
+  // client list by name only.
+  const cleaned = team.map((entry) =>
+    entry.memberId && !known.has(entry.memberId)
+      ? { ...entry, memberId: null }
+      : entry,
+  );
+
+  const result = await collections.studioProject.updateOne(
+    { _id: projectId, studioId: studio.id },
+    { $set: { clientTeam: cleaned, updatedAt: new Date() } },
+  );
+
+  if (result.matchedCount === 0) throw new NotFoundError("Project not found.");
+}
+
+export async function setProjectPayments(
+  userId: string,
+  projectId: string,
+  input: ProjectPaymentsInput,
+) {
+  if (input.splits) {
+    const ids = new Set(input.splits.map((split) => split.id));
+    if (ids.size !== input.splits.length) {
+      throw new BadRequestError("Each payment split needs its own id.");
+    }
+  }
+
+  const set: Partial<StudioProjectDoc> = { updatedAt: new Date() };
+  if (input.totalValue !== undefined) set.totalValue = input.totalValue;
+  if (input.taxPercent !== undefined) set.taxPercent = input.taxPercent;
+  if (input.visible !== undefined) set.paymentsVisible = input.visible;
+  if (input.splits !== undefined) set.paymentSplits = input.splits;
+
+  const studio = await requireStudio(userId);
+  const result = await collections.studioProject.updateOne(
+    { _id: projectId, studioId: studio.id },
+    { $set: set },
+  );
+
+  if (result.matchedCount === 0) throw new NotFoundError("Project not found.");
+}
+
+export async function setProjectDeliverables(
+  userId: string,
+  projectId: string,
+  items: ProjectDeliverable[],
+) {
+  const ids = new Set(items.map((item) => item.id));
+  if (ids.size !== items.length) {
+    throw new BadRequestError("Each deliverable needs its own id.");
+  }
+
+  const studio = await requireStudio(userId);
+  const result = await collections.studioProject.updateOne(
+    { _id: projectId, studioId: studio.id },
+    { $set: { deliverables: items, updatedAt: new Date() } },
+  );
+
+  if (result.matchedCount === 0) throw new NotFoundError("Project not found.");
+}
+
 export async function deleteProject(userId: string, projectId: string) {
   const studio = await requireStudio(userId);
   const project = await studioProjectDal.delete(studio.id, projectId);
@@ -463,12 +570,36 @@ export async function deleteProject(userId: string, projectId: string) {
   return project;
 }
 
+/**
+ * Event input -> stored fields. End before start is allowed: receptions often
+ * run past midnight. Only fields the caller sent are returned, so a partial
+ * editor never wipes the rest.
+ */
 function toEventFields(input: ProjectEventInput) {
-  if (input.startTime && input.endTime && input.endTime < input.startTime) {
-    throw new BadRequestError("End time must be after the start time.");
-  }
+  const { crewSizes, crewNeeded, mapsUrl, contactNumber, notes, ...rest } =
+    input;
+  const fields: Omit<Partial<StudioProjectEvent>, "id" | "crew"> = {
+    ...rest,
+    date: dateKeyToDate(input.date),
+  };
 
-  return { ...input, date: dateKeyToDate(input.date) };
+  if (crewSizes !== undefined) {
+    const sizes = Object.fromEntries(
+      Object.entries(crewSizes).filter(([, count]) => (count ?? 0) > 0),
+    );
+    fields.crewSizes = sizes;
+    fields.crewNeeded = Object.values(sizes).reduce(
+      (sum, count) => sum + (count ?? 0),
+      0,
+    );
+  } else if (crewNeeded !== undefined) {
+    fields.crewNeeded = crewNeeded;
+  }
+  if (mapsUrl !== undefined) fields.mapsUrl = mapsUrl || null;
+  if (contactNumber !== undefined) fields.contactNumber = contactNumber || null;
+  if (notes !== undefined) fields.notes = notes || null;
+
+  return fields;
 }
 
 export async function addProjectEvent(
@@ -478,8 +609,14 @@ export async function addProjectEvent(
 ) {
   const studio = await requireStudio(userId);
   const event: StudioProjectEvent = {
-    id: newId(),
+    name: input.name,
+    date: dateKeyToDate(input.date),
+    startTime: null,
+    endTime: null,
+    venue: null,
+    crewNeeded: 0,
     ...toEventFields(input),
+    id: newId(),
     crew: [],
   };
 
@@ -530,6 +667,24 @@ export async function setProjectEventCrew(
 
   if (members.length !== uniqueIds.length) {
     throw new BadRequestError("Some of those people aren't on your team.");
+  }
+
+  // People with a pending or declined invite can't be newly assigned; anyone
+  // already on the event may stay (so removing them still works).
+  const inactive = members.filter((member) => !isMemberActive(member));
+  if (inactive.length) {
+    const project = await studioProjectDal.get(studio.id, projectId);
+    const current = new Set(
+      project?.events
+        .find((event) => event.id === eventId)
+        ?.crew.map((crew) => crew.memberId) ?? [],
+    );
+    const blocked = inactive.find((member) => !current.has(member.id));
+    if (blocked) {
+      throw new BadRequestError(
+        `${blocked.name} hasn't accepted your team invite yet.`,
+      );
+    }
   }
 
   const updated = await studioProjectDal.updateEvent(
@@ -614,7 +769,10 @@ export async function getScheduleData(
 
   return {
     events,
-    understaffed: upcoming.filter((event) => event.openSlots > 0),
+    /** Upcoming events with open slots or nobody assigned at all. */
+    unassigned: upcoming.filter(
+      (event) => event.openSlots > 0 || event.crew.length === 0,
+    ),
     members,
   };
 }

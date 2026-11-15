@@ -10,7 +10,7 @@ import { photographerEventRouter } from "./photographer-event";
 import { photographerUploadRouter } from "./photographer-upload";
 import { photographersRouter } from "./photographers";
 import { specialitiesRouter } from "./specialities";
-import { studioRouter } from "./studio";
+import { studioInviteRouter, studioRouter } from "./studio";
 import { deliveryPublicRouter, studioDeliveryRouter } from "./studio-delivery";
 import {
   studioDataRouter,
@@ -45,6 +45,7 @@ export const routes = new Hono()
   .route("/studio/deliveries", studioDeliveryRouter)
   .route("/studio-public/d", deliveryPublicRouter)
   .route("/studio-public", studioPublicRouter)
+  .route("/studio-invites", studioInviteRouter)
   .route("/verification", verificationRouter);
 
 export type RoutesType = typeof routes;

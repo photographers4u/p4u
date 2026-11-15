@@ -1,14 +1,30 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
-import { admin, emailOTP, magicLink, openAPI } from "better-auth/plugins";
-import { SIGN_IN_OTP_EXPIRES_IN_SECONDS } from "@/lib/auth-otp";
+import {
+  admin,
+  emailOTP,
+  magicLink,
+  openAPI,
+  phoneNumber,
+} from "better-auth/plugins";
+import {
+  SIGN_IN_OTP_EXPIRES_IN_SECONDS,
+  SIGN_IN_OTP_LENGTH,
+} from "@/lib/auth-otp";
 import { env } from "@/lib/env";
 import { IMPERSONATION_SESSION_SECONDS } from "@/lib/impersonation";
+import {
+  getPhonePlaceholderEmail,
+  isPhonePlaceholderEmail,
+  isValidPhoneNumber,
+  PHONE_SIGNUP_PLACEHOLDER_NAME,
+} from "@/lib/phone";
 import db, { client } from "@/server/db";
 import { deleteUserCascade } from "@/server/db/helpers/cascade";
 import { COLLECTIONS } from "@/server/db/schema";
 import { email } from "@/server/email";
+import { sendWhatsAppOtp } from "@/server/whatsapp/send-otp";
 
 function nameFromEmail(address: string) {
   return (
@@ -40,8 +56,24 @@ export const auth = betterAuth({
       adminRoles: ["admin"],
       impersonationSessionDuration: IMPERSONATION_SESSION_SECONDS,
     }),
+    phoneNumber({
+      // Primary sign-in: a 6-digit code sent over WhatsApp. Unknown numbers
+      // get an account on the fly (the code proves they own the number).
+      otpLength: SIGN_IN_OTP_LENGTH,
+      expiresIn: SIGN_IN_OTP_EXPIRES_IN_SECONDS,
+      allowedAttempts: 5,
+      phoneNumberValidator: (value) => isValidPhoneNumber(value),
+      sendOTP: async ({ phoneNumber: to, code }) => {
+        await sendWhatsAppOtp(to, code);
+      },
+      signUpOnVerification: {
+        getTempEmail: getPhonePlaceholderEmail,
+        getTempName: () => PHONE_SIGNUP_PLACEHOLDER_NAME,
+      },
+    }),
     emailOTP({
-      // Primary sign-in for everyone. Unknown emails get an account on the
+      // Fallback sign-in ("Use email instead"), mainly for accounts created
+      // before phone sign-in existed. Unknown emails get an account on the
       // fly (OTP proves the inbox, so it is created already verified).
       otpLength: 6,
       expiresIn: SIGN_IN_OTP_EXPIRES_IN_SECONDS,
@@ -75,7 +107,11 @@ export const auth = betterAuth({
         before: async (user) => ({
           data: {
             ...user,
-            name: user.name?.trim() || nameFromEmail(user.email),
+            name:
+              user.name?.trim() ||
+              (isPhonePlaceholderEmail(user.email)
+                ? PHONE_SIGNUP_PLACEHOLDER_NAME
+                : nameFromEmail(user.email)),
           },
         }),
       },

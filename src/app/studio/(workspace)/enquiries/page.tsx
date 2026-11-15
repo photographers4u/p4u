@@ -2,33 +2,24 @@ import { Inbox, Plus } from "lucide-react";
 import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import {
-  EnquiryRowActions,
-  EnquiryStatusSelect,
-} from "@/components/studio/enquiry-row-actions";
 import { EnquirySheet } from "@/components/studio/enquiry-sheet";
+import { EnquiryTableRow } from "@/components/studio/enquiry-table-row";
 import { LandingPageEditor } from "@/components/studio/landing-page-editor";
 import { LeadAnalytics } from "@/components/studio/lead-analytics";
 import { StudioFilters } from "@/components/studio/studio-filters";
 import {
   EmptyState,
   LinkTabs,
-  Pill,
   StudioPageHeader,
   TableShell,
-  Td,
   Th,
 } from "@/components/studio/studio-ui";
 import { Button } from "@/components/ui/button";
 import type { SearchParamsRecord } from "@/lib/search-params";
 import {
-  enquiryChannelLabels,
   enquirySourceLabels,
   enquiryStatusLabels,
   enquiryStatusStyles,
-  formatDay,
-  formatInr,
-  shootTypeLabels,
   toOptions,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
@@ -95,7 +86,11 @@ export default async function StudioEnquiriesPage({
           subtitle="Your own enquiry page for Instagram bio, WhatsApp, ads and your website"
         />
         {tabs}
-        <LandingPageEditor page={page} studioName={studio.name} />
+        <LandingPageEditor
+          page={page}
+          studioName={studio.name}
+          studioPhone={studio.phone}
+        />
       </>
     );
   }
@@ -240,6 +235,7 @@ export default async function StudioEnquiriesPage({
             <tr>
               <Th>Received</Th>
               <Th>Client</Th>
+              <Th>Contact</Th>
               <Th>Shoot</Th>
               <Th>Source</Th>
               <Th className="text-right">Budget</Th>
@@ -250,71 +246,16 @@ export default async function StudioEnquiriesPage({
           </thead>
           <tbody>
             {enquiries.map((enquiry) => (
-              <tr key={enquiry.id} className="hover:bg-slate-50/60">
-                <Td className="whitespace-nowrap text-muted-foreground">
-                  {formatDay(enquiry.receivedAt, "short")}
-                </Td>
-                <Td>
-                  <div className="font-medium text-slate-950">
-                    {enquiry.name}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {enquiry.contact}
-                  </div>
-                </Td>
-                <Td>
-                  <div>
-                    {enquiry.shootType
-                      ? shootTypeLabels[enquiry.shootType]
-                      : "—"}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {[
-                      enquiry.eventDate && formatDay(enquiry.eventDate),
-                      enquiry.venue,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                </Td>
-                <Td>
-                  <div className="text-muted-foreground">
-                    {enquirySourceLabels[enquiry.source]}
-                  </div>
-                  {(enquiry.channel && enquiry.channel !== "manual") ||
-                  enquiry.campaign ? (
-                    <div className="mt-0.5 flex flex-wrap gap-1">
-                      {enquiry.channel && enquiry.channel !== "manual" && (
-                        <Pill className="bg-primary/5 px-1.5 text-[10px] text-primary ring-primary/15">
-                          {enquiryChannelLabels[enquiry.channel]}
-                        </Pill>
-                      )}
-                      {enquiry.campaign && (
-                        <Pill className="bg-slate-100 px-1.5 text-[10px] text-slate-600 ring-slate-500/10">
-                          #{enquiry.campaign}
-                        </Pill>
-                      )}
-                    </div>
-                  ) : null}
-                </Td>
-                <Td className="text-right tabular-nums">
-                  {formatInr(enquiry.budget)}
-                </Td>
-                <Td className="text-muted-foreground">
-                  {enquiry.assignedTo
-                    ? (memberNames.get(enquiry.assignedTo) ?? "—")
-                    : "—"}
-                </Td>
-                <Td>
-                  <EnquiryStatusSelect enquiry={enquiry} />
-                </Td>
-                <Td>
-                  <EnquiryRowActions
-                    enquiry={enquiry}
-                    members={memberOptions}
-                  />
-                </Td>
-              </tr>
+              <EnquiryTableRow
+                key={enquiry.id}
+                enquiry={enquiry}
+                assignedName={
+                  enquiry.assignedTo
+                    ? (memberNames.get(enquiry.assignedTo) ?? null)
+                    : null
+                }
+                members={memberOptions}
+              />
             ))}
           </tbody>
         </TableShell>

@@ -18,9 +18,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
 import { type AuthClientUser, authClient } from "@/lib/auth-client";
+import { getContactEmail } from "@/lib/phone";
+import { PhoneNumberSection } from "./phone-number-section";
 
 const accountFormSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address."),
+  // Optional: phone-only accounts may not have added an email yet.
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === "" || z.string().email().safeParse(value).success,
+      "Enter a valid email address.",
+    ),
   name: z.string().trim().min(1, "Enter your display name."),
 });
 
@@ -69,7 +78,7 @@ export function AccountForm({
   const [currentPendingEmail, setCurrentPendingEmail] = useState(pendingEmail);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [savedProfile, setSavedProfile] = useState<SavedProfile>({
-    email: user.email,
+    email: getContactEmail(user.email),
     emailVerified: user.emailVerified,
     name: user.name,
   });
@@ -77,7 +86,7 @@ export function AccountForm({
   const form = useForm<AccountFormValues>({
     resolver: zodResolver(accountFormSchema),
     defaultValues: {
-      email: user.email,
+      email: getContactEmail(user.email),
       name: user.name,
     },
     mode: "onSubmit",
@@ -86,7 +95,7 @@ export function AccountForm({
 
   useEffect(() => {
     const nextSavedProfile = {
-      email: user.email,
+      email: getContactEmail(user.email),
       emailVerified: user.emailVerified,
       name: user.name,
     };
@@ -115,6 +124,13 @@ export function AccountForm({
     const currentEmail = savedProfile.email.toLowerCase();
     const nameChanged = nextName !== savedProfile.name;
     const emailChanged = nextEmail !== currentEmail;
+
+    if (!nextEmail && currentEmail) {
+      form.setError("email", {
+        message: "Your email can't be removed, only changed.",
+      });
+      return;
+    }
 
     if (!nameChanged && !emailChanged) {
       toast.info("There aren't any changes to save yet.");
@@ -271,100 +287,112 @@ export function AccountForm({
     }
   }
 
-  const emailStatusLabel = savedProfile.emailVerified
-    ? "Verified"
-    : "Unverified";
-  const emailDescription = currentPendingEmail
-    ? `We sent an approval email to ${savedProfile.email}. Open that inbox to approve switching this account to ${currentPendingEmail}.`
+  const hasEmail = savedProfile.email !== "";
+  const emailStatusLabel = !hasEmail
+    ? "Not added"
     : savedProfile.emailVerified
-      ? "Changing your email? We'll send a link to your current inbox to confirm before switching."
-      : "This email address is unverified. Resend the verification link if you need another copy.";
+      ? "Verified"
+      : "Unverified";
+  const emailDescription = !hasEmail
+    ? "Optional. Add an email to get receipts and updates, or to log in with email."
+    : currentPendingEmail
+      ? `We sent an approval email to ${savedProfile.email}. Open that inbox to approve switching this account to ${currentPendingEmail}.`
+      : savedProfile.emailVerified
+        ? "Changing your email? We'll send a link to your current inbox to confirm before switching."
+        : "This email address is unverified. Resend the verification link if you need another copy.";
 
   return (
-    <form
-      onSubmit={form.handleSubmit(onSubmit)}
-      className="flex flex-col gap-6"
-      noValidate
-    >
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={nameId}>Display Name</FieldLabel>
-          <FieldContent>
-            <Input
-              id={nameId}
-              placeholder="Your name"
-              aria-invalid={!!errors.name}
-              disabled={isBusy}
-              {...form.register("name")}
-            />
-          </FieldContent>
-          <FieldDescription>
-            How your name appears across the app.
-          </FieldDescription>
-          <FieldErrorComponent errors={errors.name ? [errors.name] : []} />
-        </Field>
+    <div className="flex flex-col gap-8">
+      <PhoneNumberSection
+        phoneNumber={user.phoneNumber ?? null}
+        phoneNumberVerified={Boolean(user.phoneNumberVerified)}
+      />
 
-        <Field data-invalid={!!errors.email}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-x-2">
-              <FieldLabel htmlFor={emailId}>Email Address</FieldLabel>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                {emailStatusLabel}
-              </span>
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="flex flex-col gap-6"
+        noValidate
+      >
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor={nameId}>Display Name</FieldLabel>
+            <FieldContent>
+              <Input
+                id={nameId}
+                placeholder="Your name"
+                aria-invalid={!!errors.name}
+                disabled={isBusy}
+                {...form.register("name")}
+              />
+            </FieldContent>
+            <FieldDescription>
+              How your name appears across the app.
+            </FieldDescription>
+            <FieldErrorComponent errors={errors.name ? [errors.name] : []} />
+          </Field>
+
+          <Field data-invalid={!!errors.email}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-x-2">
+                <FieldLabel htmlFor={emailId}>Email Address</FieldLabel>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                  {emailStatusLabel}
+                </span>
+              </div>
+
+              {hasEmail && !savedProfile.emailVerified && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="flex items-center gap-1.5 text-xs"
+                  onClick={() => void onResendVerification()}
+                  disabled={isBusy}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  {isResendingVerification
+                    ? "Sending verification..."
+                    : "Resend verification"}
+                </Button>
+              )}
             </div>
 
-            {!savedProfile.emailVerified && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="flex items-center gap-1.5 text-xs"
-                onClick={() => void onResendVerification()}
+            <FieldContent>
+              <Input
+                id={emailId}
+                type="email"
+                placeholder="you@example.com"
+                autoComplete="email"
+                aria-invalid={!!errors.email}
                 disabled={isBusy}
-              >
-                <Mail className="h-3.5 w-3.5" />
-                {isResendingVerification
-                  ? "Sending verification..."
-                  : "Resend verification"}
-              </Button>
-            )}
-          </div>
+                {...form.register("email")}
+              />
+            </FieldContent>
 
-          <FieldContent>
-            <Input
-              id={emailId}
-              type="email"
-              placeholder="you@example.com"
-              autoComplete="email"
-              aria-invalid={!!errors.email}
-              disabled={isBusy}
-              {...form.register("email")}
-            />
-          </FieldContent>
+            <FieldDescription>{emailDescription}</FieldDescription>
+            <FieldErrorComponent errors={errors.email ? [errors.email] : []} />
+          </Field>
+        </FieldGroup>
 
-          <FieldDescription>{emailDescription}</FieldDescription>
-          <FieldErrorComponent errors={errors.email ? [errors.email] : []} />
-        </Field>
-      </FieldGroup>
-
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={isBusy}>
-          {isSubmitting ? "Saving changes..." : "Save changes"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isBusy}
-          onClick={() => {
-            form.reset({
-              email: savedProfile.email,
-              name: savedProfile.name,
-            });
-          }}
-        >
-          Reset
-        </Button>
-      </div>
-    </form>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={isBusy}>
+            {isSubmitting ? "Saving changes..." : "Save changes"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isBusy}
+            onClick={() => {
+              form.reset({
+                email: savedProfile.email,
+                name: savedProfile.name,
+              });
+            }}
+          >
+            Reset
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }

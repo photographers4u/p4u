@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { setCookie } from "hono/cookie";
 import {
   type ApiAuthEnv,
   getRequiredUser,
@@ -33,6 +34,13 @@ import {
   updateTask,
 } from "@/server/services/studio-ops";
 import {
+  PORTAL_ACCESS_MAX_AGE,
+  portalAccessCookieName,
+  readCookie,
+  signPortalContract,
+  unlockPortal,
+} from "@/server/services/studio-portal";
+import {
   clientRequestInputSchema,
   clientRequestUpdateSchema,
   dataRecordInputSchema,
@@ -40,7 +48,9 @@ import {
   landingSlugParamSchema,
   landingVisitInputSchema,
   photographerIdParamSchema,
+  portalSignInputSchema,
   portalTokenParamSchema,
+  portalUnlockInputSchema,
   publicEnquiryInputSchema,
   publicQuoteResponseSchema,
   publicRequestInputSchema,
@@ -335,11 +345,52 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
     json(publicRequestInputSchema),
     async (c) => {
       try {
+        const { token } = c.req.valid("param");
         await createPortalRequest(
-          c.req.valid("param").token,
+          token,
           c.req.valid("json"),
+          readCookie(c.req.header("cookie"), portalAccessCookieName(token)),
         );
         return c.json({ ok: true }, 201);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .post(
+    "/portal/:token/unlock",
+    tokenParam,
+    json(portalUnlockInputSchema),
+    async (c) => {
+      try {
+        const { token } = c.req.valid("param");
+        const value = await unlockPortal(token, c.req.valid("json").pin);
+        setCookie(c, portalAccessCookieName(token), value, {
+          httpOnly: true,
+          sameSite: "Lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: PORTAL_ACCESS_MAX_AGE,
+        });
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .post(
+    "/portal/:token/sign",
+    tokenParam,
+    json(portalSignInputSchema),
+    async (c) => {
+      try {
+        const { token } = c.req.valid("param");
+        await signPortalContract(
+          token,
+          readCookie(c.req.header("cookie"), portalAccessCookieName(token)),
+          c.req.valid("json").name,
+        );
+        return c.json({ ok: true }, 200);
       } catch (error) {
         return c.json(...fail(error));
       }

@@ -2,12 +2,15 @@ import "server-only";
 
 import { customAlphabet } from "nanoid";
 import {
+  allocateSplits,
   DEFAULT_QUOTE_SETTINGS,
   dateKeyToDate,
   dateToKey,
+  projectGrandTotal,
   quotationTotals,
   todayKey,
 } from "@/lib/studio";
+import { standardContractSections } from "@/lib/studio-contract";
 import { collections } from "@/server/db";
 import {
   type StudioRecord,
@@ -34,6 +37,10 @@ import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioQuoteSettings } from "@/server/db/schema";
 import { requireStudio } from "@/server/services/studio";
 import { getLiveDeliveryForProject } from "@/server/services/studio-delivery";
+import {
+  hasPortalAccess,
+  requirePortalProject,
+} from "@/server/services/studio-portal";
 import type {
   ClientRequestUpdate,
   DataRecordInput,
@@ -133,13 +140,14 @@ export async function getFinanceOverview(studio: StudioRecord) {
 
   const projectRows = projects.map((project) => {
     const totals = byProject.get(project.id) ?? emptyTotals();
-    const balance = Math.max(0, (project.totalValue ?? 0) - totals.received);
+    const total = projectGrandTotal(project);
+    const balance = Math.max(0, total - totals.received);
     return {
       id: project.id,
       name: project.name,
       clientName: project.clientName,
       status: project.status,
-      value: project.totalValue ?? 0,
+      value: total,
       ...totals,
       balance,
       net: totals.received - totals.payouts - totals.expenses,
@@ -508,12 +516,30 @@ export async function ensurePortalToken(userId: string, projectId: string) {
   return token;
 }
 
-export async function getPortal(token: string) {
+/**
+ * Everything the client portal shows. Returns `{ kind: "pin" }` until the
+ * right PIN is entered, and hides team, deliverables and the WhatsApp group
+ * while a required contract signature is missing.
+ */
+export async function getPortal(token: string, accessCookie?: string) {
   const project = await collections.studioProject.findOne({
     portalToken: token,
   });
 
   if (!project) return null;
+
+  if (!hasPortalAccess(project, token, accessCookie)) {
+    const studio = await collections.studio.findOne(
+      { _id: project.studioId },
+      { projection: { name: 1 } },
+    );
+    return { kind: "pin" as const, studioName: studio?.name ?? "Your studio" };
+  }
+
+  const contractVisible = project.contractVisible !== false;
+  const signature = project.contractSignature ?? null;
+  const locked =
+    contractVisible && project.contractRequireSignature === true && !signature;
 
   const [studio, tasks, requests, deliveryPage] = await Promise.all([
     collections.studio.findOne(
@@ -525,16 +551,52 @@ export async function getPortal(token: string) {
     getLiveDeliveryForProject(project._id),
   ]);
 
+  const studioName = studio?.name ?? "Your studio";
+
   return {
-    deliveryPage,
+    kind: "ok" as const,
+    locked,
+    deliveryPage: locked ? null : deliveryPage,
     studio: {
-      name: studio?.name ?? "Your studio",
+      name: studioName,
       phone: studio?.phone ?? null,
     },
+    contract: contractVisible
+      ? {
+          sections: standardContractSections({
+            studioName,
+            clientName: project.clientName,
+          }),
+          terms: signature ? signature.terms : (project.contractTerms ?? null),
+          requireSignature: project.contractRequireSignature === true,
+          signature: signature
+            ? { name: signature.name, signedAt: signature.signedAt }
+            : null,
+        }
+      : null,
     project: {
       name: project.name,
       clientName: project.clientName,
       type: project.type,
+      whatsappGroupUrl: locked ? null : (project.whatsappGroupUrl ?? null),
+      team: locked
+        ? []
+        : (project.clientTeam ?? []).map(({ name, role }) => ({
+            name,
+            role,
+          })),
+      payments:
+        project.paymentsVisible !== false && projectGrandTotal(project) > 0
+          ? await getPortalPayments(project)
+          : null,
+      quote:
+        project.quoteDocument && project.quoteVisible !== false
+          ? {
+              url: project.quoteDocument.url,
+              kind: project.quoteDocument.kind,
+              fileName: project.quoteDocument.fileName,
+            }
+          : null,
       events: project.events.map((event) => ({
         id: event.id,
         name: event.name,
@@ -543,7 +605,7 @@ export async function getPortal(token: string) {
         venue: event.venue,
       })),
     },
-    deliverables: tasks.map((task) => ({
+    deliverables: (locked ? [] : tasks).map((task) => ({
       id: task.id,
       title: task.title,
       type: task.type,
@@ -560,16 +622,39 @@ export async function getPortal(token: string) {
   };
 }
 
+async function getPortalPayments(project: {
+  _id: string;
+  studioId: string;
+  totalValue: number | null;
+  taxPercent?: number;
+  paymentSplits?: { label: string; amount: number; dueDate: string | null }[];
+}) {
+  const { totals } = await getProjectFinance(project.studioId, project._id);
+  const total = projectGrandTotal(project);
+  return {
+    total,
+    taxPercent: project.taxPercent ?? 0,
+    received: totals.received,
+    balance: Math.max(0, total - totals.received),
+    splits: allocateSplits(
+      project.paymentSplits ?? [],
+      totals.received,
+      todayKey(),
+    ).map(({ label, amount, dueDate, status }) => ({
+      label,
+      amount,
+      dueDate,
+      status,
+    })),
+  };
+}
+
 export async function createPortalRequest(
   token: string,
   input: { category: RequestCategory; message: string },
+  accessCookie?: string,
 ) {
-  const project = await collections.studioProject.findOne(
-    { portalToken: token },
-    { projection: { studioId: 1 } },
-  );
-
-  if (!project) throw new NotFoundError("This portal link isn't valid.");
+  const project = await requirePortalProject(token, accessCookie);
 
   const open = await studioClientRequestDal.countOpenForProject(
     project.studioId,

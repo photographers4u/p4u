@@ -1,8 +1,10 @@
 import {
-  AlertTriangle,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Download,
+  MapPin,
 } from "lucide-react";
 import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
@@ -11,7 +13,6 @@ import {
   EmptyState,
   Pill,
   StudioCard,
-  StudioCardHeader,
   StudioPageHeader,
   TableShell,
   Td,
@@ -22,10 +23,8 @@ import type { SearchParamsRecord } from "@/lib/search-params";
 import {
   addDays,
   formatDay,
-  formatTimeRange,
   getInitials,
   memberRoleLabels,
-  startOfWeek,
   todayKey,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
@@ -35,52 +34,150 @@ import {
   type ScheduledEvent,
 } from "@/server/services/studio";
 
-export const metadata: Metadata = { title: "Crew schedule" };
+export const metadata: Metadata = { title: "Crew scheduling" };
 
 const VIEWS = [
   { value: "month", label: "Month" },
+  { value: "week", label: "Week" },
+  { value: "day", label: "Day" },
   { value: "list", label: "List" },
   { value: "crew", label: "By crew" },
 ] as const;
 type View = (typeof VIEWS)[number]["value"];
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-function monthBounds(month: string) {
-  const [year, m] = month.split("-").map(Number);
-  const first = new Date(Date.UTC(year, m - 1, 1));
-  const next = new Date(Date.UTC(year, m, 1));
-  const prev = new Date(Date.UTC(year, m - 2, 1));
-  const key = (date: Date) => date.toISOString().slice(0, 10);
+/** Sunday of the week containing `key`. */
+function sundayOf(key: string) {
+  const weekday = new Date(`${key}T00:00:00Z`).getUTCDay();
+  return addDays(key, -weekday);
+}
+
+function monthStart(key: string) {
+  return `${key.slice(0, 7)}-01`;
+}
+
+function shiftMonth(key: string, months: number) {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + months, 1))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** The visible range [from, to) and neighbours for the current view. */
+function rangeFor(view: View, anchor: string) {
+  if (view === "week") {
+    const from = sundayOf(anchor);
+    return {
+      from,
+      to: addDays(from, 7),
+      prev: addDays(from, -7),
+      next: addDays(from, 7),
+      label: `${formatDay(from, "short")} – ${formatDay(addDays(from, 6), "medium")}`,
+    };
+  }
+  if (view === "day") {
+    return {
+      from: anchor,
+      to: addDays(anchor, 1),
+      prev: addDays(anchor, -1),
+      next: addDays(anchor, 1),
+      label: formatDay(anchor, "long"),
+    };
+  }
+  const from = monthStart(anchor);
   return {
-    from: key(first),
-    to: key(next),
-    prevMonth: key(prev).slice(0, 7),
-    nextMonth: key(next).slice(0, 7),
+    from,
+    to: shiftMonth(from, 1),
+    prev: shiftMonth(from, -1),
+    next: shiftMonth(from, 1),
+    label: formatDay(from, "month"),
   };
 }
 
-function href(view: View, month: string) {
-  return `/studio/schedule?view=${view}&month=${month}` as Route;
+function href(view: View, date: string) {
+  return `/studio/schedule?view=${view}&date=${date}` as Route;
 }
 
-function EventChip({ event }: { event: ScheduledEvent }) {
+/** "18:30" -> "6:30p", "08:00" -> "8a". */
+function shortTime(time: string | null) {
+  if (!time) return null;
+  const [h, m] = time.split(":").map(Number);
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "a" : "p"}`;
+}
+
+function timeRange(event: ScheduledEvent) {
+  const start = shortTime(event.startTime);
+  const end = shortTime(event.endTime);
+  return start && end ? `${start} – ${end}` : (start ?? end ?? "Time TBC");
+}
+
+function needsCrew(event: ScheduledEvent) {
+  return event.openSlots > 0 || event.crew.length === 0;
+}
+
+function projectHref(event: ScheduledEvent) {
+  return `/studio/projects/${event.projectId}?tab=schedule` as Route;
+}
+
+function EventChip({ event, today }: { event: ScheduledEvent; today: string }) {
+  const time = shortTime(event.startTime);
   return (
     <Link
-      href={`/studio/projects/${event.projectId}` as Route}
-      title={`${event.projectName} · ${event.name}`}
+      href={projectHref(event)}
+      title={`${event.projectName} · ${event.name}${needsCrew(event) ? " · needs crew" : ""}`}
       className={cn(
-        "block truncate rounded-md px-1.5 py-1 text-[11px] font-medium leading-tight transition-colors",
-        event.openSlots > 0
-          ? "bg-amber-50 text-amber-800 hover:bg-amber-100"
-          : "bg-primary/10 text-primary hover:bg-primary/15",
+        "flex items-center gap-1.5 truncate rounded px-1 py-0.5 text-[11px] leading-tight transition-colors hover:bg-slate-100",
+        event.dateKey < today && "opacity-60",
       )}
     >
-      {event.startTime && (
-        <span className="mr-1 opacity-70">{event.startTime}</span>
-      )}
-      {event.projectName} · {event.name}
+      <span
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          needsCrew(event) ? "bg-red-500" : "bg-emerald-500",
+        )}
+      />
+      {time && <span className="shrink-0 text-muted-foreground">{time}</span>}
+      <span
+        className={cn(
+          "truncate font-medium",
+          needsCrew(event) ? "text-red-700" : "text-slate-900",
+        )}
+      >
+        {event.name}
+      </span>
     </Link>
+  );
+}
+
+function CrewPills({
+  event,
+  memberName,
+}: {
+  event: ScheduledEvent;
+  memberName: Map<string, string>;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {event.crew.map((crew) => (
+        <Pill
+          key={crew.memberId}
+          className="bg-white text-slate-700 ring-slate-200"
+        >
+          {memberName.get(crew.memberId) ?? "Removed"}
+        </Pill>
+      ))}
+      {event.openSlots > 0 && (
+        <Pill className="bg-red-50 text-red-700 ring-red-600/15">
+          {event.openSlots} open
+        </Pill>
+      )}
+      {event.crew.length === 0 && event.openSlots === 0 && (
+        <Pill className="bg-red-50 text-red-700 ring-red-600/15">No crew</Pill>
+      )}
+    </div>
   );
 }
 
@@ -94,21 +191,24 @@ export default async function StudioSchedulePage({
   const today = todayKey();
   const view: View =
     VIEWS.find((option) => option.value === params.view)?.value ?? "month";
-  const month =
-    typeof params.month === "string" && /^\d{4}-\d{2}$/.test(params.month)
-      ? params.month
-      : today.slice(0, 7);
-  const { from, to, prevMonth, nextMonth } = monthBounds(month);
+  // `date` anchors every view; `month` (YYYY-MM) is kept for old links.
+  const anchor =
+    typeof params.date === "string" && DATE_KEY.test(params.date)
+      ? params.date
+      : typeof params.month === "string" && /^\d{4}-\d{2}$/.test(params.month)
+        ? `${params.month}-01`
+        : today;
+  const { from, to, prev, next, label } = rangeFor(view, anchor);
 
-  // The month grid shows whole weeks, so fetch from the first visible Monday.
-  const gridStart = startOfWeek(from);
-  const gridEnd = addDays(startOfWeek(addDays(to, -1)), 7);
-  const { events, understaffed, members } = await getScheduleData(
+  // Month grid shows whole Sunday-first weeks.
+  const fetchFrom = view === "month" ? sundayOf(from) : from;
+  const fetchTo = view === "month" ? addDays(sundayOf(addDays(to, -1)), 7) : to;
+  const { events, unassigned, members } = await getScheduleData(
     user.id,
-    gridStart,
-    gridEnd,
+    fetchFrom,
+    fetchTo,
   );
-  const monthEvents = events.filter(
+  const rangeEvents = events.filter(
     (event) => event.dateKey >= from && event.dateKey < to,
   );
   const memberName = new Map(members.map((m) => [m.id, m.name]));
@@ -119,22 +219,25 @@ export default async function StudioSchedulePage({
   }
 
   const gridDays: string[] = [];
-  for (let day = gridStart; day < gridEnd; day = addDays(day, 1)) {
+  for (let day = fetchFrom; day < fetchTo; day = addDays(day, 1)) {
     gridDays.push(day);
   }
+  const inPeriod = today >= from && today < to;
+  const exportHref =
+    `/studio/schedule/export?from=${fetchFrom}&to=${fetchTo}` as Route;
 
   return (
     <>
       <StudioPageHeader
-        title="Crew schedule"
-        subtitle="Every event across every project, and who's shooting it."
+        title="Crew scheduling"
+        subtitle="Every event across every project, and who's working it."
         actions={
           <>
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
               {VIEWS.map((option) => (
                 <Link
                   key={option.value}
-                  href={href(option.value, month)}
+                  href={href(option.value, anchor)}
                   className={cn(
                     "rounded-md px-3 py-1.5 text-sm transition-colors",
                     view === option.value
@@ -148,24 +251,30 @@ export default async function StudioSchedulePage({
             </div>
             <div className="inline-flex items-center gap-1">
               <Button asChild variant="outline" size="icon">
-                <Link href={href(view, prevMonth)} aria-label="Previous month">
+                <Link href={href(view, prev)} aria-label="Previous">
                   <ChevronLeft />
                 </Link>
               </Button>
-              <span className="min-w-36 text-center text-sm font-medium">
-                {formatDay(from, "month")}
+              <span className="min-w-40 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-center text-sm font-medium">
+                {label}
               </span>
               <Button asChild variant="outline" size="icon">
-                <Link href={href(view, nextMonth)} aria-label="Next month">
+                <Link href={href(view, next)} aria-label="Next">
                   <ChevronRight />
                 </Link>
               </Button>
-              {month !== today.slice(0, 7) && (
+              {!inPeriod && (
                 <Button asChild variant="ghost" size="sm">
-                  <Link href={href(view, today.slice(0, 7))}>Today</Link>
+                  <Link href={href(view, today)}>Today</Link>
                 </Button>
               )}
             </div>
+            <Button asChild variant="outline">
+              <a href={exportHref} download>
+                <Download />
+                Export CSV
+              </a>
+            </Button>
           </>
         }
       />
@@ -173,7 +282,7 @@ export default async function StudioSchedulePage({
       {view === "month" && (
         <StudioCard className="overflow-hidden">
           <div className="overflow-x-auto">
-            <div className="grid min-w-[760px] grid-cols-7">
+            <div className="grid min-w-190 grid-cols-7">
               {WEEKDAYS.map((day) => (
                 <div
                   key={day}
@@ -190,32 +299,32 @@ export default async function StudioSchedulePage({
                   <div
                     key={day}
                     className={cn(
-                      "min-h-28 space-y-1 border-r border-b border-slate-100 p-1.5 [&:nth-child(7n)]:border-r-0",
-                      !inMonth && "bg-slate-50/60",
-                      day === today && "bg-primary/[0.04]",
+                      "min-h-24 space-y-0.5 border-r border-b border-slate-100 p-1.5 nth-[7n]:border-r-0",
+                      day === today && "bg-primary/6",
                     )}
                   >
                     <div className="flex justify-end">
-                      <span
+                      <Link
+                        href={href("day", day)}
                         className={cn(
-                          "flex size-6 items-center justify-center rounded-full text-xs",
+                          "flex size-6 items-center justify-center rounded-full text-xs hover:bg-slate-100",
                           day === today
-                            ? "bg-primary font-semibold text-primary-foreground"
+                            ? "bg-primary font-semibold text-primary-foreground hover:bg-primary"
                             : inMonth
                               ? "text-slate-700"
-                              : "text-slate-400",
+                              : "text-slate-300",
                         )}
                       >
                         {Number(day.slice(8, 10))}
-                      </span>
+                      </Link>
                     </div>
                     {dayEvents.slice(0, 3).map((event) => (
-                      <EventChip key={event.id} event={event} />
+                      <EventChip key={event.id} event={event} today={today} />
                     ))}
                     {dayEvents.length > 3 && (
                       <Link
-                        href={href("list", month)}
-                        className="block px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                        href={href("day", day)}
+                        className="block px-1 text-[11px] text-muted-foreground hover:text-foreground"
                       >
                         +{dayEvents.length - 3} more
                       </Link>
@@ -228,8 +337,133 @@ export default async function StudioSchedulePage({
         </StudioCard>
       )}
 
+      {view === "week" && (
+        <StudioCard className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <div className="grid min-w-215 grid-cols-7">
+              {gridDays.map((day, index) => {
+                const dayEvents = byDay.get(day) ?? [];
+                return (
+                  <div
+                    key={day}
+                    className={cn(
+                      "min-h-80 border-r border-slate-100 last:border-r-0",
+                      day === today && "bg-primary/4",
+                    )}
+                  >
+                    <Link
+                      href={href("day", day)}
+                      className="flex items-baseline justify-between border-b border-slate-200 bg-slate-50/80 px-2.5 py-2 hover:bg-slate-100"
+                    >
+                      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                        {WEEKDAYS[index]}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-sm font-semibold",
+                          day === today ? "text-primary" : "text-slate-800",
+                        )}
+                      >
+                        {Number(day.slice(8, 10))}
+                      </span>
+                    </Link>
+                    <div className="space-y-1.5 p-1.5">
+                      {dayEvents.map((event) => (
+                        <Link
+                          key={event.id}
+                          href={projectHref(event)}
+                          className={cn(
+                            "block rounded-lg border-l-[3px] bg-white p-2 shadow-xs ring-1 ring-slate-200 transition-colors hover:bg-slate-50",
+                            needsCrew(event)
+                              ? "border-l-red-500"
+                              : "border-l-emerald-500",
+                            event.dateKey < today && "opacity-60",
+                          )}
+                        >
+                          <p className="text-[11px] text-muted-foreground">
+                            {timeRange(event)}
+                          </p>
+                          <p className="truncate text-xs font-semibold text-slate-900">
+                            {event.name}
+                          </p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {event.projectName}
+                          </p>
+                          <p
+                            className={cn(
+                              "mt-1 text-[10px] font-medium",
+                              needsCrew(event)
+                                ? "text-red-600"
+                                : "text-emerald-600",
+                            )}
+                          >
+                            {event.crew.length}/
+                            {Math.max(event.crewNeeded, event.crew.length)} crew
+                          </p>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </StudioCard>
+      )}
+
+      {view === "day" &&
+        (rangeEvents.length === 0 ? (
+          <EmptyState
+            className="rounded-xl border border-dashed border-slate-300 bg-white"
+            icon={CalendarDays}
+            title="Nothing scheduled"
+            description="No events on this day."
+          />
+        ) : (
+          <div className="space-y-3">
+            {rangeEvents.map((event) => (
+              <StudioCard
+                key={event.id}
+                className={cn(
+                  "flex flex-wrap items-start justify-between gap-4 border-l-4 p-4",
+                  needsCrew(event)
+                    ? "border-l-red-500"
+                    : "border-l-emerald-500",
+                )}
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold text-slate-950">{event.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {event.projectName} · {event.clientName}
+                  </p>
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Clock className="size-3" />
+                      {timeRange(event)}
+                    </span>
+                    {event.venue && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="size-3" />
+                        {event.venue}
+                      </span>
+                    )}
+                  </p>
+                  <div className="pt-1">
+                    <CrewPills event={event} memberName={memberName} />
+                  </div>
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={projectHref(event)}>
+                    {needsCrew(event) ? "Assign crew" : "Open project"}
+                  </Link>
+                </Button>
+              </StudioCard>
+            ))}
+          </div>
+        ))}
+
       {view === "list" &&
-        (monthEvents.length === 0 ? (
+        (rangeEvents.length === 0 ? (
           <EmptyState
             className="rounded-xl border border-dashed border-slate-300 bg-white"
             icon={CalendarDays}
@@ -247,20 +481,19 @@ export default async function StudioSchedulePage({
               </tr>
             </thead>
             <tbody>
-              {monthEvents.map((event) => (
+              {rangeEvents.map((event) => (
                 <tr key={event.id} className="hover:bg-slate-50/60">
                   <Td className="whitespace-nowrap">
                     <div className="font-medium">
                       {formatDay(event.dateKey, "weekday")}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {formatTimeRange(event.startTime, event.endTime) ||
-                        "Time TBC"}
+                      {timeRange(event)}
                     </div>
                   </Td>
                   <Td>
                     <Link
-                      href={`/studio/projects/${event.projectId}` as Route}
+                      href={projectHref(event)}
                       className="font-medium text-slate-950 hover:text-primary"
                     >
                       {event.projectName}
@@ -273,21 +506,7 @@ export default async function StudioSchedulePage({
                     {event.venue ?? "—"}
                   </Td>
                   <Td>
-                    <div className="flex flex-wrap gap-1">
-                      {event.crew.map((crew) => (
-                        <Pill
-                          key={crew.memberId}
-                          className="bg-white text-slate-700 ring-slate-200"
-                        >
-                          {memberName.get(crew.memberId) ?? "Removed"}
-                        </Pill>
-                      ))}
-                      {event.openSlots > 0 && (
-                        <Pill className="bg-amber-50 text-amber-700 ring-amber-600/15">
-                          {event.openSlots} open
-                        </Pill>
-                      )}
-                    </div>
+                    <CrewPills event={event} memberName={memberName} />
                   </Td>
                 </tr>
               ))}
@@ -314,7 +533,7 @@ export default async function StudioSchedulePage({
             </thead>
             <tbody>
               {members.map((member) => {
-                const booked = monthEvents.filter((event) =>
+                const booked = rangeEvents.filter((event) =>
                   event.crew.some((crew) => crew.memberId === member.id),
                 );
 
@@ -360,52 +579,78 @@ export default async function StudioSchedulePage({
           </TableShell>
         ))}
 
-      <StudioCard>
-        <StudioCardHeader
-          title={
-            <span className="flex items-center gap-2">
-              Needs crew
-              {understaffed.length > 0 && (
-                <span className="rounded-full bg-amber-100 px-2 text-xs font-medium text-amber-700">
-                  {understaffed.length}
-                </span>
-              )}
-            </span>
-          }
-          subtitle="Upcoming events with open crew slots"
-        />
-        {understaffed.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted-foreground">
+      <StudioCard className="overflow-hidden">
+        <div className="flex items-center gap-2 px-5 pt-5 pb-3">
+          <h2 className="font-semibold text-slate-950">Unassigned events</h2>
+          <span
+            className={cn(
+              "rounded-full px-2 text-xs font-medium",
+              unassigned.length
+                ? "bg-red-100 text-red-700"
+                : "bg-emerald-100 text-emerald-700",
+            )}
+          >
+            {unassigned.length}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            · upcoming events still missing crew
+          </span>
+        </div>
+        {unassigned.length === 0 ? (
+          <p className="px-5 pb-6 text-sm text-muted-foreground">
             Every upcoming event is fully staffed.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100 px-5 pt-2 pb-3">
-            {understaffed.slice(0, 10).map((event) => (
-              <li
-                key={event.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div className="flex items-center gap-3">
-                  <AlertTriangle className="size-4 text-amber-500" />
-                  <div>
-                    <p className="text-sm font-medium">
-                      {event.projectName} · {event.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDay(event.dateKey, "weekday")}
-                      {event.startTime && ` · ${event.startTime}`} ·{" "}
-                      {event.crew.length}/{event.crewNeeded} assigned
-                    </p>
-                  </div>
-                </div>
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/studio/projects/${event.projectId}` as Route}>
-                    Assign crew
-                  </Link>
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <div className="max-h-96 overflow-auto">
+            <table className="w-full min-w-160 text-left text-sm">
+              <thead className="sticky top-0">
+                <tr>
+                  <Th>Project</Th>
+                  <Th>Event</Th>
+                  <Th>Date &amp; time</Th>
+                  <Th>Status</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {unassigned.map((event) => (
+                  <tr key={event.id} className="group hover:bg-slate-50/60">
+                    <Td className="font-medium text-slate-950">
+                      <Link
+                        href={projectHref(event)}
+                        className="hover:text-primary"
+                      >
+                        {event.projectName}
+                      </Link>
+                    </Td>
+                    <Td>{event.name}</Td>
+                    <Td className="whitespace-nowrap text-muted-foreground">
+                      {formatDay(event.dateKey)} ·{" "}
+                      {event.startTime && event.endTime
+                        ? `${event.startTime}–${event.endTime}`
+                        : (event.startTime ?? "Time TBC")}
+                    </Td>
+                    <Td>
+                      {event.crew.length === 0 ? (
+                        <Pill
+                          className="bg-red-50 text-red-700 ring-red-600/15"
+                          dotClassName="bg-red-500"
+                        >
+                          Pending
+                        </Pill>
+                      ) : (
+                        <Pill
+                          className="bg-amber-50 text-amber-700 ring-amber-600/15"
+                          dotClassName="bg-amber-500"
+                        >
+                          {event.crew.length}/{event.crewNeeded} assigned
+                        </Pill>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </StudioCard>
     </>

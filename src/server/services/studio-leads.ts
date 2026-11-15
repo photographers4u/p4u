@@ -231,7 +231,7 @@ export async function submitLandingEnquiry(
   input: PublicEnquiryInput,
 ) {
   // Bots fill every field, including the hidden one; pretend it worked.
-  if (input.website) return;
+  if (input.hpField) return;
 
   const studio = await collections.studio.findOne(
     { "landingPage.slug": slug, "landingPage.enabled": true },
@@ -254,7 +254,7 @@ export async function submitProfileEnquiry(
   input: PublicEnquiryInput,
   senderUserId: string | null,
 ) {
-  if (input.website) return;
+  if (input.hpField) return;
 
   const photographer = await collections.photographer.findOne(
     { _id: photographerId },

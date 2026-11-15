@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { VoiceTextarea } from "@/components/voice-textarea";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import { landingFieldLabels, shootTypeLabels, toOptions } from "@/lib/studio";
@@ -81,7 +81,7 @@ export function PublicEnquiryForm({
           guests: readNumber(data, "guests"),
           budget: readNumber(data, "budget"),
           message: readText(data, "message"),
-          website: readText(data, "website"),
+          hpField: readText(data, "hp_field"),
           src: target.kind === "landing" ? target.src : null,
           campaign: target.kind === "landing" ? target.campaign : null,
         };
@@ -117,9 +117,12 @@ export function PublicEnquiryForm({
       {/* Honeypot: hidden from people, irresistible to bots. */}
       <input
         type="text"
-        name="website"
+        name="hp_field"
         tabIndex={-1}
-        autoComplete="off"
+        autoComplete="new-password"
+        data-1p-ignore
+        data-lpignore="true"
+        data-bwignore
         aria-hidden
         className="absolute -left-[9999px] h-0 w-0 opacity-0"
       />
@@ -215,7 +218,7 @@ export function PublicEnquiryForm({
         </div>
       )}
       {show("message") && (
-        <Textarea
+        <VoiceTextarea
           name="message"
           rows={3}
           maxLength={1500}

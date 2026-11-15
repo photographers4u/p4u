@@ -38,6 +38,12 @@ export type RegisterIntent = "photographer" | "client";
 /** `/onboarding` gives the account the photographer role and a Studio. */
 export const PHOTOGRAPHER_SIGNUP_CALLBACK_URL = "/onboarding";
 
+/**
+ * Photographer join page: verifies a WhatsApp number (the photographer's
+ * primary contact) before handing over to `/onboarding`.
+ */
+export const PHOTOGRAPHER_JOIN_PATH = "/become-a-photographer";
+
 export function getRegisterIntent(value?: string | null): RegisterIntent {
   return value === "photographer" ? "photographer" : "client";
 }

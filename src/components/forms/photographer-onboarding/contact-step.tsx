@@ -31,7 +31,9 @@ export function PhotographerOnboardingContactStep({
       <div className="grid gap-6 sm:grid-cols-2">
         <Field data-invalid={!!errors.contact?.phone}>
           <FieldLabel htmlFor={contactPhoneId}>Phone</FieldLabel>
-          <FieldDescription>For calls or booking updates.</FieldDescription>
+          <FieldDescription>
+            Clients reach you here (calls and WhatsApp).
+          </FieldDescription>
 
           <FieldContent>
             <Input
@@ -51,8 +53,10 @@ export function PhotographerOnboardingContactStep({
         </Field>
 
         <Field data-invalid={!!errors.contact?.email}>
-          <FieldLabel htmlFor={contactEmailId}>Email</FieldLabel>
-          <FieldDescription>For booking and profile updates.</FieldDescription>
+          <FieldLabel htmlFor={contactEmailId}>
+            Email <span className="font-normal text-slate-500">(optional)</span>
+          </FieldLabel>
+          <FieldDescription>For invoices and profile updates.</FieldDescription>
 
           <FieldContent>
             <Input

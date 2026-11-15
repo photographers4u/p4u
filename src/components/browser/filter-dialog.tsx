@@ -28,6 +28,7 @@ export function BrowserFilterDialog({
   triggerLabel = "Filters",
   applyLabel = "Apply filters",
   cancelLabel = "Cancel",
+  triggerClassName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,6 +41,7 @@ export function BrowserFilterDialog({
   triggerLabel?: string;
   applyLabel?: string;
   cancelLabel?: string;
+  triggerClassName?: string;
 }) {
   const hasActiveFilters = activeCount > 0;
 
@@ -55,10 +57,11 @@ export function BrowserFilterDialog({
               size: "sm",
             }),
             "gap-2 px-3",
+            triggerClassName,
           )}
         >
           <ListFilter className="size-4 opacity-80" />
-          <span>{triggerLabel}</span>
+          <span className="max-sm:sr-only">{triggerLabel}</span>
           {hasActiveFilters ? (
             <span className="flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] font-semibold text-background">
               {activeCount}

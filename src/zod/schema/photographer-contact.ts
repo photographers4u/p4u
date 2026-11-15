@@ -6,9 +6,18 @@ import {
   requiredTextSchema,
 } from "@/zod/helpers";
 
+// Phone is the primary contact; email is optional ("" when not given).
+const optionalContactEmailSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.toLowerCase())
+  .refine((value) => value === "" || emailSchema.safeParse(value).success, {
+    message: "Please enter a valid email address",
+  });
+
 const photographerContactInputShape = {
   phone: requiredTextSchema("Phone"),
-  email: emailSchema,
+  email: optionalContactEmailSchema,
   isPublic: z.boolean().default(false),
 };
 

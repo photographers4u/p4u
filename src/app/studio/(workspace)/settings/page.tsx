@@ -1,27 +1,85 @@
+import {
+  ChevronDown,
+  FolderOpen,
+  Globe,
+  type LucideIcon,
+  ShieldCheck,
+} from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import type * as React from "react";
 import { AccountForm } from "@/components/forms/account/index";
 import { ChangePasswordForm } from "@/components/forms/change-password";
 import { SignOutButton } from "@/components/sign-out-button";
+import { PaymentInvoiceSettings } from "@/components/studio/payment-invoice-settings";
+import { QuoteSettingsForm } from "@/components/studio/quote-settings-form";
 import { StudioSettingsForm } from "@/components/studio/studio-onboarding-form";
+import { StudioPackagesEditor } from "@/components/studio/studio-packages-editor";
+import { StudioServicesEditor } from "@/components/studio/studio-services-editor";
 import {
+  EmptyState,
   LinkTabs,
   StudioCard,
   StudioPageHeader,
 } from "@/components/studio/studio-ui";
 import type { SearchParamsRecord } from "@/lib/search-params";
+import {
+  crewSlotLabels,
+  DEFAULT_INVOICE_SETTINGS,
+  DEFAULT_PAYMENT_MODES,
+  DEFAULT_SPLIT_TEMPLATE,
+  deliverableTypeLabels,
+  eventServiceLabels,
+} from "@/lib/studio";
+import { standardContractSections } from "@/lib/studio-contract";
 import { getAccountNotice } from "@/server/account/account-notice";
 import { getAccountOverview } from "@/server/services/account";
 import { getStudioPageContext } from "@/server/services/studio";
+import { getQuoteSettings } from "@/server/services/studio-ops";
+import { getStudioServices } from "@/server/services/studio-services";
+import {
+  crewSlotValues,
+  deliverableTypeValues,
+  eventServiceValues,
+} from "@/zod/schema/studio";
 
 export const metadata: Metadata = { title: "Settings" };
 
 const TABS = {
+  services: "Services",
+  packages: "Packages",
+  payments: "Payment & invoice",
+  contract: "Contract",
+  documents: "Documents library",
+  access: "Team access",
+  domain: "Custom domain",
   workspace: "Workspace",
   account: "Account",
   security: "Security",
 } as const;
 type Tab = keyof typeof TABS;
+
+const DEFAULT_TAB: Tab = "services";
+
+/** Tabs whose features are still to come. */
+const COMING_SOON: Partial<
+  Record<Tab, { icon: LucideIcon; description: string }>
+> = {
+  documents: {
+    icon: FolderOpen,
+    description:
+      "Keep reusable files like price lists and brochures in one place.",
+  },
+  access: {
+    icon: ShieldCheck,
+    description:
+      "Give team members their own login with the right permissions.",
+  },
+  domain: {
+    icon: Globe,
+    description: "Show client portals and enquiry pages on your own domain.",
+  },
+};
 
 export default async function StudioSettingsPage({
   searchParams,
@@ -29,30 +87,60 @@ export default async function StudioSettingsPage({
   searchParams: Promise<SearchParamsRecord>;
 }) {
   const requestHeaders = await headers();
-  const { studio } = await getStudioPageContext(requestHeaders);
+  const { user, studio } = await getStudioPageContext(requestHeaders);
   const params = await searchParams;
   const tab = (
     typeof params.tab === "string" && params.tab in TABS
       ? params.tab
-      : "workspace"
+      : DEFAULT_TAB
   ) as Tab;
+  const soon = COMING_SOON[tab];
 
   return (
     <>
       <StudioPageHeader
         title="Settings"
-        subtitle="Your workspace, login details and security in one place."
+        subtitle="Manage studio services, payments, contract template and your account."
       />
       <LinkTabs
         tabs={(Object.keys(TABS) as Tab[]).map((value) => ({
           label: TABS[value],
           href:
-            value === "workspace"
+            value === DEFAULT_TAB
               ? "/studio/settings"
               : `/studio/settings?tab=${value}`,
           active: tab === value,
         }))}
       />
+
+      {soon && (
+        <StudioCard className="max-w-3xl">
+          <EmptyState
+            icon={soon.icon}
+            title={`${TABS[tab]} is coming soon`}
+            description={soon.description}
+          />
+        </StudioCard>
+      )}
+
+      {tab === "services" && <ServicesTab userId={user.id} />}
+
+      {tab === "packages" && (
+        <StudioPackagesEditor packages={studio.packages ?? []} />
+      )}
+
+      {tab === "payments" && (
+        <PaymentInvoiceSettings
+          splits={studio.paymentSettings?.splits ?? DEFAULT_SPLIT_TEMPLATE}
+          modes={studio.paymentSettings?.modes ?? DEFAULT_PAYMENT_MODES}
+          invoice={studio.invoiceSettings ?? DEFAULT_INVOICE_SETTINGS}
+          quoteDefaults={
+            <QuoteSettingsForm settings={getQuoteSettings(studio)} />
+          }
+        />
+      )}
+
+      {tab === "contract" && <ContractTemplateTab studioName={studio.name} />}
 
       {tab === "workspace" && (
         <StudioCard className="max-w-2xl p-6">
@@ -108,5 +196,119 @@ async function AccountTab({
         initialNotice={getAccountNotice(params)}
       />
     </div>
+  );
+}
+
+function SettingsSection({
+  title,
+  description,
+  defaultOpen,
+  children,
+}: {
+  title: string;
+  description: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details
+      open={defaultOpen}
+      className="group rounded-xl border border-slate-200 bg-white shadow-xs"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 marker:hidden">
+        <span>
+          <span className="block font-semibold text-slate-950">{title}</span>
+          <span className="mt-0.5 block text-sm text-muted-foreground">
+            {description}
+          </span>
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-slate-100 px-5 py-4">{children}</div>
+    </details>
+  );
+}
+
+function ChipList({ items }: { items: string[] }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((item) => (
+        <span
+          key={item}
+          className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-700"
+        >
+          {item}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+async function ServicesTab({ userId }: { userId: string }) {
+  const services = await getStudioServices(userId);
+
+  return (
+    <div className="max-w-5xl space-y-3">
+      <StudioServicesEditor {...services} />
+      <h3 className="pt-6 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        Used inside projects
+      </h3>
+      <SettingsSection
+        title="Crew roles"
+        description="Appear as crew sizes on every event in a project's schedule."
+      >
+        <ChipList items={crewSlotValues.map((slot) => crewSlotLabels[slot])} />
+      </SettingsSection>
+      <SettingsSection
+        title="Other services"
+        description="Additional services you can add to an event in the project schedule."
+      >
+        <ChipList
+          items={eventServiceValues.map((value) => eventServiceLabels[value])}
+        />
+      </SettingsSection>
+      <SettingsSection
+        title="Deliverables"
+        description="Your studio's list of deliverables, used to build packages and fill in new projects."
+      >
+        <ChipList
+          items={deliverableTypeValues.map(
+            (value) => deliverableTypeLabels[value],
+          )}
+        />
+      </SettingsSection>
+      <p className="text-xs text-muted-foreground">
+        These are the standard lists for now. Adding, renaming and reordering
+        your own is coming next.
+      </p>
+    </div>
+  );
+}
+
+function ContractTemplateTab({ studioName }: { studioName: string }) {
+  const sections = standardContractSections({
+    studioName,
+    clientName: "the client",
+  });
+
+  return (
+    <StudioCard className="max-w-3xl p-6">
+      <h2 className="font-semibold text-slate-950">Standard contract</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Every project includes this contract. Add project-specific terms from
+        the project&apos;s Contract tab. Please review it and adjust anything
+        that doesn&apos;t match how you work before clients sign it.
+      </p>
+      <div className="mt-5 space-y-4 text-sm">
+        {sections.map((section, index) => (
+          <div key={section.title}>
+            <p className="font-medium text-slate-900">
+              {index + 1}. {section.title}
+            </p>
+            <p className="mt-1 text-muted-foreground">{section.body}</p>
+          </div>
+        ))}
+      </div>
+    </StudioCard>
   );
 }

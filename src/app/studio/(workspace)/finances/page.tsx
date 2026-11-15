@@ -83,6 +83,7 @@ export default async function StudioFinancesPage({
           <TransactionActions
             projects={projectOptions}
             members={memberOptions}
+            modes={studio.paymentSettings?.modes}
           />
         }
       />

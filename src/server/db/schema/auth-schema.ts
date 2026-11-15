@@ -20,6 +20,9 @@ export type UserDoc = PrimaryKeyFields &
     banned?: boolean | null;
     banReason?: string | null;
     banExpires?: Date | null;
+    /** E.164, set by the better-auth phone-number plugin. */
+    phoneNumber?: string | null;
+    phoneNumberVerified?: boolean | null;
   };
 
 export type SessionDoc = PrimaryKeyFields &
@@ -66,10 +69,22 @@ export const user = defineCollection({
     banned: nullableField("bool"),
     banReason: nullableField("string"),
     banExpires: nullableField("date"),
+    phoneNumber: nullableField("string"),
+    phoneNumberVerified: nullableField("bool"),
     createdAt: field("date"),
     updatedAt: field("date"),
   }),
-  indexes: [{ key: { email: 1 }, name: "user_email_unique", unique: true }],
+  indexes: [
+    { key: { email: 1 }, name: "user_email_unique", unique: true },
+    {
+      // Phone sign-in looks users up by number; only accounts that have one
+      // take part in the uniqueness check.
+      key: { phoneNumber: 1 },
+      name: "user_phoneNumber_unique",
+      unique: true,
+      partialFilterExpression: { phoneNumber: { $type: "string" } },
+    },
+  ],
 });
 
 export const session = defineCollection({

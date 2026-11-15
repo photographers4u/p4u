@@ -62,10 +62,9 @@ async function savePhotographerContactByPhotographerId(
     photographerId,
     executor,
   );
-  const conflictingContact = await photographerContactDal.getByEmail(
-    normalizedEmail,
-    executor,
-  );
+  const conflictingContact = normalizedEmail
+    ? await photographerContactDal.getByEmail(normalizedEmail, executor)
+    : null;
 
   if (
     conflictingContact &&

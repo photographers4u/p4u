@@ -134,6 +134,8 @@ export function defineCollection<const TName extends string>(definition: {
   name: TName;
   validator: Document;
   indexes: IndexDescription[];
+  /** Obsolete index names to drop (e.g. ones replaced by a new definition). */
+  dropIndexes?: string[];
 }) {
   return definition;
 }

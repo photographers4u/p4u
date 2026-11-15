@@ -86,7 +86,7 @@ export default function Photographers4uJoinPage() {
                 asChild
                 className="rounded-full px-8 py-3 h-fit text-base"
               >
-                <Link href="/register?as=photographer">
+                <Link href="/become-a-photographer">
                   Register as Photographer
                 </Link>
               </Button>
@@ -95,7 +95,7 @@ export default function Photographers4uJoinPage() {
                 variant="outline"
                 className="rounded-full px-8 py-3 h-fit text-base"
               >
-                <Link href="/photographers">Explore the Platform</Link>
+                <Link href="/">Explore the Platform</Link>
               </Button>
             </div>
           </FadeIn>
@@ -222,7 +222,7 @@ export default function Photographers4uJoinPage() {
                 asChild
                 className="rounded-full px-8 py-3.5 h-fit text-base"
               >
-                <Link href="/register?as=photographer">Register Now</Link>
+                <Link href="/become-a-photographer">Register Now</Link>
               </Button>
               <Button
                 asChild

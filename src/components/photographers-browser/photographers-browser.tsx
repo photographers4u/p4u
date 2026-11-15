@@ -15,7 +15,6 @@ import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import {
   buildPublicPhotographerExploreApiQuery,
-  DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
   DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS,
   getPublicPhotographerExploreDialogFilterCount,
   hasActivePublicPhotographerExploreFilters,
@@ -24,11 +23,19 @@ import {
   publicPhotographerExploreQueryStateParsers,
   type PublicPhotographerExploreFilters,
 } from "@/lib/public-photographer-explore";
+import type { PublicPhotographerExploreEntry } from "@/server/services/photographer";
 import type { SpecialityFilterOption } from "@/server/services/speciality";
-import { PhotographersBrowserHero } from "./_components/photographers-browser-hero";
-import { PhotographersBrowserResults } from "./_components/photographers-browser-results";
-import { PhotographersBrowserToolbar } from "./_components/photographers-browser-toolbar";
-import type { PhotographersBrowserDialogFilters } from "./_components/photographers-browser-types";
+import {
+  ALL_PHOTOGRAPHERS_ANCHOR_ID,
+  FeaturedPhotographersRow,
+} from "./featured-photographers-row";
+import { PhotographersBrowserHero } from "./photographers-browser-hero";
+import { PhotographersBrowserResults } from "./photographers-browser-results";
+import {
+  PhotographersBrowserSummary,
+  PhotographersBrowserToolbar,
+} from "./photographers-browser-toolbar";
+import type { PhotographersBrowserDialogFilters } from "./photographers-browser-types";
 
 type PhotographersExploreResponse = InferResponseType<
   typeof apiClient.photographers.explore.$get,
@@ -66,11 +73,13 @@ export function PhotographersBrowser({
   initialLoadedPageCount,
   initialPage,
   availableSpecialities,
+  featuredPhotographers = [],
 }: {
   initialFilters: PublicPhotographerExploreFilters;
   initialLoadedPageCount: number;
   initialPage: PhotographersExploreResponse;
   availableSpecialities: SpecialityFilterOption[];
+  featuredPhotographers?: PublicPhotographerExploreEntry[];
 }) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const committedStateRef = useRef({
@@ -407,17 +416,38 @@ export function PhotographersBrowser({
     );
   }
 
-  function removeSpecialityFilter(specialitySlug: string) {
+  function handleLocationChange(
+    location: PublicPhotographerExploreFilters["location"],
+  ) {
     void updateUrlState(
       {
         ...appliedFilters,
-        specialities: appliedFilters.specialities.filter(
-          (slug) => slug !== specialitySlug,
-        ),
+        query: searchInput.trim(),
+        location,
       },
       1,
       "push",
     );
+  }
+
+  function clearQuery() {
+    setSearchInput("");
+
+    if (appliedFilters.query) {
+      void updateUrlState({ ...appliedFilters, query: "" }, 1, "push");
+    }
+  }
+
+  function clearExperience() {
+    void updateUrlState({ ...appliedFilters, experience: null }, 1, "push");
+  }
+
+  function clearSpecialities() {
+    if (appliedFilters.specialities.length === 0) {
+      return;
+    }
+
+    void updateUrlState({ ...appliedFilters, specialities: [] }, 1, "push");
   }
 
   const dialogFilterCount = getPublicPhotographerExploreDialogFilterCount({
@@ -426,64 +456,82 @@ export function PhotographersBrowser({
     sort: DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS.sort,
     specialities: appliedFilters.specialities,
   });
-  const activeFilterCount =
-    Number(Boolean(appliedFilters.query)) +
-    Number(appliedFilters.sort !== DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT) +
-    Number(Boolean(appliedFilters.experience)) +
-    Number(Boolean(appliedFilters.location)) +
-    appliedFilters.specialities.length;
   const hasActiveFilters =
     hasActivePublicPhotographerExploreFilters(appliedFilters);
   const isInteractionDisabled = isLoadingMore || isRefreshing;
   const visibleCount = photographers.length;
+  const showFeatured = !hasActiveFilters && featuredPhotographers.length > 0;
 
   return (
     <>
-      <div className="space-y-6">
-        <section className="space-y-2 border-b border-slate-200 pb-6">
-          <PhotographersBrowserHero />
+      <PhotographersBrowserHero />
 
-          <PhotographersBrowserToolbar
-            appliedFilters={appliedFilters}
-            availableSpecialities={availableSpecialities}
-            activeFilterCount={activeFilterCount}
-            dialogFilterCount={dialogFilterCount}
-            dialogFilters={dialogFilters}
-            hasActiveFilters={hasActiveFilters}
-            isDialogOpen={isDialogOpen}
-            isInteractionDisabled={isInteractionDisabled}
-            isRefreshing={isRefreshing}
-            onDialogApply={handleDialogApply}
-            onDialogOpen={handleDialogOpen}
-            onDialogOpenChange={setIsDialogOpen}
-            onQuickToggleSpeciality={handleQuickSpecialityToggle}
-            onResetAllFilters={resetAllFilters}
-            onSearchInputChange={setSearchInput}
-            onSearchSubmit={handleSearchSubmit}
-            onSortChange={handleSortChange}
-            onToggleSpeciality={toggleSpeciality}
-            searchInput={searchInput}
-            setDialogFilters={setDialogFilters}
-            specialityLabelMap={specialityLabelMap}
-            totalCount={totalCount}
-            visibleCount={visibleCount}
-          />
-        </section>
-      </div>
-
-      <PhotographersBrowserResults
-        currentPage={currentPage}
-        hasActiveFilters={hasActiveFilters}
-        hasMore={hasMore}
+      <PhotographersBrowserToolbar
+        appliedFilters={appliedFilters}
+        availableSpecialities={availableSpecialities}
+        dialogFilterCount={dialogFilterCount}
+        dialogFilters={dialogFilters}
+        isDialogOpen={isDialogOpen}
         isInteractionDisabled={isInteractionDisabled}
-        isLoadingMore={isLoadingMore}
-        onLoadMore={(nextPage) => {
-          void updateUrlState(appliedFilters, nextPage, "replace");
-        }}
-        photographers={photographers}
-        totalCount={totalCount}
-        visibleCount={visibleCount}
+        isRefreshing={isRefreshing}
+        onClearQuery={clearQuery}
+        onClearSpecialities={clearSpecialities}
+        onDialogApply={handleDialogApply}
+        onDialogOpen={handleDialogOpen}
+        onDialogOpenChange={setIsDialogOpen}
+        onLocationChange={handleLocationChange}
+        onQuickToggleSpeciality={handleQuickSpecialityToggle}
+        onSearchInputChange={setSearchInput}
+        onSearchSubmit={handleSearchSubmit}
+        onSortChange={handleSortChange}
+        onToggleSpeciality={toggleSpeciality}
+        searchInput={searchInput}
+        setDialogFilters={setDialogFilters}
+        specialityLabelMap={specialityLabelMap}
       />
+
+      {/* Curated picks only make sense on the unfiltered landing view; once
+          someone searches or filters, the results are what they came for. */}
+      {showFeatured ? (
+        <FeaturedPhotographersRow photographers={featuredPhotographers} />
+      ) : null}
+
+      <div
+        id={ALL_PHOTOGRAPHERS_ANCHOR_ID}
+        className="scroll-mt-48 space-y-4 sm:space-y-5"
+      >
+        {showFeatured ? (
+          <h2 className="text-xl font-semibold text-slate-950 sm:text-2xl">
+            All photographers
+          </h2>
+        ) : null}
+
+        <PhotographersBrowserSummary
+          appliedFilters={appliedFilters}
+          hasActiveFilters={hasActiveFilters}
+          isInteractionDisabled={isInteractionDisabled}
+          isRefreshing={isRefreshing}
+          onClearExperience={clearExperience}
+          onClearQuery={clearQuery}
+          onLocationChange={handleLocationChange}
+          onResetAllFilters={resetAllFilters}
+          totalCount={totalCount}
+        />
+
+        <PhotographersBrowserResults
+          currentPage={currentPage}
+          hasActiveFilters={hasActiveFilters}
+          hasMore={hasMore}
+          isInteractionDisabled={isInteractionDisabled}
+          isLoadingMore={isLoadingMore}
+          onLoadMore={(nextPage) => {
+            void updateUrlState(appliedFilters, nextPage, "replace");
+          }}
+          photographers={photographers}
+          totalCount={totalCount}
+          visibleCount={visibleCount}
+        />
+      </div>
     </>
   );
 }

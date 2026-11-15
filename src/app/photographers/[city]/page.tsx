@@ -115,12 +115,6 @@ export default async function CityPhotographersPage({ params }: CityPageProps) {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Photographers",
-        item: `${siteConfig.url}/photographers`,
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
         name: displayName,
         item: `${siteConfig.url}/photographers/${citySlug}`,
       },
@@ -187,12 +181,12 @@ export default async function CityPhotographersPage({ params }: CityPageProps) {
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Button asChild className="rounded-full px-5">
-                <Link href="/register?as=photographer">
+                <Link href="/become-a-photographer">
                   Join as a photographer
                 </Link>
               </Button>
               <Button asChild variant="outline" className="rounded-full px-5">
-                <Link href="/photographers">Browse all cities</Link>
+                <Link href="/">Browse all photographers</Link>
               </Button>
             </div>
           </div>

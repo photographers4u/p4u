@@ -48,36 +48,3 @@ export function DeleteProjectButton({
     />
   );
 }
-
-export function DeleteEventButton({
-  projectId,
-  eventId,
-  name,
-}: {
-  projectId: string;
-  eventId: string;
-  name: string;
-}) {
-  return (
-    <ConfirmAction
-      trigger={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Delete ${name}`}
-          className="text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 />
-        </Button>
-      }
-      title={`Delete ${name}?`}
-      description="The event and its crew assignments are removed from this project."
-      success="Event deleted"
-      request={() =>
-        apiClient.studio.projects[":id"].events[":eventId"].$delete({
-          param: { id: projectId, eventId },
-        })
-      }
-    />
-  );
-}

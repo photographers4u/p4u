@@ -5,7 +5,7 @@ import { FEATURED_CITY_LINKS } from "@/lib/city-pages";
 type FooterLink = { label: string; href: string };
 
 const DIRECTORY: FooterLink[] = [
-  { label: "Photographers", href: "/photographers" },
+  { label: "Find photographers", href: "/" },
   { label: "Dashboard", href: "/dashboard" },
 ];
 
@@ -102,13 +102,6 @@ export function Footer() {
     <footer className="relative bg-stone-50 dark:bg-[#0e0e0e] border-t border-stone-200 dark:border-stone-800/50 overflow-hidden">
       {/* Decorative top line */}
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-300/30 dark:via-blue-200/20 to-transparent" />
-
-      {/* Gradient orbs */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-linear-to-br from-fuchsia-400 via-pink-400 to-rose-300 opacity-30 dark:opacity-20 blur-3xl" />
-        <div className="absolute top-1/3 -right-20 w-80 h-80 rounded-full bg-linear-to-br from-blue-400 via-cyan-300 to-teal-300 opacity-30 dark:opacity-20 blur-3xl" />
-        <div className="absolute -bottom-28 left-1/3 w-96 h-96 rounded-full bg-linear-to-br from-amber-300 via-orange-300 to-yellow-200 opacity-25 dark:opacity-15 blur-3xl" />
-      </div>
 
       <div className="relative max-w-7xl mx-auto px-6 lg:px-8">
         {/* Main content */}

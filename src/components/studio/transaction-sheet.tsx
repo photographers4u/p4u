@@ -11,10 +11,11 @@ import {
   todayKey,
   toOptions,
 } from "@/lib/studio";
-import type {
-  ExpenseCategory,
-  PaymentMode,
-  TransactionKind,
+import {
+  type ExpenseCategory,
+  type PaymentMode,
+  paymentModeValues,
+  type TransactionKind,
 } from "@/zod/schema/studio";
 import { FormSheet } from "./form-sheet";
 import {
@@ -56,14 +57,20 @@ export function TransactionSheet({
   projects,
   members,
   defaultProjectId,
+  modes,
   trigger,
 }: {
   kind: TransactionKind;
   projects: Option[];
   members: Option[];
   defaultProjectId?: string;
+  /** Enabled payment modes (Settings -> Payment & invoice); all if absent. */
+  modes?: PaymentMode[];
   trigger: React.ReactNode;
 }) {
+  const modeOptions = (modes?.length ? modes : paymentModeValues).map(
+    (value) => ({ value, label: paymentModeLabels[value] }),
+  );
   const text = copy[kind];
 
   return (
@@ -134,8 +141,8 @@ export function TransactionSheet({
         <SelectField
           name="mode"
           label="Paid via"
-          options={toOptions(paymentModeLabels)}
-          defaultValue="upi"
+          options={modeOptions}
+          defaultValue={modeOptions[0]?.value}
         />
         <FormField label="Date" required>
           {(id) => (
@@ -174,11 +181,13 @@ export function TransactionActions({
   projects,
   members,
   defaultProjectId,
+  modes,
   size = "default",
 }: {
   projects: Option[];
   members: Option[];
   defaultProjectId?: string;
+  modes?: PaymentMode[];
   size?: "default" | "sm";
 }) {
   return (
@@ -188,6 +197,7 @@ export function TransactionActions({
         projects={projects}
         members={members}
         defaultProjectId={defaultProjectId}
+        modes={modes}
         trigger={
           <Button variant="outline" size={size}>
             Add expense
@@ -199,6 +209,7 @@ export function TransactionActions({
         projects={projects}
         members={members}
         defaultProjectId={defaultProjectId}
+        modes={modes}
         trigger={
           <Button variant="outline" size={size}>
             Pay crew
@@ -210,6 +221,7 @@ export function TransactionActions({
         projects={projects}
         members={members}
         defaultProjectId={defaultProjectId}
+        modes={modes}
         trigger={
           <Button size={size}>
             <Plus />
