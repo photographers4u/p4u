@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { type FormEventHandler, useEffect, useRef, useState } from "react";
 import { BrowserFilterDialog } from "@/components/browser/filter-dialog";
+import { marketingFont } from "@/components/marketing/marketing-ui";
 import {
   Select,
   SelectContent,
@@ -93,7 +94,7 @@ export function PhotographersBrowserToolbar({
 
     const observer = new IntersectionObserver(
       ([entry]) => setIsStuck(!entry.isIntersecting),
-      { rootMargin: "-65px 0px 0px 0px", threshold: 0 },
+      { rootMargin: "-81px 0px 0px 0px", threshold: 0 },
     );
     observer.observe(sentinel);
 
@@ -111,7 +112,8 @@ export function PhotographersBrowserToolbar({
           // The background, border and shadow live on a full-viewport-width
           // ::before layer so the pinned bar spans edge to edge like the
           // navbar, instead of stopping at the content column.
-          "sticky top-14 z-40 -mx-4 px-4 py-3 sm:top-16 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8",
+          marketingFont,
+          "sticky top-20 z-40 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8",
           "before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:border-b before:border-transparent before:bg-white before:transition-[box-shadow,border-color,background-color] before:duration-200 max-md:before:bg-neutral-50",
           isStuck &&
             "before:border-slate-200 before:bg-white/95 before:shadow-[0_8px_24px_-18px_rgba(15,23,42,0.35)] before:backdrop-blur-md max-md:before:bg-white/95",
@@ -120,21 +122,21 @@ export function PhotographersBrowserToolbar({
         <form
           onSubmit={onSearchSubmit}
           className={cn(
-            "mx-auto flex w-full max-w-3xl items-center rounded-full border border-slate-200 bg-white p-1.5 shadow-[0_6px_24px_-10px_rgba(15,23,42,0.25)] transition-[box-shadow,border-color] focus-within:border-slate-300 focus-within:shadow-[0_10px_32px_-12px_rgba(15,23,42,0.35)]",
+            "mx-auto flex w-full max-w-4xl items-center rounded-full border border-slate-200 bg-white p-1.5 sm:p-2 shadow-[0_6px_24px_-10px_rgba(15,23,42,0.25)] transition-[box-shadow,border-color] focus-within:border-slate-300 focus-within:shadow-[0_10px_32px_-12px_rgba(15,23,42,0.35)]",
           )}
         >
           <label
             className={cn(
-              "group relative flex min-w-0 flex-1 cursor-text items-center gap-3 rounded-full px-4 transition-colors hover:bg-slate-50 focus-within:bg-slate-50 sm:px-5",
-              isStuck ? "py-1.5" : "py-1.5 sm:py-2",
+              "group relative flex min-w-0 flex-1 cursor-text items-center gap-3 rounded-full px-4 transition-colors hover:bg-slate-50 focus-within:bg-slate-50 sm:px-6",
+              isStuck ? "py-1.5" : "py-2 sm:py-3",
             )}
           >
             <Search className="size-4 shrink-0 text-slate-500 sm:hidden" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span
                 className={cn(
-                  "hidden text-xs font-semibold text-slate-900 sm:block",
-                  isStuck && "sm:hidden",
+                  "hidden font-semibold text-slate-900 sm:block",
+                  isStuck ? "sm:hidden" : "text-sm",
                 )}
               >
                 Photographer
@@ -149,7 +151,10 @@ export function PhotographersBrowserToolbar({
                 placeholder="Search by photographer or studio name"
                 aria-label="Search by photographer or studio name"
                 disabled={isInteractionDisabled}
-                className="w-full min-w-0 truncate bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed sm:py-0"
+                className={cn(
+                  "w-full min-w-0 truncate bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed sm:py-0",
+                  !isStuck && "sm:text-base",
+                )}
               />
             </span>
             {searchInput ? (
@@ -164,9 +169,12 @@ export function PhotographersBrowserToolbar({
             ) : null}
           </label>
 
-          <span aria-hidden className="hidden h-8 w-px bg-slate-200 sm:block" />
+          <span
+            aria-hidden
+            className="hidden h-10 w-px bg-slate-200 sm:block"
+          />
 
-          <div className="hidden w-52 shrink-0 sm:block">
+          <div className="hidden w-60 shrink-0 sm:block">
             <Select
               value={appliedFilters.location ?? ANY_CITY_VALUE}
               onValueChange={(value) =>
@@ -179,20 +187,25 @@ export function PhotographersBrowserToolbar({
               <SelectTrigger
                 aria-label="City"
                 className={cn(
-                  "h-auto! w-full rounded-full! border-0 bg-transparent px-5 text-left shadow-none hover:bg-slate-50 focus-visible:ring-0 data-[state=open]:bg-slate-50 data-[state=open]:ring-0",
-                  isStuck ? "py-1.5" : "py-2",
+                  "h-auto! w-full rounded-full! border-0 bg-transparent px-6 text-left shadow-none hover:bg-slate-50 focus-visible:ring-0 data-[state=open]:bg-slate-50 data-[state=open]:ring-0",
+                  isStuck ? "py-1.5" : "py-3",
                 )}
               >
                 <span className="flex min-w-0 flex-col items-start">
                   <span
                     className={cn(
-                      "text-xs font-semibold text-slate-900",
-                      isStuck && "hidden",
+                      "font-semibold text-slate-900",
+                      isStuck ? "hidden" : "text-sm",
                     )}
                   >
                     Where
                   </span>
-                  <span className="flex items-center gap-1.5 text-sm text-slate-600">
+                  <span
+                    className={cn(
+                      "flex items-center gap-1.5 text-sm text-slate-600",
+                      !isStuck && "text-base",
+                    )}
+                  >
                     {isStuck ? (
                       <MapPin className="size-3.5 text-slate-500" />
                     ) : null}
@@ -219,22 +232,32 @@ export function PhotographersBrowserToolbar({
               "flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none disabled:opacity-70",
               isStuck
                 ? "size-10 lg:w-auto lg:px-4"
-                : "size-11 sm:size-12 lg:w-auto lg:px-5",
+                : "size-12 sm:size-14 lg:w-auto lg:px-8",
             )}
           >
             {isRefreshing ? (
               <LoaderCircle className="size-4 animate-spin" />
             ) : (
-              <Search className="size-4" strokeWidth={2.5} />
+              <Search
+                className={isStuck ? "size-4" : "size-5"}
+                strokeWidth={2.5}
+              />
             )}
-            <span className="hidden text-sm lg:inline">Search</span>
+            <span
+              className={cn(
+                "hidden lg:inline",
+                isStuck ? "text-sm" : "text-base",
+              )}
+            >
+              Search
+            </span>
           </button>
         </form>
 
         <div
           className={cn(
             "flex items-center gap-2 transition-[margin] duration-200",
-            isStuck ? "mt-3" : "mt-5 sm:mt-6",
+            isStuck ? "mt-3" : "mt-6 sm:mt-8",
           )}
         >
           <div className="relative min-w-0 flex-1">

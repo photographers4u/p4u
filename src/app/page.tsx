@@ -82,7 +82,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const communityPhotographers = (communityPage ?? initialPage).photographers
     .slice(0, PUBLIC_PHOTOGRAPHER_EXPLORE_PAGE_SIZE)
     .filter(
-      (photographer): photographer is typeof photographer & { avatar: string } =>
+      (
+        photographer,
+      ): photographer is typeof photographer & { avatar: string } =>
         Boolean(photographer.avatar),
     );
 

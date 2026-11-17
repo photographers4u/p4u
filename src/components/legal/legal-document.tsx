@@ -1,110 +1,131 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import {
+  CtaPanel,
+  container,
+  type GradientTone,
+  MarketingHeading,
+  MarketingLead,
+  marketingFont,
+} from "@/components/marketing/marketing-ui";
 import { siteConfig } from "@/config/site";
-import { poppins } from "@/lib/fonts";
+import { cn } from "@/lib/utils";
 
-type LegalHighlight = {
-  label: string;
-  value: string;
-};
+export type LegalTocItem = { id: string; title: string };
 
+/**
+ * Page shell for legal documents (Terms, Privacy), in the same style as the
+ * P4U Studio landing page: big heading, a sticky contents list, readable
+ * sections and a closing contact panel.
+ */
 export function LegalDocument({
-  eyebrow,
   title,
   summary,
-  effectiveDate,
-  highlights,
+  meta,
+  toc,
+  ctaTone,
   children,
 }: {
-  eyebrow: string;
   title: string;
-  summary: string;
-  effectiveDate: string;
-  highlights: LegalHighlight[];
+  summary: ReactNode;
+  /** Short facts under the heading, e.g. "Effective April 7, 2026". */
+  meta: string[];
+  toc: LegalTocItem[];
+  /** Gradient for the closing contact panel; each legal page has its own. */
+  ctaTone: GradientTone;
   children: ReactNode;
 }) {
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#fffaf4_0%,#fffdf9_42%,#f8fafc_100%)] text-slate-900">
-      <section className="border-b border-slate-200/70 bg-white/80 backdrop-blur">
-        <div className="mx-auto max-w-5xl px-6 py-16 sm:px-8 lg:px-10">
-          <p className="text-xs font-semibold tracking-[0.24em] text-amber-700 uppercase">
-            {eyebrow}
-          </p>
-          <h1
-            className={`mt-4 max-w-4xl text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl ${poppins.className}`}
-          >
-            {title}
-          </h1>
-          <p className="mt-6 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
-            {summary}
-          </p>
-
-          <div className="mt-8 flex flex-wrap gap-3 text-sm text-slate-600">
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-4 py-2">
-              Effective date: {effectiveDate}
-            </span>
-            <Link
-              href={`mailto:${siteConfig.contact.support}`}
-              className="rounded-full border border-slate-200 bg-white px-4 py-2 transition hover:border-slate-300 hover:text-slate-950"
+    <main className={cn(marketingFont, "bg-white")}>
+      <section className={cn(container, "py-16 lg:py-28")}>
+        <MarketingHeading as="h1">{title}</MarketingHeading>
+        <MarketingLead className="mt-10">{summary}</MarketingLead>
+        <div className="mt-10 flex flex-wrap gap-3">
+          {meta.map((item) => (
+            <span
+              key={item}
+              className="rounded-full bg-[#f1f4f2] px-5 py-2.5 text-base text-neutral-700"
             >
-              Contact: {siteConfig.contact.support}
-            </Link>
-          </div>
-
-          <div className="mt-8 grid gap-3 sm:grid-cols-3">
-            {highlights.map((highlight) => (
-              <div
-                key={highlight.label}
-                className="rounded-[1.5rem] border border-slate-200 bg-white/90 p-4 shadow-sm"
-              >
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-slate-500 uppercase">
-                  {highlight.label}
-                </p>
-                <p className="mt-2 text-sm leading-6 text-slate-700">
-                  {highlight.value}
-                </p>
-              </div>
-            ))}
-          </div>
+              {item}
+            </span>
+          ))}
+          <a
+            href={`mailto:${siteConfig.contact.support}`}
+            className="rounded-full bg-[#f1f4f2] px-5 py-2.5 text-base text-neutral-900 underline-offset-4 hover:underline"
+          >
+            {siteConfig.contact.support}
+          </a>
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-6 py-10 sm:px-8 lg:px-10">
-        <div className="space-y-4">{children}</div>
-      </section>
+      <div
+        className={cn(
+          container,
+          "grid gap-12 border-t border-neutral-200 pt-12 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-20 lg:pt-20",
+        )}
+      >
+        <nav
+          aria-label="Contents"
+          className="lg:sticky lg:top-24 lg:self-start"
+        >
+          <div className="rounded-3xl bg-[#f1f4f2] p-6 sm:p-8">
+            <p className="text-base text-neutral-500">Contents</p>
+            <ol className="mt-4 space-y-3">
+              {toc.map((item) => (
+                <li key={item.id}>
+                  <a
+                    href={`#${item.id}`}
+                    className="text-base leading-snug text-neutral-900 hover:text-neutral-500"
+                  >
+                    {item.title}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </nav>
+
+        <div className="max-w-3xl">{children}</div>
+      </div>
+
+      <CtaPanel
+        tone={ctaTone}
+        title="Questions about this policy?"
+        lead="Write to us and the team will get back to you, usually within 24 hours."
+        actions={[
+          { label: "Email us", href: `mailto:${siteConfig.contact.support}` },
+          { label: "Contact page", href: "/contact", variant: "light" },
+        ]}
+      />
     </main>
   );
 }
 
 export function LegalSection({
+  id,
   title,
+  summary,
   children,
 }: {
+  id: string;
   title: string;
+  /** Optional one-line plain-language summary shown under the title. */
+  summary?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-[2rem] border border-slate-200 bg-white/90 p-6 shadow-sm sm:p-8">
-      <h2 className="text-2xl font-semibold tracking-tight text-slate-950">
+    <section
+      id={id}
+      className="scroll-mt-28 border-b border-neutral-200 py-12 first:pt-0 last:border-0"
+    >
+      <h2 className="text-3xl leading-tight font-medium tracking-tight text-neutral-900 sm:text-4xl">
         {title}
       </h2>
-      <div className="mt-4 space-y-4 text-sm leading-7 text-slate-700 sm:text-[15px]">
+      {summary ? (
+        <p className="mt-4 text-lg text-neutral-500 sm:text-xl">{summary}</p>
+      ) : null}
+      <div className="mt-6 space-y-5 text-lg leading-relaxed text-neutral-700 [&_a]:text-neutral-900 [&_a]:underline [&_a]:underline-offset-4 [&_li]:pl-1 [&_strong]:font-medium [&_strong]:text-neutral-900 [&_ul]:list-disc [&_ul]:space-y-3 [&_ul]:pl-6 [&_ul]:marker:text-neutral-400">
         {children}
       </div>
     </section>
-  );
-}
-
-export function LegalList({
-  items,
-}: {
-  items: readonly ReactNode[];
-}) {
-  return (
-    <ul className="list-disc space-y-2 pl-5 marker:text-slate-400">
-      {items.map((item, index) => (
-        <li key={index}>{item}</li>
-      ))}
-    </ul>
   );
 }

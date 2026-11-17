@@ -130,7 +130,10 @@ export function AdminPhotographerInlineReviewActions({
       return;
     }
 
-    void submitReview({ status: nextReasonStatus, rejectionReason: trimmedReason });
+    void submitReview({
+      status: nextReasonStatus,
+      rejectionReason: trimmedReason,
+    });
   }
 
   return (
@@ -191,12 +194,17 @@ export function AdminPhotographerInlineReviewActions({
               disabled={isSubmitting}
               onClick={(event) => {
                 event.preventDefault();
-                void submitReview({ status: "approved", rejectionReason: null });
+                void submitReview({
+                  status: "approved",
+                  rejectionReason: null,
+                });
               }}
             >
               {isSubmitting ? "Saving..." : "Confirm"}
             </AlertDialogAction>
-            <AlertDialogCancel disabled={isSubmitting}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isSubmitting}>
+              Cancel
+            </AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

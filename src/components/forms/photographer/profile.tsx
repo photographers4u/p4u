@@ -215,8 +215,8 @@ export function PhotographerProfileUpdateForm({
           </FieldContent>
           {!errors.bio && canSubmit ? (
             <FieldDescription>
-              Share your style, the kinds of shoots you take on, and what clients
-              can expect from working with you.
+              Share your style, the kinds of shoots you take on, and what
+              clients can expect from working with you.
             </FieldDescription>
           ) : null}
           <FieldErrorComponent errors={errors.bio ? [errors.bio] : []} />
@@ -252,7 +252,9 @@ export function PhotographerProfileUpdateForm({
 
       {shouldShowYoutubeVideoUrl ? (
         <Field data-invalid={!!errors.youtubeVideoUrl}>
-          <FieldLabel htmlFor={youtubeVideoUrlId}>YouTube video link</FieldLabel>
+          <FieldLabel htmlFor={youtubeVideoUrlId}>
+            YouTube video link
+          </FieldLabel>
           <FieldContent>
             <Input
               id={youtubeVideoUrlId}
@@ -265,8 +267,8 @@ export function PhotographerProfileUpdateForm({
           </FieldContent>
           {!errors.youtubeVideoUrl && canSubmit ? (
             <FieldDescription>
-              Optional. Paste a YouTube video, Short, or youtu.be link to embed it
-              on your public About tab.
+              Optional. Paste a YouTube video, Short, or youtu.be link to embed
+              it on your public About tab.
             </FieldDescription>
           ) : null}
           <FieldErrorComponent
@@ -326,9 +328,13 @@ export function PhotographerProfileUpdateForm({
             <Select
               value={locationCity || undefined}
               onValueChange={(value) => {
-                form.setValue("locationCity", value as (typeof CITIES)[number], {
-                  shouldDirty: true,
-                });
+                form.setValue(
+                  "locationCity",
+                  value as (typeof CITIES)[number],
+                  {
+                    shouldDirty: true,
+                  },
+                );
                 form.clearErrors("locationCity");
               }}
               disabled={isInteractionDisabled}
@@ -351,8 +357,8 @@ export function PhotographerProfileUpdateForm({
           </FieldContent>
           {!errors.locationCity && canSubmit ? (
             <FieldDescription>
-              This helps clients understand where you are based and available for
-              bookings.
+              This helps clients understand where you are based and available
+              for bookings.
             </FieldDescription>
           ) : null}
           <FieldErrorComponent

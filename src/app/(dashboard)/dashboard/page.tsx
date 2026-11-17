@@ -1,18 +1,9 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getAuthSession } from "@/server/auth/session";
-import { isPhotographerAccount } from "@/server/services/studio";
 
 /**
- * Post-login hub: photographers work from P4U Studio, everyone else lands
- * on their saved photographers.
+ * Post-login hub for clients. Photographers are sent to P4U Studio by
+ * src/proxy.ts before this renders.
  */
-export default async function DashboardIndexPage() {
-  const session = await getAuthSession({ headers: await headers() });
-
-  if (session?.user && (await isPhotographerAccount(session.user.id))) {
-    redirect("/studio");
-  }
-
+export default function DashboardIndexPage() {
   redirect("/dashboard/bookmarks");
 }

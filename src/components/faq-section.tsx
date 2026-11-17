@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Minus, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { marketingFont } from "@/components/marketing/marketing-ui";
 import { siteConfig } from "@/config/site";
 
 type FAQItem = {
@@ -94,7 +95,9 @@ const FAQSection = () => {
       />
       <div className="mx-auto max-w-3xl">
         <div className="mb-12">
-          <h2 className="mb-4 text-[32px] leading-tight font-semibold tracking-tight">
+          <h2
+            className={`${marketingFont} mb-4 text-3xl leading-tight font-medium tracking-tight text-neutral-900 sm:text-5xl`}
+          >
             Resources and support
           </h2>
         </div>

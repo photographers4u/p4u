@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils";
 const PageHeader = ({
   title,
   subtitle,
-  className
+  className,
 }: {
   title: string;
   subtitle: string;
-  className?: string
+  className?: string;
 }) => {
   return (
     <div className={cn("flex flex-col gap-2 mb-8", className)}>

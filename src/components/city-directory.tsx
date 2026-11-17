@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { marketingFont } from "@/components/marketing/marketing-ui";
 import { FEATURED_CITY_LINKS, getCitySlug } from "@/lib/city-pages";
 import { cn } from "@/lib/utils";
 import { CITIES } from "@/zod/helpers";
@@ -38,10 +39,15 @@ export function CityDirectory() {
   return (
     <section className="bg-neutral-50 max-md:bg-transparent">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-        <h2 className="text-xl font-semibold text-slate-950 sm:text-2xl">
+        <h2
+          className={cn(
+            marketingFont,
+            "text-2xl font-medium tracking-tight text-neutral-900 sm:text-4xl",
+          )}
+        >
           Photographers across India
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-2 text-sm text-neutral-600 sm:text-lg">
           Jump straight to verified photographers in your city.
         </p>
 

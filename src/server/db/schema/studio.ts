@@ -84,6 +84,11 @@ export type StudioDoc = PrimaryKeyFields &
     /** Public enquiry page at /book/[slug]; absent until first opened. */
     landingPage?: StudioLandingPage;
     /**
+     * Whether the studio takes new enquiries from its p4u profile and landing
+     * page. Absent means open, so existing studios need no migration.
+     */
+    acceptingEnquiries?: boolean;
+    /**
      * The studio's own services (Settings -> Services). Platform categories
      * and their prices live in `app_photographer_speciality`, which powers
      * the public search filters; each custom service sits under one of them.

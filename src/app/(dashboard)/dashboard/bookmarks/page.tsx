@@ -8,8 +8,8 @@ import { sanitizeBookmarkStore } from "@/lib/bookmark-store";
 import { BookmarkProvider } from "@/lib/bookmarks-context";
 import { getAuthSession } from "@/server/auth/session";
 import { getBookmarkValuesByIdentifier } from "@/server/services/bookmark";
-import { getContactedPhotographerIdsByUserId } from "@/server/services/photographer-event";
 import { getPublicPhotographersByIds } from "@/server/services/photographer";
+import { getContactedPhotographerIdsByUserId } from "@/server/services/photographer-event";
 
 function SectionHeading({
   title,
