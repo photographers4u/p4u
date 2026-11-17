@@ -39,6 +39,7 @@ import {
   respondToInvite,
   searchP4uPhotographers,
 } from "@/server/services/studio-invites";
+import { setAcceptingEnquiries } from "@/server/services/studio-leads";
 import { updateProjectContract } from "@/server/services/studio-portal";
 import {
   saveInvoiceSettings,
@@ -47,6 +48,7 @@ import {
   saveStudioServices,
 } from "@/server/services/studio-services";
 import {
+  enquiryAvailabilityInputSchema,
   enquiryInputSchema,
   enquiryStatusInputSchema,
   invoiceSettingsInputSchema,
@@ -208,6 +210,21 @@ export const studioRouter = new Hono<ApiAuthEnv>()
     }
   })
   // Enquiries -------------------------------------------------------------
+  .patch(
+    "/enquiry-availability",
+    json(enquiryAvailabilityInputSchema),
+    async (c) => {
+      try {
+        await setAcceptingEnquiries(
+          getRequiredUser(c).id,
+          c.req.valid("json").acceptingEnquiries,
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
   .post("/enquiries", json(enquiryInputSchema), async (c) => {
     try {
       const enquiry = await createEnquiry(

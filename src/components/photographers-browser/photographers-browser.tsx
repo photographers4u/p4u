@@ -3,12 +3,12 @@
 import type { InferResponseType } from "hono/client";
 import { useQueryStates } from "nuqs";
 import {
+  type FormEvent,
   startTransition,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type FormEvent,
 } from "react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
@@ -20,8 +20,8 @@ import {
   hasActivePublicPhotographerExploreFilters,
   normalizePublicPhotographerExploreFilters,
   normalizePublicPhotographerExplorePage,
-  publicPhotographerExploreQueryStateParsers,
   type PublicPhotographerExploreFilters,
+  publicPhotographerExploreQueryStateParsers,
 } from "@/lib/public-photographer-explore";
 import type { PublicPhotographerExploreEntry } from "@/server/services/photographer";
 import type { SpecialityFilterOption } from "@/server/services/speciality";
@@ -214,7 +214,11 @@ export function PhotographersBrowser({
     }
 
     try {
-      const payload = await requestExplorePage(filters, page, controller.signal);
+      const payload = await requestExplorePage(
+        filters,
+        page,
+        controller.signal,
+      );
 
       startTransition(() => {
         setPhotographers((current) =>
@@ -275,7 +279,11 @@ export function PhotographersBrowser({
       let lastPayload: PhotographersExploreResponse | null = null;
 
       for (let page = 1; page <= nextPage; page += 1) {
-        lastPayload = await requestExplorePage(filters, page, controller.signal);
+        lastPayload = await requestExplorePage(
+          filters,
+          page,
+          controller.signal,
+        );
         mergedPhotographers = [
           ...mergedPhotographers,
           ...lastPayload.photographers,

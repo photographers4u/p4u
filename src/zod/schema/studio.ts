@@ -217,6 +217,10 @@ export const enquiryInputSchema = z.object({
   notes: optionalText(2000),
 });
 
+export const enquiryAvailabilityInputSchema = z.object({
+  acceptingEnquiries: z.boolean(),
+});
+
 export const enquiryStatusInputSchema = z.object({
   status: z.enum(enquiryStatusValues),
 });

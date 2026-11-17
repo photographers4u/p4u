@@ -99,15 +99,46 @@ export async function getPublicLandingPage(slug: string) {
   if (!studio?.landingPage) return null;
 
   return {
-    studio: { name: studio.name, city: studio.city, phone: studio.phone },
+    studio: {
+      name: studio.name,
+      city: studio.city,
+      phone: studio.phone,
+      acceptingEnquiries: isAcceptingEnquiries(studio),
+    },
     page: studio.landingPage,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Enquiry availability
+// ---------------------------------------------------------------------------
+
+/** Studios are open for enquiries unless the owner has paused them. */
+export function isAcceptingEnquiries(studio: { acceptingEnquiries?: boolean }) {
+  return studio.acceptingEnquiries !== false;
+}
+
+export async function setAcceptingEnquiries(
+  userId: string,
+  acceptingEnquiries: boolean,
+) {
+  const studio = await requireStudio(userId);
+  await collections.studio.updateOne(
+    { _id: studio.id },
+    { $set: { acceptingEnquiries, updatedAt: new Date() } },
+  );
+}
+
+function closedError(name: string) {
+  return new BadRequestError(
+    `${name} isn't taking new enquiries right now. Please check back later.`,
+  );
 }
 
 export type ProfileEnquiryConfig = Pick<
   StudioLandingPage,
   "headline" | "subtext" | "buttonLabel" | "thankYou" | "coverUrl" | "fields"
->;
+> & { acceptingEnquiries: boolean };
 
 /**
  * Popup settings for the "Enquire" button on a p4u profile. Mirrors the
@@ -117,7 +148,10 @@ export type ProfileEnquiryConfig = Pick<
 export async function getProfileEnquiryConfig(
   photographerId: string,
 ): Promise<ProfileEnquiryConfig> {
-  const fallback: ProfileEnquiryConfig = { ...DEFAULT_LANDING_PAGE };
+  const fallback: ProfileEnquiryConfig = {
+    ...DEFAULT_LANDING_PAGE,
+    acceptingEnquiries: true,
+  };
 
   const photographer = await collections.photographer.findOne(
     { _id: photographerId },
@@ -127,10 +161,11 @@ export async function getProfileEnquiryConfig(
 
   const studio = await collections.studio.findOne(
     { ownerId: photographer.userId },
-    { projection: { landingPage: 1 } },
+    { projection: { landingPage: 1, acceptingEnquiries: 1 } },
   );
+  const acceptingEnquiries = studio ? isAcceptingEnquiries(studio) : true;
   const page = studio?.landingPage;
-  if (!page) return fallback;
+  if (!page) return { ...fallback, acceptingEnquiries };
 
   return {
     headline: page.headline,
@@ -139,6 +174,7 @@ export async function getProfileEnquiryConfig(
     thankYou: page.thankYou,
     coverUrl: page.coverUrl,
     fields: page.fields,
+    acceptingEnquiries,
   };
 }
 
@@ -235,9 +271,10 @@ export async function submitLandingEnquiry(
 
   const studio = await collections.studio.findOne(
     { "landingPage.slug": slug, "landingPage.enabled": true },
-    { projection: { _id: 1, ownerId: 1 } },
+    { projection: { _id: 1, ownerId: 1, name: 1, acceptingEnquiries: 1 } },
   );
   if (!studio) throw new NotFoundError("This enquiry page isn't available.");
+  if (!isAcceptingEnquiries(studio)) throw closedError(studio.name);
 
   await createLead({ id: studio._id, ownerId: studio.ownerId }, input, {
     ...resolveTrackingSource(input.src, input.campaign),
@@ -267,6 +304,9 @@ export async function submitProfileEnquiry(
 
   const studio = await ensureStudioForPhotographer(photographer.userId);
   if (!studio) throw new NotFoundError("Photographer not found.");
+  if (!isAcceptingEnquiries(studio)) {
+    throw closedError(photographer.name ?? "This photographer");
+  }
 
   await createLead(studio, input, {
     source: "p4u",
@@ -302,7 +342,7 @@ export async function recordProfileCallLead(
   if (photographer.userId === callerUserId) return;
 
   const studio = await ensureStudioForPhotographer(photographer.userId);
-  if (!studio) return;
+  if (!studio || !isAcceptingEnquiries(studio)) return;
 
   const recent = await collections.studioEnquiry.findOne(
     {

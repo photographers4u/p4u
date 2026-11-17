@@ -80,7 +80,6 @@ export function FeaturedPhotographersRow({
               className="group inline-flex items-center gap-2"
             >
               Featured photographers
-             
               <span className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-slate-700 transition group-hover:bg-slate-200">
                 <ArrowRight className="size-4" />
               </span>

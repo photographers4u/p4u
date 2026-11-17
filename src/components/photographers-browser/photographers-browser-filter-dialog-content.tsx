@@ -1,3 +1,5 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -5,8 +7,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { formatPhotographerExperience } from "@/lib/photographer-presentation";
 import type { SpecialityFilterOption } from "@/server/services/speciality";
 import { CITIES, EXPERIENCE_YEARS } from "@/zod/helpers";

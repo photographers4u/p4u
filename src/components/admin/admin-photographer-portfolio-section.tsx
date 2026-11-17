@@ -4,6 +4,8 @@ import { ImagePlus, Loader2, Pin, PinOff, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ImageLightbox } from "@/components/image-lightbox";
+import { ResponsiveMasonryGrid, sortUploads } from "@/components/masonary";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,8 +17,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { ImageLightbox } from "@/components/image-lightbox";
-import { ResponsiveMasonryGrid, sortUploads } from "@/components/masonary";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import { imageUploadAccept } from "@/lib/imagekit";
@@ -149,7 +149,9 @@ export function AdminPhotographerPortfolioSection({
     return <EmptyPortfolioState />;
   }
 
-  const isDeleting = deleteTarget ? busyUploadIds.includes(deleteTarget.id) : false;
+  const isDeleting = deleteTarget
+    ? busyUploadIds.includes(deleteTarget.id)
+    : false;
 
   return (
     <div className="space-y-4">
@@ -259,8 +261,8 @@ export function AdminPhotographerPortfolioSection({
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            This is exactly how visitors see {displayName}&apos;s work on
-            their public profile.
+            This is exactly how visitors see {displayName}&apos;s work on their
+            public profile.
           </p>
           <ResponsiveMasonryGrid
             uploads={uploads}
@@ -297,8 +299,8 @@ export function AdminPhotographerPortfolioSection({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this image?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently removes it from the portfolio. This
-              can&apos;t be undone.
+              This permanently removes it from the portfolio. This can&apos;t be
+              undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="justify-start!">
@@ -312,9 +314,7 @@ export function AdminPhotographerPortfolioSection({
             >
               {isDeleting ? "Deleting..." : "Delete image"}
             </AlertDialogAction>
-            <AlertDialogCancel disabled={isDeleting}>
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

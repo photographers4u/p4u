@@ -78,7 +78,9 @@ function ChartStyle({ id, config }: { id: string; config: ChartConfig }) {
       // biome-ignore lint/security/noDangerouslySetInnerHtml: generates scoped CSS variables from a trusted, static chart config
       dangerouslySetInnerHTML={{
         __html: `[data-chart=${id}] {\n${colorConfig
-          .map(([key, entryConfig]) => `  --color-${key}: ${entryConfig.color};`)
+          .map(
+            ([key, entryConfig]) => `  --color-${key}: ${entryConfig.color};`,
+          )
           .join("\n")}\n}`,
       }}
     />

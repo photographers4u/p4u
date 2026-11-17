@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { CirclePause, MapPin } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingContactLinks } from "@/components/studio/landing-contact-links";
@@ -94,13 +94,36 @@ export default async function LandingPage({ params, searchParams }: Props) {
               </p>
             )}
           </div>
-          <PublicEnquiryForm
-            target={{ kind: "landing", slug, src, campaign }}
-            fields={page.fields}
-            buttonLabel={page.buttonLabel}
-            thankYou={page.thankYou}
-          />
-          <LandingContactLinks contacts={contacts} studioName={studio.name} />
+          {studio.acceptingEnquiries ? (
+            <>
+              <PublicEnquiryForm
+                target={{ kind: "landing", slug, src, campaign }}
+                fields={page.fields}
+                buttonLabel={page.buttonLabel}
+                thankYou={page.thankYou}
+              />
+              <LandingContactLinks
+                contacts={contacts}
+                studioName={studio.name}
+              />
+            </>
+          ) : (
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+              <CirclePause
+                className="mt-0.5 size-5 shrink-0 text-slate-500"
+                aria-hidden
+              />
+              <div>
+                <p className="font-medium text-slate-900">
+                  Not taking enquiries right now
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {studio.name} has paused new enquiries. Please check back
+                  later.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </main>

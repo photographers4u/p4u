@@ -1,12 +1,8 @@
-import type {
-  FieldPath,
-  FieldValues,
-  UseFormReturn,
-} from "react-hook-form";
+import type { FieldPath, FieldValues, UseFormReturn } from "react-hook-form";
+import type z from "zod";
 import type { ZodError } from "zod";
 import { ONBOARDING_STEPS } from "@/zod/helpers";
-import type z from "zod";
-import { savePhotographerOnboardingStepSchema } from "@/zod/schema/photographer";
+import type { savePhotographerOnboardingStepSchema } from "@/zod/schema/photographer";
 import type { OnboardingFormValues } from "./types";
 
 const SPECIALITIES_STEP = ONBOARDING_STEPS[2];

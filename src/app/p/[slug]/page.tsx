@@ -1,4 +1,4 @@
-import { MapPin, Pencil, Phone, Plus } from "lucide-react";
+import { CirclePause, MapPin, Pencil, Phone, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
@@ -30,6 +30,7 @@ import {
   buildPhotographerShareDescription,
   formatDisplayName,
 } from "@/lib/photographer-share";
+import { cn } from "@/lib/utils";
 import { getYouTubeVideoEmbedUrl } from "@/lib/video-embeds";
 import { getAuthSession } from "@/server/auth/session";
 import { NotFoundError } from "@/server/db/helpers/errors";
@@ -42,6 +43,21 @@ import {
 import { recordProfileView } from "@/server/services/photographer-event";
 import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
 import { getPublicCustomServices } from "@/server/services/studio-services";
+
+/** Shown instead of Enquire / Call while the photographer has paused enquiries. */
+function EnquiriesPausedNotice({ className }: { className?: string }) {
+  return (
+    <p
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-600",
+        className,
+      )}
+    >
+      <CirclePause className="size-4 shrink-0" aria-hidden />
+      Not taking enquiries right now
+    </p>
+  );
+}
 
 type PhotographerMetadataParams = {
   params: Promise<{ slug: string }>;
@@ -212,6 +228,7 @@ export default async function PublicPhotographerPage({
       callbackUrl: `/p/${slug}`,
     });
     const phoneHref = photographer.contact?.phone.replace(/[^\d+]/g, "") ?? "";
+    const acceptingEnquiries = enquiryConfig.acceptingEnquiries;
     const initials = getProfileInitials(photographer.name);
     const profileName = photographer.name ?? "Photographer";
     const youtubeVideoEmbedUrl = getYouTubeVideoEmbedUrl(
@@ -291,14 +308,20 @@ export default async function PublicPhotographerPage({
                 bottom: "calc(4rem + env(safe-area-inset-bottom) + 0.75rem)",
               }}
             >
-              <ProfileEnquiryButton
-                photographerId={photographer.id}
-                photographerName={photographer.name ?? "the photographer"}
-                config={enquiryConfig}
-                className="h-11 flex-1 rounded-xl"
-              />
-              {photographer.contact?.phone ||
-              (!isAuthenticated && photographer.hasPublicContact) ? (
+              {!acceptingEnquiries ? (
+                <EnquiriesPausedNotice className="h-11 flex-1 rounded-xl border-0" />
+              ) : null}
+              {acceptingEnquiries ? (
+                <ProfileEnquiryButton
+                  photographerId={photographer.id}
+                  photographerName={photographer.name ?? "the photographer"}
+                  config={enquiryConfig}
+                  className="h-11 flex-1 rounded-xl"
+                />
+              ) : null}
+              {acceptingEnquiries &&
+              (photographer.contact?.phone ||
+                (!isAuthenticated && photographer.hasPublicContact)) ? (
                 <Button
                   asChild
                   variant="outline"
@@ -436,7 +459,19 @@ export default async function PublicPhotographerPage({
                             Add work
                           </Link>
                         </Button>
+
+                        {!acceptingEnquiries ? (
+                          <Link
+                            href="/studio/enquiries"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                          >
+                            <CirclePause className="size-3.5" aria-hidden />
+                            Enquiries paused
+                          </Link>
+                        ) : null}
                       </>
+                    ) : !acceptingEnquiries ? (
+                      <EnquiriesPausedNotice className="max-md:hidden" />
                     ) : (
                       <>
                         <ProfileEnquiryButton

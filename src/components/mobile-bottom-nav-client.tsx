@@ -60,7 +60,9 @@ function MobileBottomNavClient({
       label: profile?.label ?? "Account",
       href: (profile?.href ??
         (isAuthenticated
-          ? "/account"
+          ? isPhotographer
+            ? "/studio/settings?tab=account"
+            : "/account"
           : buildAuthRedirectPath("/login", {
               callbackUrl: "/account",
             }))) as Route,

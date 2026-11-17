@@ -21,7 +21,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { siteConfig } from "@/config/site";
-import { getPhotographerStatusViewModel } from "@/lib/photographer-presentation";
 import type { Photographer } from "@/zod/schema/photographer";
 import { NavMain } from "./nav-main";
 
@@ -76,50 +75,25 @@ function getDashboardData(): SidebarGroupData {
   };
 }
 
+/** Photographers only reach this sidebar from Saved photographers. */
 function getPhotographerGroup(
   photographer: Photographer | null,
 ): SidebarGroupData {
-  if (!photographer) {
-    return {
-      label: "Photographer",
-      items: [
-        {
-          title: "Start onboarding",
-          url: "/onboarding" as Route,
-          icon: Camera,
-        },
-      ],
-    };
-  }
-
-  const photographerStatus = getPhotographerStatusViewModel(photographer);
-
-  // Approved photographers run everything (profile, portfolio, pricing,
-  // enquiries, projects) from P4U Studio.
-  const items = photographerStatus.shouldRedirectOnboardingToPortfolio
-    ? [
-        {
-          title: "P4U Studio",
-          url: "/studio" as Route,
-          icon: LayoutDashboard,
-        },
-        {
-          title: "Edit P4U profile",
-          url: "/studio/profile" as Route,
-          icon: Camera,
-        },
-      ]
-    : [
-        {
-          title: "Complete onboarding",
-          url: "/onboarding" as Route,
-          icon: Camera,
-        },
-      ];
-
   return {
     label: "Photographer",
-    items,
+    items: [
+      photographer
+        ? {
+            title: "P4U Studio",
+            url: "/studio" as Route,
+            icon: LayoutDashboard,
+          }
+        : {
+            title: "Start onboarding",
+            url: "/onboarding" as Route,
+            icon: Camera,
+          },
+    ],
   };
 }
 

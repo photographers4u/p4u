@@ -2,6 +2,7 @@ import { Inbox, Plus } from "lucide-react";
 import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { EnquiryAvailabilityToggle } from "@/components/studio/enquiry-availability-toggle";
 import { EnquirySheet } from "@/components/studio/enquiry-sheet";
 import { EnquiryTableRow } from "@/components/studio/enquiry-table-row";
 import { LandingPageEditor } from "@/components/studio/landing-page-editor";
@@ -32,10 +33,22 @@ import {
   analyticsRangeValues,
   ensureLandingPage,
   getLeadAnalytics,
+  isAcceptingEnquiries,
 } from "@/server/services/studio-leads";
 import { enquirySourceValues, enquiryStatusValues } from "@/zod/schema/studio";
 
 export const metadata: Metadata = { title: "Enquiries" };
+
+function PausedNotice() {
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <span className="font-medium">New enquiries are paused.</span> Your
+      Photographers4U profile and landing page show that you&apos;re not taking
+      enquiries, and clients can&apos;t send new ones or call you from your
+      profile. Existing enquiries and projects aren&apos;t affected.
+    </div>
+  );
+}
 
 function pickParam<T extends string>(
   values: readonly T[],
@@ -55,6 +68,11 @@ export default async function StudioEnquiriesPage({
     params.tab === "landing" || params.tab === "analytics"
       ? params.tab
       : "enquiries";
+  const accepting = isAcceptingEnquiries(studio);
+  const availabilityToggle = (
+    <EnquiryAvailabilityToggle acceptingEnquiries={accepting} />
+  );
+  const pausedNotice = accepting ? null : <PausedNotice />;
   const tabs = (
     <LinkTabs
       tabs={[
@@ -84,8 +102,10 @@ export default async function StudioEnquiriesPage({
         <StudioPageHeader
           title="Enquiries"
           subtitle="Your own enquiry page for Instagram bio, WhatsApp, ads and your website"
+          actions={availabilityToggle}
         />
         {tabs}
+        {pausedNotice}
         <LandingPageEditor
           page={page}
           studioName={studio.name}
@@ -103,8 +123,10 @@ export default async function StudioEnquiriesPage({
         <StudioPageHeader
           title="Enquiries"
           subtitle="Which links, platforms and campaigns bring you clients"
+          actions={availabilityToggle}
         />
         {tabs}
+        {pausedNotice}
         <LeadAnalytics
           data={await getLeadAnalytics(studio, range)}
           range={range}
@@ -152,10 +174,16 @@ export default async function StudioEnquiriesPage({
       <StudioPageHeader
         title="Enquiries"
         subtitle={`${openCount} open lead${openCount === 1 ? "" : "s"} · ${counts.booked} booked so far`}
-        actions={addButton}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {availabilityToggle}
+            {addButton}
+          </div>
+        }
       />
 
       {tabs}
+      {pausedNotice}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {enquiryStatusValues.map((value) => {

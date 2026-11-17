@@ -1,7 +1,11 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import {
+  gradientStyle,
+  marketingFont,
+  pillDark,
+  STUDIO_STRIPES,
+} from "@/components/marketing/marketing-ui";
 import { Marquee } from "@/components/ui/marquee";
-import { playfairDisplay } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 
 type CommunityPhotographer = {
@@ -49,25 +53,25 @@ export function JoinCommunitySection({
   return (
     <div
       className={cn(
-        "mx-auto md:px-10 lg:px-20 relative overflow-hidden border md:rounded-3xl bg-[#FBFBFB] max-md:border-0 max-md:bg-transparent px-0! max-w-7xl",
+        "relative mx-auto max-w-7xl overflow-hidden px-0! md:rounded-[32px] md:px-10 lg:px-20",
+        marketingFont,
       )}
+      // Warm champagne mesh: sits well behind the black pills and camera.
+      style={gradientStyle("champagne")}
     >
-      <div className="flex flex-col gap-6 px-6 pt-8 sm:px-10 sm:pt-10 lg:flex-row lg:items-center lg:justify-between lg:px-14 lg:pt-14">
-        <div
-          className="text-2xl sm:text-3xl lg:text-5xl font-bold"
-          style={playfairDisplay.style}
-        >
+      <div className={cn("absolute inset-0", STUDIO_STRIPES)} aria-hidden />
+      <div className="relative flex flex-col gap-6 px-6 pt-8 sm:px-10 sm:pt-10 lg:flex-row lg:items-center lg:justify-between lg:px-14 lg:pt-14">
+        <div className="text-3xl font-medium tracking-tight text-neutral-900 sm:text-4xl lg:text-6xl">
           <p>Are you a photographer?</p>
           <p className="mt-2">Be a part of photographers4u.</p>
         </div>
 
-        <Button
-          size="lg"
-          className="w-fit rounded-full h-fit text-[15px] sm:text-base px-6 sm:px-8 py-3"
-          asChild
+        <Link
+          href="/become-a-photographer"
+          className={cn(pillDark, "w-fit shrink-0")}
         >
-          <Link href="/become-a-photographer">Join Community</Link>
-        </Button>
+          Join community
+        </Link>
       </div>
 
       <div className="relative mt-10 sm:mt-14 h-[260px] sm:h-80 lg:h-[480px] flex items-center">
