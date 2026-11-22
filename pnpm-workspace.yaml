@@ -1,3 +1,15 @@
-ignoredBuiltDependencies:
+# Packages whose install scripts may run. pnpm 11+ fails the install
+# (ERR_PNPM_IGNORED_BUILDS) when any build script is left unlisted.
+allowBuilds:
+  esbuild: true
+  sharp: true
+  msw: false
+  unrs-resolver: false
+
+# pnpm 10 equivalents of the settings above.
+onlyBuiltDependencies:
+  - esbuild
   - sharp
+ignoredBuiltDependencies:
+  - msw
   - unrs-resolver
