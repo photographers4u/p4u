@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build --webpack",
-    "start": "next start",
+    "build": "NODE_ENV=production next build --webpack",
+    "start": "NODE_ENV=production next start",
     "lint": "biome check",
     "format": "biome format --write",
     "db:indexes": "tsx scripts/ensure-indexes.ts",
