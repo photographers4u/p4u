@@ -5,9 +5,10 @@ import {
   type DashboardTimeBucket,
   seriesStages,
 } from "@/server/db/helpers/date-bucket";
+import type { photographerEventTypeEnum } from "@/server/db/schema";
 import type { PhotographerContactEventMethod } from "@/zod/schema/photographer-event";
 
-export type PhotographerEventType = "view" | "contact_call" | "contact_email";
+export type PhotographerEventType = (typeof photographerEventTypeEnum)[number];
 
 const CONTACT_EVENT_TYPES: PhotographerEventType[] = [
   "contact_call",
@@ -20,8 +21,24 @@ function contactMethodToEventType(
   return method === "call" ? "contact_call" : "contact_email";
 }
 
+function gatedMethodToEventType(
+  method: PhotographerContactEventMethod,
+): PhotographerEventType {
+  return method === "call" ? "gated_call" : "gated_email";
+}
+
 export const photographerEventDal = {
   contactMethodToEventType,
+  gatedMethodToEventType,
+
+  /** Only live profiles count; stops junk ids from filling the collection. */
+  async isPublishedPhotographer(photographerId: string, session?: DBClient) {
+    const count = await collections.photographer.countDocuments(
+      { _id: photographerId, isPublished: true },
+      { limit: 1, session },
+    );
+    return count > 0;
+  },
 
   async recordEvent(
     {

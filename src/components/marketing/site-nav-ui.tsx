@@ -2,10 +2,10 @@
 
 import { ChevronDown } from "lucide-react";
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { Placeholder } from "./marketing-ui";
 
 /**
  * Shared header pieces for the site navbar and the P4U Studio landing navbar,
@@ -134,10 +134,15 @@ export function ResourcesPanel({ onNavigate }: { onNavigate: () => void }) {
       {column("Company", RESOURCES_COMPANY)}
       {column("More", RESOURCES_MORE)}
       <div className="relative">
-        <Placeholder
-          label="Image · Photographer team at work"
-          className="aspect-[16/11] w-full items-end justify-start"
-        />
+        <div className="relative aspect-[16/11] w-full overflow-hidden rounded-2xl bg-neutral-100">
+          <Image
+            src="/marketing/photographer-team.webp"
+            alt="A team of photographers at work in a bright studio"
+            fill
+            sizes="(min-width: 1024px) 560px, 100vw"
+            className="object-cover"
+          />
+        </div>
         <p className="absolute top-6 left-6 max-w-sm text-2xl leading-snug font-medium text-neutral-900">
           “Built with photographers, for photographers.”
         </p>

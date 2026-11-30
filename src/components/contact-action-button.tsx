@@ -11,6 +11,7 @@ export const ContactActionButton = forwardRef<
     href: string;
     method: PhotographerContactEventMethod;
     photographerId: string;
+    /** True when the visitor is signed in and the click reveals the contact. */
     shouldTrack: boolean;
     className?: string;
     children: ReactNode;
@@ -20,13 +21,15 @@ export const ContactActionButton = forwardRef<
   ref,
 ) {
   function handleClick() {
-    if (!shouldTrack) {
-      return;
-    }
+    const json = { photographerId, method };
 
-    void apiClient.photographer.event.contact.$post({
-      json: { photographerId, method },
-    });
+    // Signed-out visitors are sent to sign in instead of seeing the number;
+    // record that as an attempt so the drop-off at the sign-in wall shows up.
+    void (
+      shouldTrack
+        ? apiClient.photographer.event.contact.$post({ json })
+        : apiClient.photographer.event["contact-attempt"].$post({ json })
+    ).catch(() => {});
   }
 
   return (

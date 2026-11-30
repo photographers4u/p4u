@@ -6,7 +6,6 @@ import {
   container,
   gradientStyle,
   marketingFont,
-  Placeholder,
   pillDark,
   STUDIO_STRIPES,
 } from "@/components/marketing/marketing-ui";
@@ -19,6 +18,17 @@ import {
   START_HREF,
 } from "./_components/content";
 import { LandingNav } from "./_components/landing-nav";
+import {
+  DashboardMock,
+  FEATURE_MOCKS,
+  HeroClientPhoto,
+  HeroDeliveredPhoto,
+  HeroPostProductionTasks,
+  HeroProjectApproved,
+  HeroProjectShared,
+  Photo,
+  ProjectsTableMock,
+} from "./_components/mockups";
 import { WorkflowTabs } from "./_components/workflow-tabs";
 
 const title = "P4U Studio – Photography CRM and studio management software";
@@ -61,32 +71,35 @@ function Hero() {
         </div>
 
         {/* Collage of product shots, bleeding off the right edge like the reference. */}
-        <div className="grid h-140 grid-cols-[1fr_1.55fr_0.3fr] gap-5 overflow-hidden rounded-r-2xl sm:h-175">
-          <div className="flex flex-col gap-5">
-            <Placeholder
-              label="Image · Client photo with AI edit note"
-              className="h-[37%]"
-            />
-            <Placeholder
-              label="UI · Post production tasks"
-              className="flex-1 bg-[#ecebe8]"
-            />
+        <div className="grid h-140 grid-cols-[1fr_1.4fr] sm:grid-cols-[1fr_1.55fr_0.3fr] gap-5 overflow-hidden rounded-r-2xl sm:h-175">
+          <div className="flex min-w-0 flex-col gap-5">
+            <HeroClientPhoto />
+            <HeroPostProductionTasks />
           </div>
-          <div className="flex flex-col gap-5">
-            <Placeholder
-              label="Image · Project card (approved)"
-              className="h-[28%] rounded-none"
-            />
-            <Placeholder
-              label="Image · Project card (shared)"
-              className="h-[37%] rounded-none"
-            />
-            <Placeholder label="Image · Delivered photo" className="flex-1" />
+          <div className="flex min-w-0 flex-col gap-5">
+            <HeroProjectApproved />
+            <HeroProjectShared />
+            <HeroDeliveredPhoto />
           </div>
-          <div className="flex flex-col gap-5">
-            <Placeholder label="" className="h-[28%] rounded-none" />
-            <Placeholder label="" className="h-[37%] rounded-none" />
-            <Placeholder label="" className="flex-1" />
+          <div className="hidden min-w-0 flex-col gap-5 sm:flex" aria-hidden>
+            <Photo
+              src="/hero-images/10024.jpg"
+              alt=""
+              sizes="120px"
+              className="h-[28%] rounded-l-2xl"
+            />
+            <Photo
+              src="/hero-images/10037.jpg"
+              alt=""
+              sizes="120px"
+              className="h-[37%] rounded-l-2xl"
+            />
+            <Photo
+              src="/hero-images/10025.jpg"
+              alt=""
+              sizes="120px"
+              className="flex-1 rounded-l-2xl"
+            />
           </div>
         </div>
       </div>
@@ -109,14 +122,13 @@ function OperatingSystem() {
 
       <div className="mt-16 grid gap-4 lg:mt-24 lg:grid-cols-2">
         <div className="flex aspect-3/2 items-center justify-center rounded-2xl bg-[#f4f3ef] p-6 sm:p-16">
-          <Placeholder
-            label="UI · Projects table (name, amount, date, status)"
-            className="size-full bg-white"
-          />
+          <ProjectsTableMock className="size-full" />
         </div>
-        <Placeholder
-          label="Image · Photographer working on a laptop"
-          className="aspect-3/2 rounded-none"
+        <Photo
+          src="/marketing/photographer-laptop.webp"
+          alt="Photographer planning a shoot on her laptop with her camera beside her"
+          sizes="(min-width: 1024px) 50vw, 100vw"
+          className="aspect-3/2 rounded-2xl"
         />
       </div>
     </section>
@@ -197,26 +209,32 @@ function Workflow() {
 }
 
 function Features() {
-  const card = (feature: (typeof FEATURE_CARDS)[number]) => (
-    <div key={feature.title} className="flex flex-col bg-[#f4f3ef] p-6 sm:p-8">
-      <Placeholder label={feature.placeholder} className="aspect-4/3" />
-      <div className="mt-8 flex items-center gap-3">
-        <feature.icon className="size-6 text-neutral-900" strokeWidth={1.5} />
-        <h3 className="text-2xl font-medium text-neutral-900 sm:text-3xl">
-          {feature.title}
-        </h3>
-      </div>
-      <p className="mt-4 flex-1 text-lg leading-relaxed text-neutral-600">
-        {feature.description}
-      </p>
-      <Link
-        href={START_HREF as Route}
-        className={cn(pillDark, "mt-8 h-14 self-start px-8 sm:h-16")}
+  const card = (feature: (typeof FEATURE_CARDS)[number]) => {
+    const Mock = FEATURE_MOCKS[feature.title];
+    return (
+      <div
+        key={feature.title}
+        className="flex flex-col bg-[#f4f3ef] p-6 sm:p-8"
       >
-        Try it free
-      </Link>
-    </div>
-  );
+        <Mock className="aspect-4/3" />
+        <div className="mt-8 flex items-center gap-3">
+          <feature.icon className="size-6 text-neutral-900" strokeWidth={1.5} />
+          <h3 className="text-2xl font-medium text-neutral-900 sm:text-3xl">
+            {feature.title}
+          </h3>
+        </div>
+        <p className="mt-4 flex-1 text-lg leading-relaxed text-neutral-600">
+          {feature.description}
+        </p>
+        <Link
+          href={START_HREF as Route}
+          className={cn(pillDark, "mt-8 h-14 self-start px-8 sm:h-16")}
+        >
+          Try it free
+        </Link>
+      </div>
+    );
+  };
 
   return (
     <section id="features" className="scroll-mt-20 bg-black">
@@ -291,10 +309,7 @@ function FinalCta() {
               </Link>
             </div>
           </div>
-          <Placeholder
-            label="UI · P4U Studio dashboard"
-            className="aspect-16/10 bg-white/70"
-          />
+          <DashboardMock className="aspect-16/10" />
         </div>
       </div>
     </section>

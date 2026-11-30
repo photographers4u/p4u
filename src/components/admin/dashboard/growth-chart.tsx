@@ -13,9 +13,12 @@ export type GrowthChartPoint = {
   count: number;
 };
 
+// Buckets are UTC midnights; format in UTC so the label is the same day on the
+// server and in every visitor's timezone.
 const tickFormatter = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",
+  timeZone: "UTC",
 });
 
 export function GrowthChart({

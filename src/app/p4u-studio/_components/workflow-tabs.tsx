@@ -2,14 +2,15 @@
 
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { Placeholder } from "@/components/marketing/marketing-ui";
 import { cn } from "@/lib/utils";
 import { WORKFLOW_TABS } from "./content";
+import { WORKFLOW_MOCKS } from "./mockups";
 
 export function WorkflowTabs() {
   const [activeId, setActiveId] = useState(WORKFLOW_TABS[0].id);
   const active =
     WORKFLOW_TABS.find((tab) => tab.id === activeId) ?? WORKFLOW_TABS[0];
+  const ActiveMock = WORKFLOW_MOCKS[active.id];
 
   return (
     <>
@@ -56,10 +57,7 @@ export function WorkflowTabs() {
         className="mt-16 grid items-center gap-12 lg:mt-28 lg:grid-cols-2 lg:gap-16"
       >
         <div className="rounded-[32px] bg-white p-6 shadow-sm sm:p-12">
-          <Placeholder
-            label={active.placeholder}
-            className="aspect-[6/5] w-full"
-          />
+          <ActiveMock className="aspect-[6/5] w-full" />
         </div>
 
         <div className="text-center lg:px-6">

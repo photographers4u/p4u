@@ -64,7 +64,6 @@ export type WorkflowTab = {
   title: string;
   description: string;
   highlights: string[];
-  placeholder: string;
 };
 
 export const WORKFLOW_TABS: WorkflowTab[] = [
@@ -79,7 +78,6 @@ export const WORKFLOW_TABS: WorkflowTab[] = [
       "Lead source analytics",
       "Convert an enquiry into a project",
     ],
-    placeholder: "UI · Enquiry flow (sources → capture → project)",
   },
   {
     id: "projects",
@@ -92,7 +90,6 @@ export const WORKFLOW_TABS: WorkflowTab[] = [
       "Quotes and deliverable packages",
       "Client portal with online contract signing",
     ],
-    placeholder: "UI · Project overview",
   },
   {
     id: "payments",
@@ -105,7 +102,6 @@ export const WORKFLOW_TABS: WorkflowTab[] = [
       "Payment records and invoices",
       "Studio-wide finances",
     ],
-    placeholder: "UI · Payments tab",
   },
   {
     id: "crew",
@@ -118,7 +114,6 @@ export const WORKFLOW_TABS: WorkflowTab[] = [
       "Assign crew to each event",
       "Team invites and roles",
     ],
-    placeholder: "UI · Crew schedule calendar",
   },
 ];
 
@@ -126,7 +121,6 @@ export type FeatureCard = {
   icon: LucideIcon;
   title: string;
   description: string;
-  placeholder: string;
 };
 
 export const FEATURE_CARDS: FeatureCard[] = [
@@ -135,42 +129,36 @@ export const FEATURE_CARDS: FeatureCard[] = [
     title: "Quotations",
     description:
       "Build quotes from your saved rates and packages, then share them for your client to accept.",
-    placeholder: "UI · Quotation builder",
   },
   {
     icon: MessagesSquare,
     title: "Client portal & requests",
     description:
       "One link and PIN for your client to see the schedule, quote, contract and send you requests.",
-    placeholder: "UI · Client portal",
   },
   {
     icon: Film,
     title: "Post production",
     description:
       "Import projects, add editing tasks and track each one from culling to final delivery.",
-    placeholder: "UI · Post production board",
   },
   {
     icon: Wallet,
     title: "Finances",
     description:
       "Money in and out across every project, with filters for the month, quarter or year.",
-    placeholder: "UI · Finances dashboard",
   },
   {
     icon: Users,
     title: "Team",
     description:
       "Add your crew, set their roles and show clients who is working on their project.",
-    placeholder: "UI · Team members",
   },
   {
     icon: Database,
     title: "Data backup",
     description:
       "Keep a record of where every project's files are stored so nothing gets lost.",
-    placeholder: "UI · Data backup records",
   },
 ];
 
