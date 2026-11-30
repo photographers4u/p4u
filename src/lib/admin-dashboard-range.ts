@@ -40,8 +40,11 @@ export function getAdminDashboardRangeLabel(range: AdminDashboardRange) {
   }
 }
 
-export function buildAdminDashboardHref(range: AdminDashboardRange) {
+export function buildAdminDashboardHref(
+  range: AdminDashboardRange,
+  basePath = "/admin",
+) {
   return range === DEFAULT_ADMIN_DASHBOARD_RANGE
-    ? "/admin"
-    : `/admin?range=${range}`;
+    ? basePath
+    : `${basePath}?range=${range}`;
 }

@@ -60,3 +60,19 @@ export const SPECIALITY_BAR_COLOR = "var(--viz-blue)";
 export const PROFILE_VIEWS_COLOR = "var(--viz-blue)";
 export const CONTACT_CALL_COLOR = "var(--viz-green)";
 export const CONTACT_EMAIL_COLOR = "var(--viz-orange)";
+
+// Admin engagement & P4U Studio analytics
+export const CONTACTS_COLOR = "var(--viz-green)";
+export const STUDIO_ENQUIRIES_COLOR = "var(--viz-blue)";
+export const STUDIO_PROJECTS_COLOR = "var(--viz-green)";
+export const STUDIO_BAR_COLOR = "var(--viz-blue)";
+
+export const ENQUIRY_STATUS_COLORS: Record<string, string> = {
+  new: "var(--viz-blue)",
+  proposal_sent: "var(--viz-aqua)",
+  following_up: "var(--viz-orange)",
+  booked: "var(--viz-green)",
+  lost: "var(--viz-red)",
+};
+
+export const GATED_CONTACT_COLOR = "var(--viz-orange)";

@@ -15,6 +15,10 @@ export type DonutChartSlice = {
   color: string;
 };
 
+// Fixed locale: a bare toLocaleString() can format differently on the server
+// and in the browser, which breaks hydration of this client component.
+const numberFormatter = new Intl.NumberFormat("en-IN");
+
 export function DonutChart({ data }: { data: DonutChartSlice[] }) {
   const total = data.reduce((sum, slice) => sum + slice.value, 0);
   const config: ChartConfig = Object.fromEntries(
@@ -70,7 +74,7 @@ export function DonutChart({ data }: { data: DonutChartSlice[] }) {
               <span className="truncate text-slate-900">{slice.label}</span>
             </span>
             <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-slate-500">
-              {slice.value.toLocaleString()} ·{" "}
+              {numberFormatter.format(slice.value)} ·{" "}
               {Math.round((slice.value / total) * 100)}%
             </span>
           </li>

@@ -1,6 +1,14 @@
 "use client";
 
-import { Camera, Fan, LayoutDashboard, Users } from "lucide-react";
+import {
+  Building2,
+  Camera,
+  Fan,
+  LayoutDashboard,
+  MousePointerClick,
+  UserRound,
+  Users,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type * as React from "react";
@@ -28,6 +36,16 @@ const overviewGroup = {
       url: "/admin" as Route,
       icon: LayoutDashboard,
     },
+    {
+      title: "Engagement",
+      url: "/admin/engagement" as Route,
+      icon: MousePointerClick,
+    },
+    {
+      title: "P4U Studio",
+      url: "/admin/studio" as Route,
+      icon: Building2,
+    },
   ],
 };
 
@@ -43,8 +61,13 @@ const photographersGroup = {
 };
 
 const teamGroup = {
-  label: "Team",
+  label: "People",
   items: [
+    {
+      title: "Users",
+      url: "/admin/users" as Route,
+      icon: UserRound,
+    },
     {
       title: "Staff accounts",
       url: "/admin/team" as Route,

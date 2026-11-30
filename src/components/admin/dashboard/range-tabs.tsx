@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import Link from "next/link";
 import {
   ADMIN_DASHBOARD_RANGES,
@@ -9,8 +10,11 @@ import { cn } from "@/lib/utils";
 
 export function RangeTabs({
   activeRange,
+  basePath,
 }: {
   activeRange: AdminDashboardRange;
+  /** Page the tabs link back to (defaults to the main dashboard). */
+  basePath?: string;
 }) {
   return (
     <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
@@ -20,7 +24,7 @@ export function RangeTabs({
         return (
           <Link
             key={range}
-            href={buildAdminDashboardHref(range)}
+            href={buildAdminDashboardHref(range, basePath) as Route}
             className={cn(
               "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
               isActive
