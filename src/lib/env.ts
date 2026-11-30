@@ -25,6 +25,13 @@ export const env = createEnv({
     WHATSAPP_OTP_TEMPLATE_NAME: z.string().min(1).optional(),
     WHATSAPP_OTP_TEMPLATE_LANGUAGE: z.string().min(1).default("en"),
     WHATSAPP_API_VERSION: z.string().min(1).default("v21.0"),
+    // WaBridge (Salio's WhatsApp number) for phone sign-in codes. Takes
+    // precedence over the WHATSAPP_* (Meta) settings when its keys are set.
+    WABRIDGE_BASE_URL: z.string().url().default("https://web.wabridge.com/api"),
+    WABRIDGE_APP_KEY: z.string().min(1).optional(),
+    WABRIDGE_AUTH_KEY: z.string().min(1).optional(),
+    WABRIDGE_DEVICE_ID: z.string().min(1).optional(),
+    WABRIDGE_OTP_TEMPLATE: z.string().min(1).default("otp_auth_template"),
   },
   client: {
     NEXT_PUBLIC_BASE_URL: z.string().min(1),
@@ -48,6 +55,11 @@ export const env = createEnv({
     WHATSAPP_OTP_TEMPLATE_NAME: process.env.WHATSAPP_OTP_TEMPLATE_NAME,
     WHATSAPP_OTP_TEMPLATE_LANGUAGE: process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE,
     WHATSAPP_API_VERSION: process.env.WHATSAPP_API_VERSION,
+    WABRIDGE_BASE_URL: process.env.WABRIDGE_BASE_URL,
+    WABRIDGE_APP_KEY: process.env.WABRIDGE_APP_KEY,
+    WABRIDGE_AUTH_KEY: process.env.WABRIDGE_AUTH_KEY,
+    WABRIDGE_DEVICE_ID: process.env.WABRIDGE_DEVICE_ID,
+    WABRIDGE_OTP_TEMPLATE: process.env.WABRIDGE_OTP_TEMPLATE,
   },
 });
 
