@@ -12,7 +12,15 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { type FormEventHandler, useEffect, useRef, useState } from "react";
+import type { Route } from "next";
+import { useRouter } from "next/navigation";
+import {
+  type FormEventHandler,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { BrowserFilterDialog } from "@/components/browser/filter-dialog";
 import { marketingFont } from "@/components/marketing/marketing-ui";
 import {
@@ -38,6 +46,11 @@ import type {
   PhotographersBrowserDialogFilters,
   SetPhotographersBrowserDialogFilters,
 } from "./photographers-browser-types";
+import {
+  type PhotographerSuggestion,
+  SearchSuggestionsList,
+  usePhotographerSuggestions,
+} from "./search-suggestions";
 
 const ANY_CITY_VALUE = "__any__";
 
@@ -91,6 +104,56 @@ export function PhotographersBrowserToolbar({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isStuck, setIsStuck] = useState(false);
   const { locate, isLocating } = useLocateCity(onLocationChange);
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const listId = useId();
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
+  const {
+    suggestions,
+    loading: suggestLoading,
+    active: suggestActive,
+  } = usePhotographerSuggestions(searchInput, appliedFilters.location ?? null);
+  const showSuggestions = suggestOpen && suggestActive;
+
+  // New text, new list: nothing highlighted until the arrows are used.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on input
+  useEffect(() => setHighlighted(-1), [searchInput]);
+
+  function openProfile(suggestion: PhotographerSuggestion) {
+    setSuggestOpen(false);
+    router.push(`/p/${suggestion.slug}` as Route);
+  }
+
+  function searchAll() {
+    setSuggestOpen(false);
+    formRef.current?.requestSubmit();
+  }
+
+  function onSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (!showSuggestions) {
+      if (event.key === "ArrowDown") setSuggestOpen(true);
+      return;
+    }
+    const last = suggestions.length; // the "search all" row
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setHighlighted((index) => (index >= last ? 0 : index + 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlighted((index) => (index <= 0 ? last : index - 1));
+    } else if (event.key === "Escape") {
+      setSuggestOpen(false);
+    } else if (event.key === "Enter") {
+      const picked = suggestions[highlighted];
+      if (picked) {
+        event.preventDefault();
+        openProfile(picked);
+      } else {
+        setSuggestOpen(false);
+      }
+    }
+  }
 
   // The sentinel sits right above the sticky bar; once it scrolls under the
   // navbar the bar is pinned, so we give it an elevated, compact treatment.
@@ -140,6 +203,7 @@ export function PhotographersBrowserToolbar({
           )}
         >
           <form
+            ref={formRef}
             onSubmit={onSearchSubmit}
             className={cn(
               "flex w-full items-center rounded-full border bg-white p-1.5 transition-[box-shadow,border-color] focus-within:shadow-[0_10px_32px_-12px_rgba(15,23,42,0.35)]",
@@ -167,7 +231,22 @@ export function PhotographersBrowserToolbar({
                   enterKeyHint="search"
                   autoComplete="off"
                   value={searchInput}
-                  onChange={(event) => onSearchInputChange(event.target.value)}
+                  onChange={(event) => {
+                    onSearchInputChange(event.target.value);
+                    setSuggestOpen(true);
+                  }}
+                  onFocus={() => setSuggestOpen(true)}
+                  onBlur={() => setSuggestOpen(false)}
+                  onKeyDown={onSearchKeyDown}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={showSuggestions}
+                  aria-controls={listId}
+                  aria-activedescendant={
+                    showSuggestions && highlighted >= 0
+                      ? `${listId}-${highlighted}`
+                      : undefined
+                  }
                   aria-label="Search by photographer or studio name"
                   disabled={isInteractionDisabled}
                   className={cn(
@@ -276,6 +355,19 @@ export function PhotographersBrowserToolbar({
               </span>
             </button>
           </form>
+
+          {showSuggestions ? (
+            <SearchSuggestionsList
+              id={listId}
+              query={searchInput}
+              suggestions={suggestions}
+              loading={suggestLoading}
+              highlighted={highlighted}
+              onHover={setHighlighted}
+              onPick={openProfile}
+              onSearchAll={searchAll}
+            />
+          ) : null}
 
           {isStuck ? null : <HeroTrustBadges />}
         </div>
