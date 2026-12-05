@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import z from "zod";
 import {
   getPublicPhotographerExploreFilters,
   getPublicPhotographerExplorePageFromParams,
@@ -17,6 +18,8 @@ import {
   getPublicPhotographers,
   getPublicPhotographersByIds,
 } from "@/server/services/photographer";
+import { suggestPhotographers } from "@/server/services/photographer-search";
+import { CITIES } from "@/zod/helpers";
 import {
   photographerSlugParamsSchema,
   publicPhotographerListQuerySchema,
@@ -24,6 +27,11 @@ import {
 
 const PUBLIC_PHOTOGRAPHERS_API_CACHE_TTL_SECONDS = 300;
 const PUBLIC_PHOTOGRAPHERS_EXPLORE_API_CACHE_TTL_SECONDS = 180;
+
+const suggestQuerySchema = z.object({
+  q: z.string().trim().max(60),
+  location: z.enum(CITIES).optional(),
+});
 
 export const photographersRouter = new Hono<ApiAuthEnv>()
   .get(
@@ -90,6 +98,18 @@ export const photographersRouter = new Hono<ApiAuthEnv>()
       }
     },
   )
+  // Search-box suggestions: forgiving name match, best first.
+  .get("/suggest", zValidator("query", suggestQuerySchema), async (c) => {
+    try {
+      const { q, location } = c.req.valid("query");
+      const suggestions = await suggestPhotographers(q, { location });
+      c.header("Cache-Control", "public, max-age=60");
+      return c.json({ suggestions }, 200);
+    } catch (error) {
+      const [status, message] = mapError(error);
+      return c.json({ message }, status);
+    }
+  })
   .get(
     "/:slug",
     zValidator("param", photographerSlugParamsSchema),

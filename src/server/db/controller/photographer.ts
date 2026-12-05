@@ -35,6 +35,7 @@ import {
 } from "@/server/db/helpers/errors";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import { email } from "@/server/email";
+import { rankPhotographersByName } from "@/server/services/photographer-search";
 import {
   ONBOARDING_STEPS,
   photographerSlugBaseFromName,
@@ -1325,11 +1326,39 @@ export const photographerController = {
       }
     }
 
+    // Name search is forgiving (spaces, punctuation, typos), so it's ranked
+    // in memory and handed to the query as a list of ids.
+    let orderByIds: string[] | undefined;
+    if (filters.query?.trim()) {
+      const allowed = filteredPhotographerIds
+        ? new Set(filteredPhotographerIds)
+        : null;
+      const ranked = (
+        await rankPhotographersByName(filters.query, {
+          location: filters.location,
+        })
+      )
+        .map((entry) => entry.id)
+        .filter((id) => !allowed || allowed.has(id));
+
+      if (ranked.length === 0) {
+        return {
+          photographers: [],
+          hasMore: false,
+          page: 1,
+          pageSize,
+          totalCount: 0,
+        };
+      }
+      filteredPhotographerIds = ranked;
+      // Best match first unless the visitor picked another order.
+      if (filters.sort === "newest") orderByIds = ranked;
+    }
+
     const totalCount = await photographerDal.countPublishedExploreList({
       experience: filters.experience,
       location: filters.location,
       photographerIds: filteredPhotographerIds,
-      query: filters.query,
       sort: filters.sort,
     });
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -1340,8 +1369,8 @@ export const photographerController = {
       location: filters.location,
       offset: (page - 1) * pageSize,
       photographerIds: filteredPhotographerIds,
-      query: filters.query,
       sort: filters.sort,
+      orderByIds,
     });
     const photographerIds = photographers.map(
       (photographer) => photographer.id,
