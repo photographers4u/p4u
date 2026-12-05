@@ -21,6 +21,7 @@ import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { marketingFont } from "@/components/marketing/marketing-ui";
 import {
   MegaMenuPanel,
@@ -394,15 +395,22 @@ function MenuLink({
  *   everyone who isn't one yet, "Open P4U Studio" for photographers.
  * - Signed in, the avatar is the only account control. Signed out, desktop
  *   shows a Login link and phones get one menu button.
+ * - `overHero` floats the bar over a full-bleed hero photo: transparent with
+ *   white text at the top of the page, solid white once the page scrolls or
+ *   the mega menu opens. The page must leave 80px (h-20) of room for it.
  */
 function NavbarClient({
   session,
   profile,
+  overHero = false,
 }: {
   session: AuthClientSession | null;
   profile: OwnPhotographerProfileLink | null;
+  overHero?: boolean;
 }) {
   const { menu, open, close, toggle } = useMegaMenu<"resources">();
+  const isScrolled = useIsScrolled(overHero);
+  const isTransparent = overHero && !isScrolled && !menu;
   const onLoginClick = useLoginClick();
   const photographerCtaHref = getPhotographerCtaHref(session, profile);
   const isPhotographer =
@@ -411,8 +419,13 @@ function NavbarClient({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: hover-out only closes the mega menu; keyboard users toggle with the button and Escape
     <header
+      data-transparent={isTransparent || undefined}
       className={cn(
-        "sticky top-0 z-50 border-b border-neutral-200 bg-white",
+        "group/nav top-0 z-50 border-b transition-[background-color,border-color,box-shadow] duration-200",
+        overHero ? "fixed inset-x-0" : "sticky",
+        isTransparent
+          ? "border-transparent bg-transparent"
+          : "border-neutral-200 bg-white",
         marketingFont,
       )}
       onMouseLeave={close}
@@ -454,7 +467,10 @@ function NavbarClient({
               href={photographerCtaHref}
               prefetch={false}
               onMouseEnter={close}
-              className={cn(navPillDark, "hidden md:inline-flex lg:mx-4")}
+              className={cn(
+                navPillDark,
+                "hidden md:inline-flex lg:mx-2 xl:mx-4",
+              )}
             >
               Join as a photographer
             </Link>
@@ -462,7 +478,10 @@ function NavbarClient({
             <Link
               href={"/studio" as Route}
               onMouseEnter={close}
-              className={cn(navPillDark, "hidden md:inline-flex lg:mx-4")}
+              className={cn(
+                navPillDark,
+                "hidden md:inline-flex lg:mx-2 xl:mx-4",
+              )}
             >
               Open P4U Studio
             </Link>
@@ -470,7 +489,7 @@ function NavbarClient({
 
           {session?.user ? (
             <>
-              <NotificationBell className="size-11 text-neutral-900 hover:bg-neutral-100" />
+              <NotificationBell className="size-11 text-neutral-900 hover:bg-neutral-100 group-data-transparent/nav:text-white group-data-transparent/nav:hover:bg-white/15" />
               <AccountMenu
                 session={session}
                 profile={profile}
@@ -491,6 +510,21 @@ function NavbarClient({
       ) : null}
     </header>
   );
+}
+
+/** True once the page has scrolled a few pixels; always false when disabled. */
+function useIsScrolled(enabled: boolean) {
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const update = () => setIsScrolled(window.scrollY > 8);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [enabled]);
+
+  return enabled && isScrolled;
 }
 
 export { NavbarClient };

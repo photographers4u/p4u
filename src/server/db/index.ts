@@ -14,7 +14,12 @@ import {
   type PhotographerSpecialityDoc,
   type PhotographerUploadDoc,
   type SessionDoc,
+  type SiteEventDoc,
+  type SitePageviewDoc,
+  type SiteSessionDoc,
   type SpecialityDoc,
+  type StaffActivityDoc,
+  type StaffNoteDoc,
   type StudioClientRequestDoc,
   type StudioDataRecordDoc,
   type StudioDeliveryDoc,
@@ -70,9 +75,54 @@ function configureSrvDns() {
   if (servers) dns.setServers(servers);
 }
 
+/**
+ * With driver 7, if the first (automatic) connection attempt fails, for
+ * example because the server started before MongoDB was reachable after a
+ * reboot, sleep or network blip, the client is left closed: every later
+ * operation throws `MongoTopologyClosedError: Topology is closed` until the
+ * process restarts, even once MongoDB is back. An explicit `connect()`
+ * recovers it, so reconnect in the background, with backoff, whenever the
+ * topology closes without `close()` having been called.
+ */
+function keepConnected(mongoClient: MongoClient) {
+  let closedOnPurpose = false;
+  let delay = 500;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const close = mongoClient.close.bind(mongoClient);
+  mongoClient.close = (...args: Parameters<MongoClient["close"]>) => {
+    closedOnPurpose = true;
+    if (timer) clearTimeout(timer);
+    return close(...args);
+  };
+
+  const scheduleReconnect = () => {
+    if (closedOnPurpose || timer) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      try {
+        await mongoClient.connect();
+        delay = 500;
+      } catch (error) {
+        console.error(
+          `[db] MongoDB still unreachable, retrying in ${Math.round(delay / 1000)}s`,
+          error instanceof Error ? error.message : error,
+        );
+        delay = Math.min(delay * 2, 30_000);
+        scheduleReconnect();
+      }
+    }, delay);
+    // Never keep a script alive just to reconnect.
+    timer.unref?.();
+  };
+
+  mongoClient.on("topologyClosed", scheduleReconnect);
+}
+
 if (!global.mongoClient) {
   configureSrvDns();
   global.mongoClient = new MongoClient(connectionString, connectionOptions);
+  keepConnected(global.mongoClient);
 }
 
 export const client: MongoClient = global.mongoClient;
@@ -96,6 +146,8 @@ export const collections = {
     COLLECTIONS.photographerUpload,
   ),
   speciality: db.collection<SpecialityDoc>(COLLECTIONS.speciality),
+  staffActivity: db.collection<StaffActivityDoc>(COLLECTIONS.staffActivity),
+  staffNote: db.collection<StaffNoteDoc>(COLLECTIONS.staffNote),
   notification: db.collection<NotificationDoc>(COLLECTIONS.notification),
   photographerEvent: db.collection<PhotographerEventDoc>(
     COLLECTIONS.photographerEvent,
@@ -121,6 +173,9 @@ export const collections = {
     COLLECTIONS.studioLandingVisit,
   ),
   studioDelivery: db.collection<StudioDeliveryDoc>(COLLECTIONS.studioDelivery),
+  siteSession: db.collection<SiteSessionDoc>(COLLECTIONS.siteSession),
+  sitePageview: db.collection<SitePageviewDoc>(COLLECTIONS.sitePageview),
+  siteEvent: db.collection<SiteEventDoc>(COLLECTIONS.siteEvent),
 };
 
 /**

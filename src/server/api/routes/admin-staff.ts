@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { adminMutationRateLimit } from "@/server/api/lib/rate-limit";
 import {
   type ApiAuthEnv,
   requireAuth,
@@ -13,8 +14,9 @@ import {
 import { createAdminStaffSchema } from "@/zod/schema/admin-staff";
 
 export const adminStaffRouter = new Hono<ApiAuthEnv>()
+  .use("*", adminMutationRateLimit)
   .get("/", requireAuth, async (c) => {
-    const adminUserResult = getAdminUserOrResponse(c);
+    const adminUserResult = getAdminUserOrResponse(c, "staff.view");
 
     if (!adminUserResult.ok) {
       return adminUserResult.response;
@@ -29,7 +31,7 @@ export const adminStaffRouter = new Hono<ApiAuthEnv>()
     requireAuth,
     zValidator("json", createAdminStaffSchema),
     async (c) => {
-      const adminUserResult = getAdminUserOrResponse(c);
+      const adminUserResult = getAdminUserOrResponse(c, "staff.manage");
 
       if (!adminUserResult.ok) {
         return adminUserResult.response;

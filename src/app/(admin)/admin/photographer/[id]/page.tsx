@@ -12,12 +12,15 @@ import {
   MapPin,
   Phone,
   ShieldCheck,
+  Star,
+  UserPlus,
   UserRound,
   Video,
 } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { AdminImpersonateButton } from "@/components/admin/admin-impersonate-button";
 import { AdminPhotographerAvatarSection } from "@/components/admin/admin-photographer-avatar-section";
 import { AdminPhotographerContactSection } from "@/components/admin/admin-photographer-contact-section";
@@ -28,6 +31,12 @@ import {
 import { AdminPhotographerPortfolioSection } from "@/components/admin/admin-photographer-portfolio-section";
 import { AdminPhotographerProfileSection } from "@/components/admin/admin-photographer-profile-section";
 import { AdminPhotographerSpecialitiesSection } from "@/components/admin/admin-photographer-specialities-section";
+import {
+  PhotographerHealthPanel,
+  PhotographerHealthPanelSkeleton,
+} from "@/components/admin/photographers/photographer-health-panel";
+import { StaffNotes } from "@/components/admin/photographers/staff-notes";
+import { StaffActivityFeed } from "@/components/admin/staff/staff-activity-feed";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { AdminPhotographerFeatureToggle } from "@/components/review-workflow/admin-photographer-feature-toggle";
 import { AdminPhotographerReviewActions } from "@/components/review-workflow/admin-photographer-review-actions";
@@ -40,6 +49,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { hasAdminPermission } from "@/lib/admin-permissions";
 import { getAdminPhotographersReturnToPath } from "@/lib/admin-photographer-list";
 import {
   formatPhotographerCountry,
@@ -48,9 +58,11 @@ import {
 } from "@/lib/photographer-presentation";
 import { getAllowedPhotographerReviewStatuses } from "@/lib/photographer-status";
 import { getAdminAuthSession } from "@/server/auth/session";
+import { staffNoteDal } from "@/server/db/dal/staff-note";
 import { NotFoundError } from "@/server/db/helpers/errors";
 import { getAdminPhotographerEntryById } from "@/server/services/photographer";
 import { getSpecialityFormOptions } from "@/server/services/speciality";
+import { getPhotographerStaffHistory } from "@/server/services/staff-activity";
 import { ONBOARDING_STEPS } from "@/zod/helpers";
 
 const adminDateFormatter = new Intl.DateTimeFormat("en", {
@@ -89,7 +101,7 @@ function DetailField({
   icon?: LucideIcon;
 }) {
   return (
-    <div className="rounded-2xl border border-border/60 bg-muted/15 p-4">
+    <div className="rounded-lg border border-border/60 bg-muted/15 p-4">
       <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
         {Icon ? <Icon className="size-3.5 shrink-0" /> : null}
         <p>{label}</p>
@@ -122,16 +134,30 @@ export default async function AdminPhotographerDetailPage({
   );
   const requestHeaders = await headers();
   const session = await getAdminAuthSession({ headers: requestHeaders });
-  const canImpersonate = session.user.role === "admin";
+  const canImpersonate = hasAdminPermission(
+    session.user.role,
+    "photographer.impersonate",
+  );
   const forwardedProto = requestHeaders.get("x-forwarded-proto") ?? "https";
   const forwardedHost =
     requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
 
   try {
-    const [entry, availableSpecialities] = await Promise.all([
-      getAdminPhotographerEntryById(id),
-      getSpecialityFormOptions(),
-    ]);
+    const [entry, availableSpecialities, staffHistory, staffNotes] =
+      await Promise.all([
+        getAdminPhotographerEntryById(id),
+        getSpecialityFormOptions(),
+        getPhotographerStaffHistory(id),
+        staffNoteDal.listByPhotographer(id),
+      ]);
+    // History is newest first: findLast() is the original onboarding and
+    // find() the most recent time it was featured.
+    const onboardedBy = staffHistory.findLast(
+      (event) => event.action === "photographer_created",
+    );
+    const featuredBy = entry.isFeatured
+      ? staffHistory.find((event) => event.action === "photographer_featured")
+      : undefined;
     const allowedTransitions = getAllowedPhotographerReviewStatuses(entry);
     const hasReviewActions = allowedTransitions.length > 0;
     const status = getPhotographerStatusViewModel(entry);
@@ -146,10 +172,10 @@ export default async function AdminPhotographerDetailPage({
     return (
       <AdminPhotographerEditModeProvider>
         <div className="space-y-8">
-          <section className="rounded-[2rem] border border-border/70 bg-[linear-gradient(135deg,rgba(248,250,252,0.92),rgba(255,255,255,1))] p-6 shadow-sm sm:p-8">
+          <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
             <div className="flex flex-wrap items-center gap-3">
               <Button asChild variant="outline" size="sm">
-                <Link href={returnTo}>Back to queue</Link>
+                <Link href={returnTo}>← All photographers</Link>
               </Button>
               <Badge variant={status.badgeVariant}>{status.label}</Badge>
               <Badge variant={entry.isPublished ? "secondary" : "outline"}>
@@ -187,7 +213,7 @@ export default async function AdminPhotographerDetailPage({
                     Photographer Review
                   </p>
                   <div className="space-y-2">
-                    <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+                    <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
                       {entry.name ?? "Untitled photographer profile"}
                     </h1>
                     <p className="max-w-3xl text-sm leading-7 text-muted-foreground sm:text-base">
@@ -218,6 +244,13 @@ export default async function AdminPhotographerDetailPage({
               </div>
             </div>
           </section>
+
+          <Suspense fallback={<PhotographerHealthPanelSkeleton />}>
+            <PhotographerHealthPanel
+              photographerId={entry.id}
+              isPublished={entry.isPublished}
+            />
+          </Suspense>
 
           <div className="grid gap-8 xl:grid-cols-[minmax(0,1.55fr)_360px]">
             <div className="space-y-6">
@@ -293,9 +326,9 @@ export default async function AdminPhotographerDetailPage({
                 description="Take the next valid review action for this photographer."
               >
                 <div className="space-y-4">
-                  <div className="rounded-[1.5rem] border border-border/60 bg-muted/15 p-4">
+                  <div className="rounded-lg border border-border/60 bg-muted/15 p-4">
                     <div className="flex items-start gap-3">
-                      <div className="rounded-2xl bg-background p-2 shadow-sm">
+                      <div className="rounded-lg bg-background p-2 shadow-sm">
                         <ShieldCheck className="size-4 text-foreground" />
                       </div>
                       <div>
@@ -335,6 +368,55 @@ export default async function AdminPhotographerDetailPage({
                   size="default"
                   className="w-full"
                 />
+              </SectionCard>
+
+              <SectionCard
+                title="Internal notes"
+                description="Call outcomes and context for the team. The photographer never sees these."
+              >
+                <StaffNotes
+                  photographerId={entry.id}
+                  notes={staffNotes}
+                  canWrite={hasAdminPermission(
+                    session.user.role,
+                    "photographer.edit",
+                  )}
+                />
+              </SectionCard>
+
+              <SectionCard
+                title="Staff history"
+                description="Who onboarded, reviewed, featured and edited this profile, and when."
+              >
+                <div className="grid gap-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                    <DetailField
+                      icon={UserPlus}
+                      label="Onboarded by"
+                      value={
+                        onboardedBy
+                          ? `${onboardedBy.actorName} · ${adminDateFormatter.format(onboardedBy.createdAt)}`
+                          : "Self sign-up or not recorded"
+                      }
+                    />
+                    <DetailField
+                      icon={Star}
+                      label="Featured by"
+                      value={
+                        featuredBy
+                          ? `${featuredBy.actorName} · ${adminDateFormatter.format(featuredBy.createdAt)}`
+                          : entry.isFeatured
+                            ? "Featured before tracking started"
+                            : "Not featured"
+                      }
+                    />
+                  </div>
+                  <StaffActivityFeed
+                    entries={staffHistory}
+                    hide="photographer"
+                    emptyText="No staff actions recorded on this profile yet"
+                  />
+                </div>
               </SectionCard>
 
               <SectionCard
@@ -383,7 +465,7 @@ export default async function AdminPhotographerDetailPage({
 
               <Card className="border border-border/70 shadow-sm">
                 <CardContent className="grid gap-3 p-5">
-                  <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/10 p-3">
                     <Mail className="size-4 text-muted-foreground" />
                     <div>
                       <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
@@ -394,7 +476,7 @@ export default async function AdminPhotographerDetailPage({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/10 p-3">
                     <Phone className="size-4 text-muted-foreground" />
                     <div>
                       <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
@@ -405,7 +487,7 @@ export default async function AdminPhotographerDetailPage({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/10 p-3">
                     <MapPin className="size-4 text-muted-foreground" />
                     <div>
                       <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
@@ -414,7 +496,7 @@ export default async function AdminPhotographerDetailPage({
                       <p className="text-sm text-foreground">{location}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/10 p-3">
                     <CalendarDays className="size-4 text-muted-foreground" />
                     <div>
                       <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
@@ -425,7 +507,7 @@ export default async function AdminPhotographerDetailPage({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/10 p-3">
                     <Video className="size-4 text-muted-foreground" />
                     <div>
                       <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
@@ -437,7 +519,7 @@ export default async function AdminPhotographerDetailPage({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/10 p-3">
                     <CircleDashed className="size-4 text-muted-foreground" />
                     <div>
                       <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">

@@ -3,9 +3,11 @@
 import {
   Building2,
   Camera,
-  Fan,
+  Globe,
+  Inbox,
   LayoutDashboard,
   MousePointerClick,
+  Trophy,
   UserRound,
   Users,
 } from "lucide-react";
@@ -25,16 +27,31 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { siteConfig } from "@/config/site";
+import {
+  type AdminPermission,
+  hasAdminPermission,
+} from "@/lib/admin-permissions";
 import type { AuthClientUser } from "@/lib/auth-client";
 import { NavMain } from "./nav-main";
 
-const overviewGroup = {
-  label: "Overview",
+const dashboardItem = {
+  title: "Dashboard",
+  url: "/admin" as Route,
+  // Every admin page lives under /admin, so only highlight the
+  // dashboard on its own page.
+  exact: true,
+  icon: LayoutDashboard,
+};
+
+// All analytics in one group: acquisition (traffic), demand (engagement)
+// and the studio CRM.
+const insightsGroup = {
+  label: "Insights",
   items: [
     {
-      title: "Dashboard",
-      url: "/admin" as Route,
-      icon: LayoutDashboard,
+      title: "Website traffic",
+      url: "/admin/traffic" as Route,
+      icon: Globe,
     },
     {
       title: "Engagement",
@@ -57,6 +74,11 @@ const photographersGroup = {
       url: "/admin/photographers" as Route,
       icon: Camera,
     },
+    {
+      title: "Studios",
+      url: "/admin/studios" as Route,
+      icon: Building2,
+    },
   ],
 };
 
@@ -76,6 +98,15 @@ const teamGroup = {
   ],
 };
 
+// Items the signed-in role lacks the permission for are hidden; every page
+// and API enforces the same permission server-side.
+const teamPerformanceItem = {
+  title: "Team performance",
+  url: "/admin/performance" as Route,
+  icon: Trophy,
+  permission: "staff.view_performance" as AdminPermission,
+};
+
 const roleLabels: Record<string, string> = {
   admin: "Admin",
   sales: "Sales",
@@ -83,11 +114,31 @@ const roleLabels: Record<string, string> = {
 
 export function AdminSidebar({
   user,
+  reviewQueueCount,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   user: AuthClientUser;
+  /** Profiles waiting on a staff decision (submitted + pending verification). */
+  reviewQueueCount: number;
 }) {
   const { isMobile, setOpenMobile } = useSidebar();
+  const overviewItems = hasAdminPermission(user.role, "photographer.review")
+    ? [
+        dashboardItem,
+        {
+          title: "Review queue",
+          url: "/admin/review" as Route,
+          icon: Inbox,
+          badge: reviewQueueCount,
+        },
+      ]
+    : [dashboardItem];
+  const visibleTeamItems = [
+    ...(hasAdminPermission(user.role, teamPerformanceItem.permission)
+      ? [teamPerformanceItem]
+      : []),
+    ...teamGroup.items,
+  ];
 
   const handleNavigate = () => {
     if (isMobile) {
@@ -106,7 +157,8 @@ export function AdminSidebar({
                 onClick={handleNavigate}
                 className="flex items-center gap-2"
               >
-                <Fan className="size-5 animate-spin" />
+                {/* biome-ignore lint/performance/noImgElement: tiny static logo */}
+                <img src="/logo-192.png" alt="" className="size-6 shrink-0" />
                 <span className="text-base font-semibold">
                   {siteConfig.name} Admin
                 </span>
@@ -117,12 +169,15 @@ export function AdminSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        <NavMain label={overviewGroup.label} items={overviewGroup.items} />
+        <NavMain label="Work" items={overviewItems} />
+        {hasAdminPermission(user.role, "analytics.view") ? (
+          <NavMain label={insightsGroup.label} items={insightsGroup.items} />
+        ) : null}
         <NavMain
           label={photographersGroup.label}
           items={photographersGroup.items}
         />
-        <NavMain label={teamGroup.label} items={teamGroup.items} />
+        <NavMain label={teamGroup.label} items={visibleTeamItems} />
       </SidebarContent>
 
       <SidebarFooter>

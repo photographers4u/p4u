@@ -7,6 +7,7 @@ import { getAuthSession } from "@/server/auth/session";
 import { photographerController } from "@/server/db/controller/photographer";
 import { photographerContactController } from "@/server/db/controller/photographer-contact";
 import { photographerDal } from "@/server/db/dal/photographer";
+import type { StaffActor } from "@/server/db/dal/staff-activity";
 import { NotFoundError } from "@/server/db/helpers/errors";
 import type {
   PhotographerContact,
@@ -32,8 +33,8 @@ import {
   DEFAULT_ADMIN_PHOTOGRAPHER_LIST_ONBOARDING_STEP,
   DEFAULT_ADMIN_PHOTOGRAPHER_LIST_SORT,
   DEFAULT_ADMIN_PHOTOGRAPHER_LIST_STATUS,
-  photographerSchema,
   PHOTOGRAPHER_STALE_THRESHOLD_DAYS,
+  photographerSchema,
 } from "@/zod/schema/photographer";
 export {
   DEFAULT_ADMIN_PHOTOGRAPHER_LIST_CITY,
@@ -238,8 +239,9 @@ export async function getPublicFeaturedPhotographers(): Promise<
 export async function setPhotographerFeaturedById(
   id: string,
   isFeatured: boolean,
+  actor: StaffActor,
 ) {
-  return photographerController.setPhotographerFeatured(id, isFeatured);
+  return photographerController.setPhotographerFeatured(id, isFeatured, actor);
 }
 
 export async function getAdminPhotographerEntriesPage(filters?: {
@@ -252,6 +254,7 @@ export async function getAdminPhotographerEntriesPage(filters?: {
   createdFrom?: Date;
   createdTo?: Date;
   stale?: boolean;
+  photographerIds?: string[];
 }): Promise<AdminPhotographerEntriesPage> {
   return photographerController.getAdminPhotographerEntriesPage(filters);
 }
@@ -378,10 +381,10 @@ export async function savePhotographerContactByUserId(
 
 export async function reviewPhotographerById(
   id: string,
-  reviewerId: string,
+  reviewer: StaffActor,
   input: ReviewPhotographerInput,
 ) {
-  return photographerController.reviewPhotographer(id, reviewerId, input);
+  return photographerController.reviewPhotographer(id, reviewer, input);
 }
 
 export async function deletePhotographerByUserId(userId: string) {

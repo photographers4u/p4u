@@ -1,12 +1,13 @@
 import "server-only";
 
 import type { AdminDashboardRange } from "@/lib/admin-dashboard-range";
-import type { DashboardTimeBucket } from "@/server/db/helpers/date-bucket";
 import { bookmarkDal } from "@/server/db/dal/bookmark";
 import { photographerDal } from "@/server/db/dal/photographer";
 import { photographerSpecialityDal } from "@/server/db/dal/photographer-speciality";
 import { photographerUploadDal } from "@/server/db/dal/photographer-upload";
 import { userDal } from "@/server/db/dal/user";
+import type { DashboardTimeBucket } from "@/server/db/helpers/date-bucket";
+import { cacheAdminMetrics } from "@/server/lib/admin-metrics-cache";
 import { listAdminStaff } from "@/server/services/admin-staff";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -15,7 +16,7 @@ const RECENT_LIST_LIMIT = 6;
 const TOP_CITIES_LIMIT = 6;
 const TOP_SPECIALITIES_LIMIT = 6;
 
-function resolveRangeWindow(range: AdminDashboardRange): {
+export function resolveRangeWindow(range: AdminDashboardRange): {
   since: Date;
   bucket: DashboardTimeBucket;
 } {
@@ -52,7 +53,7 @@ async function runInBatches<T extends readonly (() => Promise<unknown>)[]>(
   return results as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
 }
 
-export async function getAdminDashboardOverview(range: AdminDashboardRange) {
+async function loadAdminDashboardOverview(range: AdminDashboardRange) {
   const { since, bucket } = resolveRangeWindow(range);
 
   const [
@@ -75,7 +76,8 @@ export async function getAdminDashboardOverview(range: AdminDashboardRange) {
       () => photographerDal.getStatusCounts(),
       () => photographerDal.getCityCounts(TOP_CITIES_LIMIT),
       () => photographerDal.getOnboardingStepCounts(),
-      () => photographerSpecialityDal.getTopSpecialities(TOP_SPECIALITIES_LIMIT),
+      () =>
+        photographerSpecialityDal.getTopSpecialities(TOP_SPECIALITIES_LIMIT),
       () => photographerDal.getSignupSeries({ bucket, since }),
       () => userDal.getSignupSeries({ bucket, since }),
       () => photographerDal.getRecentlyReviewed(RECENT_LIST_LIMIT),
@@ -112,3 +114,9 @@ export async function getAdminDashboardOverview(range: AdminDashboardRange) {
 export type AdminDashboardOverview = Awaited<
   ReturnType<typeof getAdminDashboardOverview>
 >;
+
+/** Cached for a few minutes; staff actions clear it (admin-metrics-cache). */
+export const getAdminDashboardOverview = cacheAdminMetrics(
+  "dashboard-overview",
+  loadAdminDashboardOverview,
+);

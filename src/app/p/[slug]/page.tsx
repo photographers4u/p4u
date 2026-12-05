@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ProfileViewBeacon } from "@/components/analytics/profile-view-beacon";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { ContactActionButton } from "@/components/contact-action-button";
 import { Footer } from "@/components/footer";
@@ -32,6 +33,7 @@ import {
 } from "@/lib/photographer-share";
 import { cn } from "@/lib/utils";
 import { getYouTubeVideoEmbedUrl } from "@/lib/video-embeds";
+import { isBotUserAgent } from "@/server/analytics/device";
 import { getAuthSession } from "@/server/auth/session";
 import { NotFoundError } from "@/server/db/helpers/errors";
 import { hasBookmarkByUserId } from "@/server/services/bookmark";
@@ -193,7 +195,18 @@ export default async function PublicPhotographerPage({
 
     const isOwnProfile = currentPhotographer?.id === photographer.id;
 
-    if (!isOwnProfile && !isPreview) {
+    // Crawlers and link prefetches render the page too; only count people.
+    const isPrefetch =
+      requestHeaders.get("next-router-prefetch") === "1" ||
+      requestHeaders.get("purpose") === "prefetch" ||
+      requestHeaders.get("sec-purpose")?.includes("prefetch") === true;
+    const countsAsView =
+      !isOwnProfile &&
+      !isPreview &&
+      !isPrefetch &&
+      !isBotUserAgent(requestHeaders.get("user-agent"));
+
+    if (countsAsView) {
       void recordProfileView({
         photographerId: photographer.id,
         viewerUserId: session?.user?.id ?? null,
@@ -300,6 +313,9 @@ export default async function PublicPhotographerPage({
         <Navbar session={session} />
         <MobileBottomNav session={session} />
 
+        {countsAsView ? (
+          <ProfileViewBeacon photographerId={photographer.id} />
+        ) : null}
         <BookmarkProvider initialStore={initialBookmarkStore} session={session}>
           {!isOwnProfile ? (
             <div

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { accountRouter } from "./account";
 import { adminPhotographerRouter } from "./admin-photographer";
+import { adminSearchRouter } from "./admin-search";
 import { adminStaffRouter } from "./admin-staff";
 import { bookmarkRouter } from "./bookmark";
 import { notificationRouter } from "./notification";
@@ -9,6 +10,7 @@ import { photographerContactRouter } from "./photographer-contact";
 import { photographerEventRouter } from "./photographer-event";
 import { photographerUploadRouter } from "./photographer-upload";
 import { photographersRouter } from "./photographers";
+import { siteAnalyticsRouter } from "./site-analytics";
 import { specialitiesRouter } from "./specialities";
 import { studioInviteRouter, studioRouter } from "./studio";
 import { deliveryPublicRouter, studioDeliveryRouter } from "./studio-delivery";
@@ -27,6 +29,7 @@ export const routes = new Hono()
   .route("/account", accountRouter)
   .route("/admin/photographers", adminPhotographerRouter)
   .route("/admin/staff", adminStaffRouter)
+  .route("/admin/search", adminSearchRouter)
   .route("/bookmark", bookmarkRouter)
   .route("/notification", notificationRouter)
   .route("/photographer/contact", photographerContactRouter)
@@ -34,6 +37,7 @@ export const routes = new Hono()
   .route("/photographer", photographerRouter)
   .route("/photographer/uploads", photographerUploadRouter)
   .route("/photographers", photographersRouter)
+  .route("/site-analytics", siteAnalyticsRouter)
   .route("/specialities", specialitiesRouter)
   .route("/studio", studioRouter)
   .route("/studio/finance", studioFinanceRouter)
