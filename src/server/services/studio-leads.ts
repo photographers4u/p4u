@@ -1,11 +1,14 @@
 import "server-only";
 
+import { env } from "@/lib/env";
 import {
   addDays,
   DEFAULT_LANDING_PAGE,
   dateKeyToDate,
   dateToKey,
+  formatDay,
   resolveTrackingSource,
+  shootTypeLabels,
   slugifyLanding,
   todayKey,
 } from "@/lib/studio";
@@ -18,11 +21,14 @@ import {
 } from "@/server/db/helpers/errors";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioLandingPage } from "@/server/db/schema";
-import { createNotification } from "@/server/services/notification";
 import {
   ensureStudioForPhotographer,
   requireStudio,
 } from "@/server/services/studio";
+import {
+  notifyClient,
+  notifyStudioOwner,
+} from "@/server/services/studio-notify";
 import type {
   EnquiryChannel,
   EnquirySource,
@@ -262,20 +268,93 @@ async function createLead(
     campaign: lead.campaign,
   });
 
-  try {
-    await createNotification({
-      userId: studio.ownerId,
-      type: "enquiry_received",
-      title: `New enquiry from ${input.name}`,
-      body: CHANNEL_NOTIFICATION_BODY[lead.channel],
-      link: "/studio/enquiries",
-    });
-  } catch (error) {
-    // A missed notification must never lose the lead itself.
-    console.error("[studio-leads] notification failed", error);
-  }
-
+  // Best-effort; a missed notification must never lose the lead itself.
+  await sendLeadAlerts(studio.id, input, lead.channel);
   return enquiry;
+}
+
+/**
+ * Tells the studio about a new lead (in-app, WhatsApp, email) and, for form
+ * enquiries, confirms to the client that it arrived.
+ */
+async function sendLeadAlerts(
+  studioId: string,
+  input: PublicEnquiryInput,
+  channel: EnquiryChannel,
+) {
+  const studio = await collections.studio.findOne(
+    { _id: studioId },
+    { projection: { name: 1 } },
+  );
+  const studioName = studio?.name ?? "the studio";
+  const shoot = input.shootType
+    ? shootTypeLabels[input.shootType].toLowerCase()
+    : "a shoot";
+  const date = input.eventDate
+    ? formatDay(input.eventDate, "long")
+    : "a date to be decided";
+  const enquiriesUrl = `${env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}/studio/enquiries`;
+
+  await Promise.all([
+    notifyStudioOwner(
+      studioId,
+      {
+        type: "enquiry_received",
+        title: `New enquiry from ${input.name}`,
+        body: CHANNEL_NOTIFICATION_BODY[channel],
+        link: "/studio/enquiries",
+      },
+      {
+        whatsapp: {
+          template: "newEnquiry",
+          variables: [input.name, shoot, date, input.phone],
+        },
+        email: {
+          subject: `New enquiry from ${input.name}`,
+          preview: `${input.name} wants to book you for ${shoot}`,
+          heading: "You have a new enquiry",
+          lines: [
+            `${input.name} wants to book you for ${shoot} on ${date}.`,
+            [
+              `Phone: ${input.phone}`,
+              input.email ? `Email: ${input.email}` : null,
+              input.venue ? `Venue: ${input.venue}` : null,
+              input.budget
+                ? `Budget: ₹${input.budget.toLocaleString("en-IN")}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join("\n"),
+            input.message ? `“${input.message}”` : null,
+            CHANNEL_NOTIFICATION_BODY[channel],
+          ].filter((line): line is string => Boolean(line)),
+          cta: { label: "Open enquiries", url: enquiriesUrl },
+          footnote: "Leads that hear back within an hour book far more often.",
+        },
+      },
+    ),
+    channel === "p4u_call"
+      ? null
+      : notifyClient(
+          { phone: input.phone, email: input.email },
+          {
+            whatsapp: {
+              template: "enquiryReceived",
+              variables: [input.name, studioName],
+            },
+            email: {
+              subject: `Your enquiry reached ${studioName}`,
+              preview: `${studioName} has your enquiry`,
+              heading: "Your enquiry is on its way",
+              lines: [
+                `Hi ${input.name},`,
+                `${studioName} has received your enquiry for ${shoot} on ${date}. They'll get back to you soon.`,
+              ],
+              footnote: "Sent by Photographers4U on behalf of the studio.",
+            },
+          },
+        ),
+  ]);
 }
 
 export async function submitLandingEnquiry(

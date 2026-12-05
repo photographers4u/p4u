@@ -14,6 +14,7 @@ import type {
   ContractTemplateInput,
   CustomService,
   InvoiceSettings,
+  NotifySettingsInput,
   PaymentSettingsInput,
   StudioPackage,
   StudioServicesInput,
@@ -298,5 +299,17 @@ export async function saveContractTemplate(
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { contractTemplate: input.sections, updatedAt: new Date() } },
+  );
+}
+
+/** Settings -> Workspace: which channels client-activity alerts use. */
+export async function saveNotifySettings(
+  userId: string,
+  input: NotifySettingsInput,
+) {
+  const studio = await requireStudio(userId);
+  await collections.studio.updateOne(
+    { _id: studio.id },
+    { $set: { notifyOn: input, updatedAt: new Date() } },
   );
 }

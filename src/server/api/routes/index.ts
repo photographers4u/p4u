@@ -4,6 +4,7 @@ import { adminPhotographerRouter } from "./admin-photographer";
 import { adminSearchRouter } from "./admin-search";
 import { adminStaffRouter } from "./admin-staff";
 import { bookmarkRouter } from "./bookmark";
+import { internalRouter } from "./internal";
 import { notificationRouter } from "./notification";
 import { photographerRouter } from "./photographer";
 import { photographerContactRouter } from "./photographer-contact";
@@ -50,6 +51,7 @@ export const routes = new Hono()
   .route("/studio-public/d", deliveryPublicRouter)
   .route("/studio-public", studioPublicRouter)
   .route("/studio-invites", studioInviteRouter)
-  .route("/verification", verificationRouter);
+  .route("/verification", verificationRouter)
+  .route("/internal", internalRouter);
 
 export type RoutesType = typeof routes;

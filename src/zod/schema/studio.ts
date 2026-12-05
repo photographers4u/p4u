@@ -992,3 +992,10 @@ export const contractTemplateInputSchema = z.object({
 });
 
 export type ContractTemplateInput = z.infer<typeof contractTemplateInputSchema>;
+
+export const notifySettingsInputSchema = z.object({
+  whatsapp: z.boolean(),
+  email: z.boolean(),
+});
+
+export type NotifySettingsInput = z.infer<typeof notifySettingsInputSchema>;

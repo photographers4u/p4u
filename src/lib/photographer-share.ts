@@ -1,4 +1,5 @@
 import { siteConfig } from "@/config/site";
+import { isOwnMediaUrl, mediaVariantUrl } from "@/lib/media-url";
 import { formatPhotographerCountry } from "@/lib/photographer-presentation";
 
 type ShareablePhotographer = {
@@ -115,11 +116,15 @@ export function buildPhotographerShareDescription(
   return truncateAtWord(parts.join(" "), maxLength);
 }
 
-// ImageKit can resize and re-encode on the fly; other hosts are returned as-is.
+// ImageKit can resize and re-encode on the fly; our GCS images have a 640px
+// copy stored next to them (big enough for every preview size we use).
+// Other hosts are returned as-is.
 export function getResizedImageUrl(
   url: string,
   { width, height }: { width: number; height: number },
 ) {
+  if (isOwnMediaUrl(url)) return mediaVariantUrl(url);
+
   try {
     const parsed = new URL(url);
 

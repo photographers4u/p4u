@@ -10,6 +10,7 @@
     "format": "biome format --write",
     "db:indexes": "tsx scripts/ensure-indexes.ts",
     "geoip:update": "tsx scripts/download-geoip.ts",
+    "media:migrate": "tsx scripts/migrate-imagekit-to-gcs.ts",
     "db:migrate:from-postgres": "tsx scripts/migrate-postgres-to-mongo.ts",
     "db:seed:speciality": "tsx scripts/seed-speciality.ts",
     "db:up": "docker compose up -d",
@@ -18,6 +19,7 @@
     "typecheck": "next typegen && tsc --project tsconfig.json --noEmit --incremental false"
   },
   "dependencies": {
+    "@google-cloud/storage": "^7.22.0",
     "@hono/zod-validator": "^0.7.6",
     "@hookform/resolvers": "^5.2.2",
     "@react-email/components": "1.0.11",

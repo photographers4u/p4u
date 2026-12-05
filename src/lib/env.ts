@@ -7,7 +7,22 @@ export const env = createEnv({
     BETTER_AUTH_SECRET: z.string().min(1),
     IMAGEKIT_PRIVATE_KEY: z.string().min(1).optional(),
     IMAGEKIT_PUBLIC_KEY: z.string().min(1).optional(),
+    // Where new uploads go. ImageKit until the GCS bucket is set up; existing
+    // ImageKit URLs keep working until scripts/migrate-imagekit-to-gcs.ts runs.
+    STORAGE_PROVIDER: z.enum(["imagekit", "gcs"]).default("imagekit"),
+    GCP_PROJECT_ID: z.string().min(1).optional(),
+    // Service-account key JSON, base64-encoded (Hostinger isn't on GCP).
+    GCP_SA_KEY_B64: z.string().min(1).optional(),
+    // Public-read bucket: avatars, portfolio, covers, quote documents.
+    GCS_PUBLIC_BUCKET: z.string().min(1).optional(),
+    // Private bucket: Contact Sheet originals/edits, read via signed URLs.
+    GCS_PRIVATE_BUCKET: z.string().min(1).optional(),
     RESEND_API_KEY: z.string().min(1),
+    // Shared secret Cloud Scheduler sends to /api/internal/cron/* (header
+    // x-cron-secret). Jobs are disabled while it's unset.
+    CRON_SECRET: z.string().min(24).optional(),
+    // HMAC key the Cloud Run media worker signs its callbacks with.
+    MEDIA_WORKER_SECRET: z.string().min(24).optional(),
     MONGODB_URI: z.string().min(1),
     MONGODB_DB_NAME: z.string().min(1).optional(),
     UPSTASH_REDIS_CACHE_ENABLED: z
@@ -35,12 +50,23 @@ export const env = createEnv({
   },
   client: {
     NEXT_PUBLIC_BASE_URL: z.string().min(1),
+    // Base URL public media is served from: the Cloud CDN domain, or
+    // https://storage.googleapis.com/<GCS_PUBLIC_BUCKET> without a CDN.
+    NEXT_PUBLIC_MEDIA_BASE_URL: z.string().url().optional(),
   },
   runtimeEnv: {
     NODE_ENV: process.env.NODE_ENV,
     IMAGEKIT_PRIVATE_KEY: process.env.IMAGEKIT_PRIVATE_KEY,
     IMAGEKIT_PUBLIC_KEY: process.env.IMAGEKIT_PUBLIC_KEY,
+    STORAGE_PROVIDER: process.env.STORAGE_PROVIDER,
+    GCP_PROJECT_ID: process.env.GCP_PROJECT_ID,
+    GCP_SA_KEY_B64: process.env.GCP_SA_KEY_B64,
+    GCS_PUBLIC_BUCKET: process.env.GCS_PUBLIC_BUCKET,
+    GCS_PRIVATE_BUCKET: process.env.GCS_PRIVATE_BUCKET,
+    NEXT_PUBLIC_MEDIA_BASE_URL: process.env.NEXT_PUBLIC_MEDIA_BASE_URL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
+    CRON_SECRET: process.env.CRON_SECRET,
+    MEDIA_WORKER_SECRET: process.env.MEDIA_WORKER_SECRET,
     MONGODB_URI: process.env.MONGODB_URI,
     MONGODB_DB_NAME: process.env.MONGODB_DB_NAME,
     UPSTASH_REDIS_CACHE_ENABLED: process.env.UPSTASH_REDIS_CACHE_ENABLED,

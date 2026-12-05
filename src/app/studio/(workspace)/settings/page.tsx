@@ -12,6 +12,7 @@ import { AccountForm } from "@/components/forms/account/index";
 import { ChangePasswordForm } from "@/components/forms/change-password";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ContractTemplateEditor } from "@/components/studio/contract-template-editor";
+import { NotificationSettings } from "@/components/studio/notification-settings";
 import { PaymentInvoiceSettings } from "@/components/studio/payment-invoice-settings";
 import { QuoteSettingsForm } from "@/components/studio/quote-settings-form";
 import { StudioSettingsForm } from "@/components/studio/studio-onboarding-form";
@@ -155,6 +156,16 @@ export default async function StudioSettingsPage({
             }}
           />
         </StudioCard>
+      )}
+      {tab === "workspace" && (
+        <div className="mt-4">
+          <NotificationSettings
+            defaults={{
+              whatsapp: studio.notifyOn?.whatsapp !== false,
+              email: studio.notifyOn?.email !== false,
+            }}
+          />
+        </div>
       )}
 
       {tab === "account" && (

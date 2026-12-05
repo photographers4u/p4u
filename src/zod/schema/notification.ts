@@ -19,6 +19,7 @@ export const notificationTypeValues = [
   "quote_responded",
   "client_request",
   "contract_signed",
+  "follow_up_digest",
 ] as const;
 export const notificationTypeSchema = z.enum(notificationTypeValues);
 

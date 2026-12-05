@@ -56,6 +56,7 @@ import { updateProjectContract } from "@/server/services/studio-portal";
 import {
   saveContractTemplate,
   saveInvoiceSettings,
+  saveNotifySettings,
   savePaymentSettings,
   saveStudioPackages,
   saveStudioServices,
@@ -72,6 +73,7 @@ import {
   memberInputSchema,
   memberInviteInputSchema,
   memberInviteResponseSchema,
+  notifySettingsInputSchema,
   p4uPhotographerSearchSchema,
   paymentSettingsInputSchema,
   projectContractInputSchema,
@@ -150,6 +152,14 @@ export const studioRouter = new Hono<ApiAuthEnv>()
   .post("/calendar-feed/reset", async (c) => {
     try {
       return c.json(await resetCalendarFeed(getRequiredUser(c).id), 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/notify-settings", json(notifySettingsInputSchema), async (c) => {
+    try {
+      await saveNotifySettings(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
     } catch (error) {
       return c.json(...fail(error));
     }
