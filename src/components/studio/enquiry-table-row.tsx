@@ -1,23 +1,50 @@
 "use client";
 
-import { ChevronRight, Mail, Phone } from "lucide-react";
+import { CalendarPlus, ChevronRight, Mail, Phone } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
 import type * as React from "react";
 import { useId, useState } from "react";
 import { WhatsAppGlyph } from "@/components/brand-icons";
+import { Button } from "@/components/ui/button";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import {
+  dateToKey,
   enquiryChannelLabels,
   enquirySourceLabels,
+  followUpModeLabels,
+  followUpState,
+  followUpStateLabels,
+  followUpStateStyles,
   formatDay,
   formatInr,
+  formatQuoteNumber,
+  nextFollowUp,
+  quotationStatusLabels,
+  quotationStatusStyles,
   shootTypeLabels,
+  todayKey,
+  whatsappLink,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import type {
   StudioEnquiryRecord,
   StudioMemberRecord,
 } from "@/server/db/dal/studio";
-import { EnquiryRowActions, EnquiryStatusSelect } from "./enquiry-row-actions";
+import type {
+  StudioQuoteSettings,
+  StudioQuoteTemplate,
+} from "@/server/db/schema";
+import {
+  type EnquiryQuoteSummary,
+  EnquiryRowActions,
+  EnquiryStatusSelect,
+} from "./enquiry-row-actions";
+import {
+  DeleteFollowUpButton,
+  FollowUpResultDialog,
+  ScheduleFollowUpDialog,
+} from "./follow-up-dialogs";
 import { Pill, Td } from "./studio-ui";
 
 const COLUMN_COUNT = 9;
@@ -30,12 +57,30 @@ export function EnquiryTableRow({
   enquiry,
   assignedName,
   members,
+  quotes,
+  quoteSettings,
+  quoteTemplates,
+  studioName,
 }: {
   enquiry: StudioEnquiryRecord;
   assignedName: string | null;
   members: Pick<StudioMemberRecord, "id" | "name">[];
+  /** Every quote on this enquiry, newest first. */
+  quotes: EnquiryQuoteSummary[];
+  quoteSettings: StudioQuoteSettings;
+  quoteTemplates: StudioQuoteTemplate[];
+  studioName: string;
 }) {
   const [open, setOpen] = useState(false);
+  const quote = quotes[0] ?? null;
+  const today = todayKey();
+  const pending = nextFollowUp(enquiry.followUps);
+  const pendingState = pending ? followUpState(pending, today) : null;
+  const closed = enquiry.status === "booked" || enquiry.status === "lost";
+  const history = [...(enquiry.followUps ?? [])].sort(
+    (a, b) => b.dueAt.getTime() - a.dueAt.getTime(),
+  );
+  const taken = history.filter((f) => f.status === "done").length;
   const detailsId = useId();
   const phone = normalizePhoneNumber(enquiry.contact);
 
@@ -73,9 +118,11 @@ export function EnquiryTableRow({
           </button>
           {formatDay(enquiry.receivedAt, "short")}
         </Td>
-        <Td className="font-medium text-slate-950">{enquiry.name}</Td>
-        <Td className="whitespace-nowrap text-slate-700 tabular-nums">
-          {phone ? formatPhoneNumber(phone) : enquiry.contact}
+        <Td>
+          <div className="font-medium text-slate-950">{enquiry.name}</div>
+          <div className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+            {phone ? formatPhoneNumber(phone) : enquiry.contact}
+          </div>
         </Td>
         <Td>
           <div>
@@ -107,13 +154,59 @@ export function EnquiryTableRow({
             </div>
           ) : null}
         </Td>
-        <Td className="text-right tabular-nums">{formatInr(enquiry.budget)}</Td>
+        <Td className="text-right tabular-nums">
+          {quote ? (
+            <>
+              <div className="font-medium text-slate-900">
+                {formatInr(quote.total)}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {quotationStatusLabels[quote.status]}
+              </div>
+            </>
+          ) : (
+            <>
+              <div>{formatInr(enquiry.budget)}</div>
+              {enquiry.budget ? (
+                <div className="text-xs text-muted-foreground">budget</div>
+              ) : null}
+            </>
+          )}
+        </Td>
+        <Td className="whitespace-nowrap">
+          {pending && pendingState ? (
+            <>
+              <Pill className={followUpStateStyles[pendingState]}>
+                {pendingState === "upcoming"
+                  ? formatDay(pending.dueAt, "short")
+                  : pendingState === "overdue"
+                    ? `Overdue · ${formatDay(pending.dueAt, "short")}`
+                    : "Today"}
+              </Pill>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {followUpModeLabels[pending.mode]}
+                {taken > 0 && ` · ${taken} done`}
+              </div>
+            </>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              {taken > 0 ? `${taken} done` : closed ? "—" : "None set"}
+            </span>
+          )}
+        </Td>
         <Td className="text-muted-foreground">{assignedName ?? "—"}</Td>
         <Td>
           <EnquiryStatusSelect enquiry={enquiry} />
         </Td>
         <Td>
-          <EnquiryRowActions enquiry={enquiry} members={members} />
+          <EnquiryRowActions
+            enquiry={enquiry}
+            members={members}
+            quote={quote}
+            quoteSettings={quoteSettings}
+            quoteTemplates={quoteTemplates}
+            studioName={studioName}
+          />
         </Td>
       </tr>
 
@@ -153,6 +246,140 @@ export function EnquiryTableRow({
                   <span className="whitespace-pre-wrap">{enquiry.notes}</span>
                 ) : null}
               </Detail>
+
+              {quotes.length > 0 && (
+                <div className="sm:col-span-2 lg:col-span-4">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                    Quotes sent ({quotes.length})
+                  </p>
+                  <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                    {quotes.map((row, index) => (
+                      <li
+                        key={row.id}
+                        className={cn(
+                          "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm",
+                          index > 0 && "text-muted-foreground",
+                        )}
+                      >
+                        <Link
+                          href={`/studio/quotations/${row.id}` as Route}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {formatQuoteNumber(row.number)}
+                        </Link>
+                        <span>
+                          {row.revision > 1
+                            ? `Revision ${row.revision}`
+                            : "First quote"}
+                        </span>
+                        <span className="tabular-nums font-medium text-slate-900">
+                          {formatInr(row.total)}
+                        </span>
+                        <span>{formatDay(row.createdAt, "short")}</span>
+                        <Pill
+                          className={
+                            index === 0
+                              ? quotationStatusStyles[row.status]
+                              : "bg-slate-100 text-slate-500 ring-slate-500/10"
+                          }
+                        >
+                          {index === 0
+                            ? quotationStatusLabels[row.status]
+                            : "Replaced"}
+                        </Pill>
+                        {index === 0 && phone && (
+                          <a
+                            href={whatsappLink(
+                              phone,
+                              `Hi ${enquiry.name}, here's your ${row.revision > 1 ? "revised " : ""}quotation from ${studioName}: ${typeof window === "undefined" ? "" : window.location.origin}/q/${row.token}`,
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                          >
+                            <WhatsAppGlyph className="size-3.5" />
+                            Resend
+                          </a>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="sm:col-span-2 lg:col-span-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                    Follow-ups
+                  </p>
+                  {!closed && (
+                    <ScheduleFollowUpDialog
+                      enquiryId={enquiry.id}
+                      clientName={enquiry.name}
+                      trigger={
+                        <Button variant="ghost" size="sm" className="h-7">
+                          <CalendarPlus />
+                          Schedule
+                        </Button>
+                      }
+                    />
+                  )}
+                </div>
+                {history.length === 0 ? (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    No follow-ups yet.
+                  </p>
+                ) : (
+                  <ol className="mt-2 space-y-2 border-l border-slate-200 pl-4">
+                    {history.map((followUp) => {
+                      const state = followUpState(followUp, today);
+                      return (
+                        <li key={followUp.id} className="relative text-sm">
+                          <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-white bg-slate-300" />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-slate-900">
+                              {formatDay(dateToKey(followUp.dueAt), "weekday")}
+                              {followUp.time && ` · ${followUp.time}`}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {followUpModeLabels[followUp.mode]}
+                            </span>
+                            <Pill className={followUpStateStyles[state]}>
+                              {followUpStateLabels[state]}
+                            </Pill>
+                            {followUp.status === "scheduled" && (
+                              <FollowUpResultDialog
+                                enquiryId={enquiry.id}
+                                clientName={enquiry.name}
+                                followUp={followUp}
+                                trigger={
+                                  <Button variant="outline" size="xs">
+                                    Log result
+                                  </Button>
+                                }
+                              />
+                            )}
+                            <DeleteFollowUpButton
+                              enquiryId={enquiry.id}
+                              followUpId={followUp.id}
+                            />
+                          </div>
+                          {followUp.note && (
+                            <p className="text-muted-foreground">
+                              {followUp.note}
+                            </p>
+                          )}
+                          {followUp.outcome && (
+                            <p className="whitespace-pre-wrap text-slate-700">
+                              → {followUp.outcome}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </div>
 
               {(phone || enquiry.email) && (
                 <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
