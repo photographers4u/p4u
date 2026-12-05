@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
 import {
   dateToKey,
+  isTaskClientVisible,
   taskPriorityLabels,
   taskStatusLabels,
   taskStatusStyles,
@@ -71,6 +72,7 @@ export function TaskSheet({
           priority: readText(data, "priority") as TaskPriority,
           dueDate: readText(data, "dueDate"),
           notes: readText(data, "notes"),
+          clientVisible: data.get("clientVisible") === "on",
         };
         return task
           ? () =>
@@ -150,6 +152,21 @@ export function TaskSheet({
           />
         )}
       </FormField>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="clientVisible"
+          defaultChecked={task ? isTaskClientVisible(task) : true}
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+        />
+        <span>
+          Show on the client portal
+          <span className="block text-xs text-muted-foreground">
+            Clients see the title, status and due date. Leave off for internal
+            jobs.
+          </span>
+        </span>
+      </label>
     </FormSheet>
   );
 }

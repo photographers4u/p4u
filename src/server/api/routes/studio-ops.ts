@@ -6,6 +6,7 @@ import {
   getRequiredUser,
   requireAuth,
 } from "@/server/api/lib/require-auth-middleware";
+import { buildCalendarFeed } from "@/server/services/studio-calendar";
 import {
   recordLandingVisit,
   submitLandingEnquiry,
@@ -62,6 +63,7 @@ import {
   taskStatusInputSchema,
   transactionInputSchema,
 } from "@/zod/schema/studio";
+import { clientIp, rateLimit } from "../lib/rate-limit";
 import { fail, json } from "./studio";
 
 const idParam = zValidator("param", studioIdParamSchema);
@@ -271,13 +273,69 @@ export const studioLandingRouter = new Hono<ApiAuthEnv>()
 
 const slugParam = zValidator("param", landingSlugParamSchema);
 
+// Public endpoints are unauthenticated, so every limit counts per IP.
+const visitLimit = rateLimit({
+  name: "landing-visit",
+  limit: 30,
+  windowSeconds: 600,
+  byIp: true,
+  scope: (c) => c.req.param("slug"),
+});
+const enquiryLimit = rateLimit({
+  name: "public-enquiry",
+  limit: 5,
+  windowSeconds: 600,
+  byIp: true,
+});
+const quoteResponseLimit = rateLimit({
+  name: "quote-respond",
+  limit: 10,
+  windowSeconds: 600,
+  byIp: true,
+});
+const portalUnlockLimit = rateLimit({
+  name: "portal-unlock",
+  limit: 10,
+  windowSeconds: 600,
+  byIp: true,
+});
+const portalWriteLimit = rateLimit({
+  name: "portal-write",
+  limit: 20,
+  windowSeconds: 600,
+  byIp: true,
+  scope: (c) => c.req.param("token"),
+});
+
 /**
  * Client-facing endpoints: secret-token links (quotes, portals) and the
  * public enquiry forms (landing pages, p4u profiles).
  */
 export const studioPublicRouter = new Hono<ApiAuthEnv>()
+  // Calendar apps poll this; the token in the URL is the credential.
+  .get(
+    "/calendar/:file",
+    rateLimit({
+      name: "calendar-feed",
+      limit: 60,
+      windowSeconds: 600,
+      byIp: true,
+    }),
+    async (c) => {
+      const token = c.req.param("file").replace(/\.ics$/, "");
+      if (!/^[a-z0-9]{32}$/.test(token)) return c.text("Not found", 404);
+      const body = await buildCalendarFeed(token);
+      if (!body) return c.text("Not found", 404);
+      return c.body(body, 200, {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Content-Disposition": 'inline; filename="shoots.ics"',
+        "Cache-Control": "private, max-age=300",
+      });
+    },
+  )
   .post(
     "/book/:slug/visit",
+    visitLimit,
     slugParam,
     json(landingVisitInputSchema),
     async (c) => {
@@ -292,6 +350,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
   )
   .post(
     "/book/:slug/enquiries",
+    enquiryLimit,
     slugParam,
     json(publicEnquiryInputSchema),
     async (c) => {
@@ -308,6 +367,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
   )
   .post(
     "/profile/:photographerId/enquiries",
+    enquiryLimit,
     zValidator("param", photographerIdParamSchema),
     json(publicEnquiryInputSchema),
     async (c) => {
@@ -325,6 +385,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
   )
   .post(
     "/quotes/:token/respond",
+    quoteResponseLimit,
     tokenParam,
     json(publicQuoteResponseSchema),
     async (c) => {
@@ -341,6 +402,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
   )
   .post(
     "/portal/:token/requests",
+    portalWriteLimit,
     tokenParam,
     json(publicRequestInputSchema),
     async (c) => {
@@ -359,6 +421,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
   )
   .post(
     "/portal/:token/unlock",
+    portalUnlockLimit,
     tokenParam,
     json(portalUnlockInputSchema),
     async (c) => {
@@ -380,6 +443,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
   )
   .post(
     "/portal/:token/sign",
+    portalWriteLimit,
     tokenParam,
     json(portalSignInputSchema),
     async (c) => {
@@ -389,6 +453,7 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
           token,
           readCookie(c.req.header("cookie"), portalAccessCookieName(token)),
           c.req.valid("json").name,
+          { ip: clientIp(c), userAgent: c.req.header("user-agent") ?? null },
         );
         return c.json({ ok: true }, 200);
       } catch (error) {

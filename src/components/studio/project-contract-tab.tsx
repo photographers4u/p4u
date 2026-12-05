@@ -22,7 +22,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import { formatDay } from "@/lib/studio";
-import { standardContractSections } from "@/lib/studio-contract";
+import {
+  type ContractSection,
+  contractSectionsFor,
+} from "@/lib/studio-contract";
 import { cn } from "@/lib/utils";
 import type { ProjectContractInput } from "@/zod/schema/studio";
 import { ConfirmAction } from "./confirm-action";
@@ -41,6 +44,7 @@ export function ProjectContractTab({
   clientName,
   clientPhone,
   studioName,
+  contractTemplate,
   nextHref,
 }: {
   projectId: string;
@@ -53,6 +57,8 @@ export function ProjectContractTab({
   clientName: string;
   clientPhone: string | null;
   studioName: string;
+  /** The studio's own clauses (Settings -> Contract), if it has any. */
+  contractTemplate: ContractSection[] | null;
   nextHref: string;
 }) {
   const router = useRouter();
@@ -160,7 +166,7 @@ export function ProjectContractTab({
             <ShareLink
               path={`/portal/${token}`}
               phone={clientPhone}
-              message={`Hi ${clientName}! Here's your ${studioName} project portal: schedule, contract, payments and deliverables.${savedPin ? ` Your PIN is ${savedPin}.` : ""}`}
+              message={`Hi ${clientName}! Here's your ${studioName} project portal: schedule, contract, payments and deliverables.${savedPin ? " I'll send your PIN in a separate message." : ""}`}
             />
           ) : (
             <Button
@@ -238,9 +244,26 @@ export function ProjectContractTab({
             )}
             {!pinDirty &&
               (savedPin ? (
-                <span className="flex items-center gap-1 text-xs font-medium text-emerald-600">
-                  <Check className="size-3.5" />
-                  PIN active
+                <span className="flex items-center gap-3">
+                  <span className="flex items-center gap-1 text-xs font-medium text-emerald-600">
+                    <Check className="size-3.5" />
+                    PIN active
+                  </span>
+                  {/* Sent separately from the link, so a forwarded link
+                      alone doesn't open the portal. */}
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-primary hover:underline"
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(
+                          `Your ${studioName} portal PIN is ${savedPin}`,
+                        )
+                        .then(() => toast.success("PIN message copied"))
+                    }
+                  >
+                    Copy PIN message
+                  </button>
                 </span>
               ) : (
                 <span className="text-xs text-muted-foreground">
@@ -315,21 +338,19 @@ export function ProjectContractTab({
         <div className="mt-5 space-y-4 rounded-xl border border-slate-200 p-4">
           <details className="rounded-lg bg-slate-50 px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium text-slate-800">
-              View the standard contract
+              View the contract clauses
             </summary>
             <div className="mt-3 space-y-3 text-sm">
-              {standardContractSections({ studioName, clientName }).map(
-                (section) => (
-                  <div key={section.title}>
-                    <p className="font-medium text-slate-900">
-                      {section.title}
-                    </p>
-                    <p className="mt-0.5 text-muted-foreground">
-                      {section.body}
-                    </p>
-                  </div>
-                ),
-              )}
+              {contractSectionsFor({
+                studioName,
+                clientName,
+                template: contractTemplate,
+              }).map((section) => (
+                <div key={section.title}>
+                  <p className="font-medium text-slate-900">{section.title}</p>
+                  <p className="mt-0.5 text-muted-foreground">{section.body}</p>
+                </div>
+              ))}
             </div>
           </details>
           <div>

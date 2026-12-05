@@ -6,11 +6,13 @@ import {
   DEFAULT_QUOTE_SETTINGS,
   dateKeyToDate,
   dateToKey,
+  formatQuoteNumber,
+  isTaskClientVisible,
   projectGrandTotal,
   quotationTotals,
   todayKey,
 } from "@/lib/studio";
-import { standardContractSections } from "@/lib/studio-contract";
+import { contractSectionsFor } from "@/lib/studio-contract";
 import { collections } from "@/server/db";
 import {
   type StudioRecord,
@@ -37,10 +39,16 @@ import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioQuoteSettings } from "@/server/db/schema";
 import { requireStudio } from "@/server/services/studio";
 import { getLiveDeliveryForProject } from "@/server/services/studio-delivery";
+import { notifyStudioOwner } from "@/server/services/studio-notify";
 import {
   hasPortalAccess,
   requirePortalProject,
 } from "@/server/services/studio-portal";
+import {
+  claimProjectLink,
+  linkToExistingProject,
+  releaseProjectLink,
+} from "@/server/services/studio-project-link";
 import type {
   ClientRequestUpdate,
   DataRecordInput,
@@ -105,7 +113,7 @@ export async function deleteTransaction(userId: string, id: string) {
 
 export async function listTransactions(
   studioId: string,
-  filters: { kind?: TransactionKind; projectId?: string } = {},
+  filters: { kind?: TransactionKind; projectId?: string; limit?: number } = {},
 ) {
   return studioTransactionDal.list(studioId, filters);
 }
@@ -118,7 +126,8 @@ function emptyTotals(): MoneyTotals {
 
 export async function getFinanceOverview(studio: StudioRecord) {
   const [projects, sums] = await Promise.all([
-    studioProjectDal.list(studio.id),
+    // All projects: "balance due" must not depend on a list page size.
+    studioProjectDal.listAll(studio.id),
     studioTransactionDal.totalsByProject(studio.id),
   ]);
 
@@ -244,8 +253,9 @@ function toQuotationFields(input: QuotationInput) {
 export async function listQuotations(
   studioId: string,
   status?: QuotationStatus,
+  limit?: number,
 ) {
-  return studioQuotationDal.list(studioId, status);
+  return studioQuotationDal.list(studioId, status, limit);
 }
 
 export async function getQuotation(userId: string, id: string) {
@@ -287,6 +297,21 @@ export async function updateQuotation(
   input: QuotationInput,
 ) {
   const studio = await requireStudio(userId);
+  const existing = await studioQuotationDal.get(studio.id, id);
+  if (!existing) throw new NotFoundError("Quotation not found.");
+
+  // The client answered against these numbers; changing them now would
+  // silently rewrite what they agreed to on /q/.
+  if (LOCKED_QUOTATION_STATUSES.has(existing.status)) {
+    throw new BadRequestError(
+      "This quote has already been answered. Send a revised quote instead.",
+    );
+  }
+  if (input.enquiryId && input.enquiryId !== existing.enquiryId) {
+    const enquiry = await studioEnquiryDal.get(studio.id, input.enquiryId);
+    if (!enquiry) throw new BadRequestError("That enquiry doesn't exist.");
+  }
+
   const quotation = await studioQuotationDal.update(
     studio.id,
     id,
@@ -297,6 +322,12 @@ export async function updateQuotation(
   return quotation;
 }
 
+const LOCKED_QUOTATION_STATUSES = new Set<QuotationStatus>([
+  "accepted",
+  "declined",
+  "superseded",
+]);
+
 export async function setQuotationStatus(
   userId: string,
   id: string,
@@ -306,6 +337,15 @@ export async function setQuotationStatus(
   const quotation = await studioQuotationDal.update(studio.id, id, { status });
 
   if (!quotation) throw new NotFoundError("Quotation not found.");
+  // Sending a revision closes the older ones so the client can't accept a
+  // stale (often cheaper) quote.
+  if (status === "sent" && quotation.enquiryId) {
+    await studioQuotationDal.supersedeOthers(
+      studio.id,
+      quotation.enquiryId,
+      quotation.id,
+    );
+  }
   return quotation;
 }
 
@@ -323,53 +363,137 @@ export async function convertQuotationToProject(userId: string, id: string) {
   const quotation = await studioQuotationDal.get(studio.id, id);
 
   if (!quotation) throw new NotFoundError("Quotation not found.");
+  return (await projectForQuotation(studio.id, quotation)).project;
+}
 
-  if (quotation.projectId) {
-    const existing = await studioProjectDal.get(studio.id, quotation.projectId);
-    if (existing) return existing;
+type QuotationRecord = NonNullable<
+  Awaited<ReturnType<typeof studioQuotationDal.get>>
+>;
+
+/**
+ * The quotation's project, created exactly once even under double clicks.
+ * If its enquiry already became a project another way, the quote is linked
+ * to that one instead of creating a second.
+ */
+export async function projectForQuotation(
+  studioId: string,
+  quotation: QuotationRecord,
+) {
+  const projectId = newId();
+  const claim = await claimProjectLink(
+    collections.studioQuotation,
+    studioId,
+    quotation.id,
+    projectId,
+  );
+  if (!claim.claimed) {
+    const existing = await studioProjectDal.get(
+      studioId,
+      claim.existingProjectId,
+    );
+    if (!existing) throw new NotFoundError("Project not found.");
+    return { project: existing, created: false };
   }
 
-  const project = await studioProjectDal.create(studio.id, {
-    name: quotation.title,
-    type: quotation.shootType,
-    clientName: quotation.clientName,
-    clientPhone: quotation.clientPhone,
-    clientEmail: quotation.clientEmail,
-    status: "active",
-    contractStatus: quotation.status === "accepted" ? "accepted" : "pending",
-    totalValue: quotationTotals(quotation).total,
-    notes: quotation.items
-      .map((item) => `${item.quantity} × ${item.description}`)
-      .join("\n"),
-    enquiryId: quotation.enquiryId,
-    events: quotation.eventDate
-      ? [
-          {
-            id: newId(),
-            name: "Main event",
-            date: quotation.eventDate,
-            startTime: null,
-            endTime: null,
-            venue: quotation.venue,
-            crewNeeded: 1,
-            crew: [],
-          },
-        ]
-      : [],
-  });
+  let enquiryClaimed = false;
+  const release = async () => {
+    await releaseProjectLink(
+      collections.studioQuotation,
+      studioId,
+      quotation.id,
+      projectId,
+    );
+    if (enquiryClaimed && quotation.enquiryId) {
+      await releaseProjectLink(
+        collections.studioEnquiry,
+        studioId,
+        quotation.enquiryId,
+        projectId,
+      );
+    }
+  };
 
-  await studioQuotationDal.update(studio.id, quotation.id, {
-    projectId: project.id,
-  });
+  try {
+    if (quotation.enquiryId) {
+      const enquiryClaim = await claimProjectLink(
+        collections.studioEnquiry,
+        studioId,
+        quotation.enquiryId,
+        projectId,
+      ).catch((error) => {
+        // A deleted enquiry shouldn't block booking its quote.
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      });
 
-  if (quotation.enquiryId) {
-    await studioEnquiryDal.update(studio.id, quotation.enquiryId, {
-      status: "booked",
-      projectId: project.id,
-    });
+      if (enquiryClaim && !enquiryClaim.claimed) {
+        const existing = await studioProjectDal.get(
+          studioId,
+          enquiryClaim.existingProjectId,
+        );
+        if (existing) {
+          await release();
+          await linkToExistingProject(
+            collections.studioQuotation,
+            studioId,
+            quotation.id,
+            existing.id,
+          );
+          return { project: existing, created: false };
+        }
+      }
+      enquiryClaimed = enquiryClaim?.claimed === true;
+    }
+
+    const project = await studioProjectDal.create(
+      studioId,
+      {
+        name: quotation.title,
+        type: quotation.shootType,
+        clientName: quotation.clientName,
+        clientPhone: quotation.clientPhone,
+        clientEmail: quotation.clientEmail,
+        status: "active",
+        // Accepting a quote isn't signing the contract; that happens on the
+        // client portal.
+        contractStatus: "pending",
+        totalValue: quotationTotals(quotation).total,
+        notes: quotation.items
+          .map((item) => `${item.quantity} × ${item.description}`)
+          .join("\n"),
+        enquiryId: quotation.enquiryId,
+        events: quotation.eventDate
+          ? [
+              {
+                id: newId(),
+                name: "Main event",
+                date: quotation.eventDate,
+                startTime: null,
+                endTime: null,
+                venue: quotation.venue,
+                crewNeeded: 1,
+                crew: [],
+              },
+            ]
+          : [],
+      },
+      projectId,
+    );
+
+    if (enquiryClaimed && quotation.enquiryId) {
+      await studioEnquiryDal.update(studioId, quotation.enquiryId, {
+        status: "booked",
+      });
+      await studioEnquiryDal.clearScheduledFollowUps(
+        studioId,
+        quotation.enquiryId,
+      );
+    }
+    return { project, created: true };
+  } catch (error) {
+    await release();
+    throw error;
   }
-
-  return project;
 }
 
 export async function getPublicQuotation(token: string) {
@@ -433,8 +557,25 @@ export async function respondToQuotation(
   );
 
   if (!updated) {
+    if (quotation.status === "superseded") {
+      throw new BadRequestError(
+        "This quotation has been replaced by a newer one. Use the latest link from your studio.",
+      );
+    }
     throw new ConflictError("You've already responded to this quotation.");
   }
+
+  const verb = {
+    accepted: "accepted",
+    declined: "declined",
+    changes_requested: "asked for changes to",
+  }[status as "accepted" | "declined" | "changes_requested"];
+  await notifyStudioOwner(updated.studioId, {
+    type: "quote_responded",
+    title: `${updated.clientName} ${verb} ${formatQuoteNumber(updated.number)}`,
+    body: response.message ?? updated.title,
+    link: `/studio/quotations/${updated.id}`,
+  });
   return updated;
 }
 
@@ -442,11 +583,21 @@ export async function respondToQuotation(
 // Post production
 // ---------------------------------------------------------------------------
 
-function toTaskFields(input: TaskInput) {
+function toTaskFields(
+  input: TaskInput,
+  existing?: { status: TaskStatus; completedAt: Date | null } | null,
+) {
+  // Editing notes on a finished task must not move its completion date.
+  const completedAt =
+    input.status !== "done"
+      ? null
+      : existing?.status === "done" && existing.completedAt
+        ? existing.completedAt
+        : new Date();
   return {
     ...input,
     dueDate: input.dueDate ? dateKeyToDate(input.dueDate) : null,
-    completedAt: input.status === "done" ? new Date() : null,
+    completedAt,
   };
 }
 
@@ -465,7 +616,13 @@ export async function updateTask(userId: string, id: string, input: TaskInput) {
   const studio = await requireStudio(userId);
   await assertProject(studio.id, input.projectId);
   await assertMember(studio.id, input.assignedTo);
-  const task = await studioTaskDal.update(studio.id, id, toTaskFields(input));
+  const existing = await studioTaskDal.get(studio.id, id);
+  if (!existing) throw new NotFoundError("Task not found.");
+  const task = await studioTaskDal.update(
+    studio.id,
+    id,
+    toTaskFields(input, existing),
+  );
 
   if (!task) throw new NotFoundError("Task not found.");
   return task;
@@ -506,14 +663,31 @@ export async function ensurePortalToken(userId: string, projectId: string) {
   const project = await studioProjectDal.get(studio.id, projectId);
 
   if (!project) throw new NotFoundError("Project not found.");
+
+  // Sharing the portal is what sends the contract.
+  if (
+    project.contractStatus === "pending" &&
+    project.contractVisible !== false
+  ) {
+    await collections.studioProject.updateOne(
+      { _id: projectId, studioId: studio.id, contractStatus: "pending" },
+      { $set: { contractStatus: "sent", updatedAt: new Date() } },
+    );
+  }
   if (project.portalToken) return project.portalToken;
 
-  const token = newToken();
+  // Only set a token if none exists, so two quick clicks can't hand out a
+  // link that the second click immediately invalidates.
   await collections.studioProject.updateOne(
-    { _id: projectId, studioId: studio.id },
-    { $set: { portalToken: token } },
+    { _id: projectId, studioId: studio.id, portalToken: { $in: [null] } },
+    { $set: { portalToken: newToken() } },
   );
-  return token;
+  const saved = await collections.studioProject.findOne(
+    { _id: projectId, studioId: studio.id },
+    { projection: { portalToken: 1 } },
+  );
+  if (!saved?.portalToken) throw new NotFoundError("Project not found.");
+  return saved.portalToken;
 }
 
 /**
@@ -538,13 +712,21 @@ export async function getPortal(token: string, accessCookie?: string) {
 
   const contractVisible = project.contractVisible !== false;
   const signature = project.contractSignature ?? null;
+
+  // The client opened the contract: sent → viewed (never moves backwards).
+  if (contractVisible && project.contractStatus === "sent") {
+    await collections.studioProject.updateOne(
+      { _id: project._id, contractStatus: "sent" },
+      { $set: { contractStatus: "viewed", updatedAt: new Date() } },
+    );
+  }
   const locked =
     contractVisible && project.contractRequireSignature === true && !signature;
 
   const [studio, tasks, requests, deliveryPage] = await Promise.all([
     collections.studio.findOne(
       { _id: project.studioId },
-      { projection: { name: 1, phone: 1 } },
+      { projection: { name: 1, phone: 1, contractTemplate: 1 } },
     ),
     studioTaskDal.list(project.studioId, { projectId: project._id }),
     studioClientRequestDal.list(project.studioId, { projectId: project._id }),
@@ -563,10 +745,14 @@ export async function getPortal(token: string, accessCookie?: string) {
     },
     contract: contractVisible
       ? {
-          sections: standardContractSections({
-            studioName,
-            clientName: project.clientName,
-          }),
+          // A signed contract shows the clauses as they were signed.
+          sections:
+            signature?.sections ??
+            contractSectionsFor({
+              studioName,
+              clientName: project.clientName,
+              template: studio?.contractTemplate,
+            }),
           terms: signature ? signature.terms : (project.contractTerms ?? null),
           requireSignature: project.contractRequireSignature === true,
           signature: signature
@@ -605,13 +791,15 @@ export async function getPortal(token: string, accessCookie?: string) {
         venue: event.venue,
       })),
     },
-    deliverables: (locked ? [] : tasks).map((task) => ({
-      id: task.id,
-      title: task.title,
-      type: task.type,
-      status: task.status,
-      dueDate: task.dueDate,
-    })),
+    deliverables: (locked ? [] : tasks.filter(isTaskClientVisible)).map(
+      (task) => ({
+        id: task.id,
+        title: task.title,
+        type: task.type,
+        status: task.status,
+        dueDate: task.dueDate,
+      }),
+    ),
     requests: requests.map((request) => ({
       id: request.id,
       category: request.category,
@@ -666,7 +854,7 @@ export async function createPortalRequest(
     );
   }
 
-  return studioClientRequestDal.create(project.studioId, {
+  const request = await studioClientRequestDal.create(project.studioId, {
     projectId: project._id,
     ...input,
     origin: "client",
@@ -675,6 +863,13 @@ export async function createPortalRequest(
     remark: null,
     resolvedAt: null,
   });
+  await notifyStudioOwner(project.studioId, {
+    type: "client_request",
+    title: `New request from ${project.clientName}`,
+    body: input.message.slice(0, 140),
+    link: "/studio/requests",
+  });
+  return request;
 }
 
 export async function createStudioRequest(

@@ -11,6 +11,7 @@ import { savePhotographerOnboardingStepByUserId } from "@/server/services/photog
 import { requireStudio } from "@/server/services/studio";
 import { ONBOARDING_STEPS } from "@/zod/helpers/enum";
 import type {
+  ContractTemplateInput,
   CustomService,
   InvoiceSettings,
   PaymentSettingsInput,
@@ -285,5 +286,17 @@ export async function getPublicCustomServices(photographerId: string) {
   );
   return (studio?.customServices ?? []).filter(
     (s) => s.showOnProfile && s.startingPrice !== null,
+  );
+}
+
+/** Saves (or, with null, resets) the studio's contract template. */
+export async function saveContractTemplate(
+  userId: string,
+  input: ContractTemplateInput,
+) {
+  const studio = await requireStudio(userId);
+  await collections.studio.updateOne(
+    { _id: studio.id },
+    { $set: { contractTemplate: input.sections, updatedAt: new Date() } },
   );
 }

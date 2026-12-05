@@ -12,11 +12,7 @@ import {
   shootTypeLabels,
 } from "@/lib/studio";
 import type { StudioProjectRecord } from "@/server/db/dal/studio";
-import type {
-  ContractStatus,
-  ProjectStatus,
-  ShootType,
-} from "@/zod/schema/studio";
+import type { ProjectStatus, ShootType } from "@/zod/schema/studio";
 import { FormSheet } from "./form-sheet";
 import {
   FormField,
@@ -60,7 +56,6 @@ export function ProjectSheet({
           clientPhone: readText(data, "clientPhone"),
           clientEmail: readText(data, "clientEmail"),
           status: readText(data, "status") as ProjectStatus,
-          contractStatus: readText(data, "contractStatus") as ContractStatus,
           totalValue: readNumber(data, "totalValue"),
           notes: readText(data, "notes"),
         };
@@ -147,18 +142,23 @@ export function ProjectSheet({
               options={toOptions(projectStatusLabels)}
               defaultValue={project.status}
             />
-            <SelectField
-              name="contractStatus"
-              label="Contract"
-              options={toOptions(contractStatusLabels)}
-              defaultValue={project.contractStatus}
-            />
+            {/* Contract status follows the client portal (sent → viewed →
+                signed); it can't be set by hand. */}
+            <FormField label="Contract">
+              {(id) => (
+                <p
+                  id={id}
+                  className="flex h-9 items-center text-sm text-muted-foreground"
+                >
+                  {contractStatusLabels[project.contractStatus]}
+                </p>
+              )}
+            </FormField>
           </>
         ) : (
           <>
-            {/* New projects start active with the contract pending. */}
+            {/* New projects start active. */}
             <input type="hidden" name="status" value="active" />
-            <input type="hidden" name="contractStatus" value="pending" />
           </>
         )}
       </div>

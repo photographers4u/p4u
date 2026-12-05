@@ -36,6 +36,11 @@ import {
   studioTransactionDal,
 } from "@/server/db/dal/studio-ops";
 import { newId } from "@/server/db/helpers/base-column";
+import {
+  claimProjectLink,
+  releaseProjectLink,
+  unlinkDeletedProject,
+} from "@/server/services/studio-project-link";
 
 /** Received / payouts / expenses dated within `[fromKey, toKey)`. */
 async function getMoneyForRange(
@@ -339,6 +344,10 @@ export async function updateEnquiry(
   );
 
   if (!enquiry) throw new NotFoundError("Enquiry not found.");
+  // Same rule as setEnquiryStatus: a closed lead has nothing to follow up.
+  if (input.status === "booked" || input.status === "lost") {
+    await studioEnquiryDal.clearScheduledFollowUps(studio.id, enquiryId);
+  }
   return enquiry;
 }
 
@@ -380,45 +389,82 @@ export async function convertEnquiryToProject(
   const enquiry = await studioEnquiryDal.get(studio.id, enquiryId);
 
   if (!enquiry) throw new NotFoundError("Enquiry not found.");
-  if (enquiry.projectId) {
-    const existing = await studioProjectDal.get(studio.id, enquiry.projectId);
-    if (existing) return existing;
+  return (await projectForEnquiry(studio.id, enquiry)).project;
+}
+
+type EnquiryRecord = NonNullable<
+  Awaited<ReturnType<typeof studioEnquiryDal.get>>
+>;
+
+/**
+ * The enquiry's project, created exactly once even under double clicks.
+ * `created` tells the caller whether this call made it (and so may record
+ * one-off things like the advance).
+ */
+export async function projectForEnquiry(
+  studioId: string,
+  enquiry: EnquiryRecord,
+) {
+  const projectId = newId();
+  const claim = await claimProjectLink(
+    collections.studioEnquiry,
+    studioId,
+    enquiry.id,
+    projectId,
+  );
+  if (!claim.claimed) {
+    const existing = await studioProjectDal.get(
+      studioId,
+      claim.existingProjectId,
+    );
+    if (!existing) throw new NotFoundError("Project not found.");
+    return { project: existing, created: false };
   }
 
-  const type = enquiry.shootType ?? "other";
-  const project = await studioProjectDal.create(studio.id, {
-    name: enquiry.name,
-    type,
-    clientName: enquiry.name,
-    clientPhone: enquiry.contact,
-    clientEmail: enquiry.email,
-    status: "active",
-    contractStatus: "pending",
-    totalValue: enquiry.budget,
-    notes: enquiry.notes,
-    enquiryId: enquiry.id,
-    events: enquiry.eventDate
-      ? [
-          {
-            id: newId(),
-            name: type === "other" ? "Shoot" : "Main event",
-            date: enquiry.eventDate,
-            startTime: null,
-            endTime: null,
-            venue: enquiry.venue,
-            crewNeeded: 1,
-            crew: [],
-          },
-        ]
-      : [],
-  });
-
-  await studioEnquiryDal.update(studio.id, enquiry.id, {
-    status: "booked",
-    projectId: project.id,
-  });
-
-  return project;
+  try {
+    const type = enquiry.shootType ?? "other";
+    const project = await studioProjectDal.create(
+      studioId,
+      {
+        name: enquiry.name,
+        type,
+        clientName: enquiry.name,
+        clientPhone: enquiry.contact,
+        clientEmail: enquiry.email,
+        status: "active",
+        contractStatus: "pending",
+        totalValue: enquiry.budget,
+        notes: enquiry.notes,
+        enquiryId: enquiry.id,
+        events: enquiry.eventDate
+          ? [
+              {
+                id: newId(),
+                name: type === "other" ? "Shoot" : "Main event",
+                date: enquiry.eventDate,
+                startTime: null,
+                endTime: null,
+                venue: enquiry.venue,
+                crewNeeded: 1,
+                crew: [],
+              },
+            ]
+          : [],
+      },
+      projectId,
+    );
+    await studioEnquiryDal.update(studioId, enquiry.id, { status: "booked" });
+    await studioEnquiryDal.clearScheduledFollowUps(studioId, enquiry.id);
+    return { project, created: true };
+  } catch (error) {
+    await releaseProjectLink(
+      collections.studioEnquiry,
+      studioId,
+      enquiry.id,
+      projectId,
+    );
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -447,6 +493,7 @@ export async function createProject(userId: string, input: ProjectInput) {
   const studio = await requireStudio(userId);
   return studioProjectDal.create(studio.id, {
     ...input,
+    contractStatus: "pending",
     enquiryId: null,
     events: [],
   });
@@ -572,6 +619,8 @@ export async function deleteProject(userId: string, projectId: string) {
     studioClientRequestDal.deleteByProject(studio.id, projectId),
     studioDataRecordDal.deleteByProject(studio.id, projectId),
     collections.studioDelivery.deleteOne({ studioId: studio.id, projectId }),
+    // Lets the enquiry/quote be booked again instead of pointing at nothing.
+    unlinkDeletedProject(studio.id, projectId),
   ]);
   return project;
 }

@@ -9,6 +9,7 @@ import {
   ProjectViewToggle,
 } from "@/components/studio/project-folders";
 import { ProjectSheet } from "@/components/studio/project-sheet";
+import { listLimit, ShowMoreLink } from "@/components/studio/show-more-link";
 import { StudioFilters } from "@/components/studio/studio-filters";
 import {
   EmptyState,
@@ -47,7 +48,12 @@ export default async function StudioProjectsPage({
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q : undefined;
   const status = projectStatusValues.find((value) => value === params.status);
-  const { projects, counts } = await listProjects(user.id, { q, status });
+  const limit = listLimit(params);
+  const { projects, counts } = await listProjects(user.id, {
+    q,
+    status,
+    limit,
+  });
   const total = Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
   const today = todayKey();
   const view: ProjectsView = params.view === "folders" ? "folders" : "table";
@@ -248,6 +254,12 @@ export default async function StudioProjectsPage({
           </tbody>
         </TableShell>
       )}
+      <ShowMoreLink
+        pathname="/studio/projects"
+        params={params}
+        limit={limit}
+        shown={projects.length}
+      />
     </>
   );
 }

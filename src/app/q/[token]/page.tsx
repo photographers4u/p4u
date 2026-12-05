@@ -159,14 +159,18 @@ export default async function PublicQuotationPage({
                   quotation.status === "accepted" && "text-emerald-600",
                 )}
               >
-                {expired && quotation.status === "sent"
-                  ? "This quotation has expired"
-                  : quotation.status === "accepted"
-                    ? "You've accepted this quotation 🎉"
-                    : quotationStatusLabels[quotation.status]}
+                {quotation.status === "superseded"
+                  ? "This quotation has been replaced"
+                  : expired && quotation.status === "sent"
+                    ? "This quotation has expired"
+                    : quotation.status === "accepted"
+                      ? "You've accepted this quotation 🎉"
+                      : quotationStatusLabels[quotation.status]}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {studio.name} will be in touch about next steps.
+                {quotation.status === "superseded"
+                  ? `${studio.name} has sent you an updated quote. Please use the latest link they shared.`
+                  : `${studio.name} will be in touch about next steps.`}
               </p>
             </div>
           )}

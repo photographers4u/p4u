@@ -24,6 +24,7 @@ import {
   deliveryStatusInputSchema,
   deliveryUnlockInputSchema,
 } from "@/zod/schema/studio-delivery";
+import { rateLimit } from "../lib/rate-limit";
 import { fail, json } from "./studio";
 
 const idParam = zValidator("param", studioIdParamSchema);
@@ -98,6 +99,12 @@ export const studioDeliveryRouter = new Hono<ApiAuthEnv>()
 /** Password check for a client opening /d/[slug]. */
 export const deliveryPublicRouter = new Hono<ApiAuthEnv>().post(
   "/:slug/unlock",
+  rateLimit({
+    name: "delivery-unlock",
+    limit: 10,
+    windowSeconds: 600,
+    byIp: true,
+  }),
   zValidator("param", deliverySlugParamSchema),
   json(deliveryUnlockInputSchema),
   async (c) => {

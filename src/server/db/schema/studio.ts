@@ -103,6 +103,18 @@ export type StudioDoc = PrimaryKeyFields &
     /** Default payment plan and enabled modes (Settings -> Payment & invoice). */
     paymentSettings?: { splits: SplitTemplate[]; modes: PaymentMode[] };
     invoiceSettings?: InvoiceSettings;
+    /**
+     * Per-studio document numbers, incremented atomically so a deleted
+     * Q-0007 is never reissued.
+     */
+    counters?: { quotation?: number; invoice?: number };
+    /**
+     * The studio's own contract clauses ({studio}/{client} placeholders);
+     * null/absent = the standard contract.
+     */
+    contractTemplate?: { title: string; body: string }[] | null;
+    /** Secret for the private iCal feed of shoots; null = never shared. */
+    calendarToken?: string | null;
   };
 
 export type StudioLandingPage = {
@@ -244,6 +256,16 @@ export type StudioContractSignature = {
   signedAt: Date;
   /** The additional terms as they were when signed. */
   terms: string | null;
+  /**
+   * The standard clauses exactly as shown when signed. They're generated
+   * from code, so without this a later wording change would rewrite what
+   * the client appears to have agreed to. Absent on older signatures.
+   */
+  sections?: { title: string; body: string }[];
+  /** SHA-256 of sections + terms, for proving the record wasn't altered. */
+  documentHash?: string;
+  ip?: string | null;
+  userAgent?: string | null;
 };
 
 export type StudioProjectDocument = {
@@ -324,6 +346,12 @@ export const studio = defineCollection({
       name: "studio_landing_slug_unique",
       unique: true,
       partialFilterExpression: { "landingPage.slug": { $type: "string" } },
+    },
+    {
+      key: { calendarToken: 1 },
+      name: "studio_calendar_token_unique",
+      unique: true,
+      partialFilterExpression: { calendarToken: { $type: "string" } },
     },
   ],
 });
@@ -495,6 +523,8 @@ export type StudioTaskDoc = PrimaryKeyFields &
     dueDate: Date | null;
     notes: string | null;
     completedAt: Date | null;
+    /** Shown on the client portal; unset = by type (see isTaskClientVisible). */
+    clientVisible?: boolean;
   };
 
 export type StudioClientRequestDoc = PrimaryKeyFields &
@@ -689,6 +719,9 @@ export type StudioDeliveryDoc = PrimaryKeyFields &
     design: DeliveryDesign;
     blocks: DeliveryBlock[];
     password: StudioDeliveryPassword | null;
+    /** Wrong-password lockout (see server/lib/attempt-lock). */
+    passwordFailures?: number;
+    passwordLockedUntil?: Date | null;
   };
 
 export const studioDelivery = defineCollection({

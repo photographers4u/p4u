@@ -66,7 +66,13 @@ export const shootTypeValues = [
 
 export const projectStatusValues = ["active", "completed", "archived"] as const;
 
-export const contractStatusValues = ["pending", "sent", "accepted"] as const;
+/** Set by the server: shared → opened on the portal → signed. */
+export const contractStatusValues = [
+  "pending",
+  "sent",
+  "viewed",
+  "accepted",
+] as const;
 
 export type StudioKind = (typeof studioKindValues)[number];
 export type MemberRole = (typeof memberRoleValues)[number];
@@ -307,7 +313,6 @@ export const projectInputSchema = z.object({
   clientPhone: optionalText(30),
   clientEmail: optionalEmailSchema,
   status: z.enum(projectStatusValues),
-  contractStatus: z.enum(contractStatusValues),
   totalValue: optionalAmountSchema,
   notes: optionalText(2000),
 });
@@ -589,6 +594,8 @@ export const quotationStatusValues = [
   "accepted",
   "changes_requested",
   "declined",
+  /** Replaced by a newer revision; the client can no longer accept it. */
+  "superseded",
 ] as const;
 
 export type QuotationStatus = (typeof quotationStatusValues)[number];
@@ -620,7 +627,8 @@ export const quotationInputSchema = z.object({
 });
 
 export const quotationStatusInputSchema = z.object({
-  status: z.enum(quotationStatusValues),
+  // "superseded" is set by the server when a revision is sent, never by hand.
+  status: z.enum(quotationStatusValues).exclude(["superseded"]),
 });
 
 export const rateCardItemSchema = z.object({
@@ -681,6 +689,8 @@ export const taskInputSchema = z.object({
   priority: z.enum(taskPriorityValues),
   dueDate: optionalDateKeySchema,
   notes: optionalText(2000),
+  /** Shown on the client portal. Defaults by type (see isTaskClientVisible). */
+  clientVisible: z.boolean().optional(),
 });
 
 export const taskStatusInputSchema = z.object({
@@ -962,3 +972,23 @@ export const invoiceSettingsInputSchema = z.object({
 export type SplitTemplate = z.infer<typeof splitTemplateSchema>;
 export type PaymentSettingsInput = z.infer<typeof paymentSettingsInputSchema>;
 export type InvoiceSettings = z.infer<typeof invoiceSettingsInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Contract template (Settings -> Contract)
+// ---------------------------------------------------------------------------
+
+export const contractTemplateInputSchema = z.object({
+  /** null resets to the standard contract. */
+  sections: z
+    .array(
+      z.object({
+        title: requiredTextSchema("Clause title").max(120),
+        body: requiredTextSchema("Clause text").max(4000),
+      }),
+    )
+    .min(1, "Keep at least one clause")
+    .max(30, "Use at most 30 clauses")
+    .nullable(),
+});
+
+export type ContractTemplateInput = z.infer<typeof contractTemplateInputSchema>;

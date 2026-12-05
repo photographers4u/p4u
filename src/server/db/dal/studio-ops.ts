@@ -50,7 +50,11 @@ function newDoc<TData extends object>(studioId: string, data: TData) {
 export const studioTransactionDal = {
   async list(
     studioId: string,
-    filters: { kind?: TransactionKind; projectId?: string } = {},
+    filters: {
+      kind?: TransactionKind;
+      projectId?: string;
+      limit?: number;
+    } = {},
   ) {
     const query: Filter<StudioTransactionDoc> = { studioId };
     if (filters.kind) query.kind = filters.kind;
@@ -59,7 +63,7 @@ export const studioTransactionDal = {
     const rows = await collections.studioTransaction
       .find(query)
       .sort({ date: -1, createdAt: -1 })
-      .limit(1000)
+      .limit(filters.limit ?? 1000)
       .toArray();
     return rows.map(toRecord);
   },
@@ -117,14 +121,26 @@ export const studioTransactionDal = {
 // ---------------------------------------------------------------------------
 
 export const studioQuotationDal = {
-  async list(studioId: string, status?: QuotationStatus) {
+  async list(studioId: string, status?: QuotationStatus, limit = 500) {
     const query: Filter<StudioQuotationDoc> = { studioId };
     if (status) query.status = status;
 
     const rows = await collections.studioQuotation
       .find(query)
       .sort({ number: -1 })
-      .limit(500)
+      .limit(limit)
+      .toArray();
+    return rows.map(toRecord);
+  },
+
+  count(studioId: string) {
+    return collections.studioQuotation.countDocuments({ studioId });
+  },
+
+  /** Every quote still waiting on the client, uncapped (for totals). */
+  async listAwaiting(studioId: string) {
+    const rows = await collections.studioQuotation
+      .find({ studioId, status: { $in: ["sent", "changes_requested"] } })
       .toArray();
     return rows.map(toRecord);
   },
@@ -149,12 +165,32 @@ export const studioQuotationDal = {
     return toRecordOrNull(await collections.studioQuotation.findOne({ token }));
   },
 
-  async nextNumber(studioId: string) {
-    const last = await collections.studioQuotation.findOne(
-      { studioId },
-      { sort: { number: -1 }, projection: { number: 1 } },
+  /**
+   * Next Q-number from an atomic per-studio counter. "Highest + 1" reissued a
+   * deleted quote's number; the counter only ever goes up. Studios from
+   * before the counter are seeded from their highest existing number.
+   */
+  async nextNumber(studioId: string): Promise<number> {
+    return nextStudioCounter(studioId, "quotation", async () => {
+      const last = await collections.studioQuotation.findOne(
+        { studioId },
+        { sort: { number: -1 }, projection: { number: 1 } },
+      );
+      return last?.number ?? 0;
+    });
+  },
+
+  /** Marks older open revisions for an enquiry as replaced by `keepId`. */
+  async supersedeOthers(studioId: string, enquiryId: string, keepId: string) {
+    await collections.studioQuotation.updateMany(
+      {
+        studioId,
+        enquiryId,
+        _id: { $ne: keepId },
+        status: { $in: ["draft", "sent", "changes_requested"] },
+      },
+      { $set: { status: "superseded", updatedAt: new Date() } },
     );
-    return (last?.number ?? 0) + 1;
   },
 
   create(studioId: string, data: NewDoc<StudioQuotationDoc>) {
@@ -207,6 +243,40 @@ export const studioQuotationDal = {
   },
 };
 
+/**
+ * Increments `studio.counters[key]` and returns the new value. The first call
+ * for a studio seeds the counter from `seed()` (the highest number in use).
+ */
+export async function nextStudioCounter(
+  studioId: string,
+  key: "quotation" | "invoice",
+  seed: () => Promise<number>,
+): Promise<number> {
+  const path = `counters.${key}`;
+  const bumped = await collections.studio.findOneAndUpdate(
+    { _id: studioId, [path]: { $exists: true } },
+    { $inc: { [path]: 1 } },
+    { returnDocument: "after", projection: { counters: 1 } },
+  );
+  const value = bumped?.counters?.[key];
+  if (typeof value === "number") return value;
+
+  const start = await seed();
+  // Only one concurrent seeder wins; everyone then increments.
+  await collections.studio.updateOne(
+    { _id: studioId, [path]: { $exists: false } },
+    { $set: { [path]: start } },
+  );
+  const seeded = await collections.studio.findOneAndUpdate(
+    { _id: studioId, [path]: { $exists: true } },
+    { $inc: { [path]: 1 } },
+    { returnDocument: "after", projection: { counters: 1 } },
+  );
+  const next = seeded?.counters?.[key];
+  if (typeof next !== "number") throw new Error("Studio not found.");
+  return next;
+}
+
 // ---------------------------------------------------------------------------
 
 export type TaskListFilters = {
@@ -237,6 +307,12 @@ export const studioTaskDal = {
       .limit(1000)
       .toArray();
     return rows.map(toRecord);
+  },
+
+  async get(studioId: string, id: string) {
+    return toRecordOrNull(
+      await collections.studioTask.findOne({ _id: id, studioId }),
+    );
   },
 
   create(studioId: string, data: NewDoc<StudioTaskDoc>) {

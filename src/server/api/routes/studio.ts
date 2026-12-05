@@ -31,6 +31,10 @@ import {
   updateProjectEvent,
   updateStudio,
 } from "@/server/services/studio";
+import {
+  getCalendarFeed,
+  resetCalendarFeed,
+} from "@/server/services/studio-calendar";
 import { updateProjectQuote } from "@/server/services/studio-documents";
 import {
   inviteP4uPhotographer,
@@ -50,12 +54,14 @@ import {
 } from "@/server/services/studio-pipeline";
 import { updateProjectContract } from "@/server/services/studio-portal";
 import {
+  saveContractTemplate,
   saveInvoiceSettings,
   savePaymentSettings,
   saveStudioPackages,
   saveStudioServices,
 } from "@/server/services/studio-services";
 import {
+  contractTemplateInputSchema,
   enquiryAvailabilityInputSchema,
   enquiryBookInputSchema,
   enquiryInputSchema,
@@ -129,6 +135,28 @@ export const studioRouter = new Hono<ApiAuthEnv>()
   .put("/payment-settings", json(paymentSettingsInputSchema), async (c) => {
     try {
       await savePaymentSettings(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .post("/calendar-feed", async (c) => {
+    try {
+      return c.json(await getCalendarFeed(getRequiredUser(c).id), 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .post("/calendar-feed/reset", async (c) => {
+    try {
+      return c.json(await resetCalendarFeed(getRequiredUser(c).id), 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/contract-template", json(contractTemplateInputSchema), async (c) => {
+    try {
+      await saveContractTemplate(getRequiredUser(c).id, c.req.valid("json"));
       return c.json({ ok: true }, 200);
     } catch (error) {
       return c.json(...fail(error));

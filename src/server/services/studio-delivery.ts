@@ -16,6 +16,11 @@ import {
 } from "@/server/db/helpers/errors";
 import { escapeRegex, isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioDeliveryDoc } from "@/server/db/schema";
+import {
+  clearAttempts,
+  reserveAttempt,
+  wrongAttemptError,
+} from "@/server/lib/attempt-lock";
 import { requireStudio } from "@/server/services/studio";
 import type {
   DeliveryBlock,
@@ -23,6 +28,11 @@ import type {
   DeliveryPasswordInput,
   DeliveryStatus,
 } from "@/zod/schema/studio-delivery";
+
+const PASSWORD_LOCK_FIELDS = {
+  failures: "passwordFailures",
+  lockedUntil: "passwordLockedUntil",
+};
 
 const newSlug = customAlphabet("0123456789abcdefghijklmnopqrstuvwxyz", 7);
 
@@ -247,11 +257,17 @@ export async function setDeliveryPassword(
 ) {
   return updateOwned(userId, id, {
     password: { hash: await hashPassword(input.password), hint: input.hint },
+    passwordFailures: 0,
+    passwordLockedUntil: null,
   });
 }
 
 export function clearDeliveryPassword(userId: string, id: string) {
-  return updateOwned(userId, id, { password: null });
+  return updateOwned(userId, id, {
+    password: null,
+    passwordFailures: 0,
+    passwordLockedUntil: null,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -323,9 +339,26 @@ export async function unlockDelivery(slug: string, password: string) {
   if (!doc) throw new NotFoundError("This page isn't available.");
   if (!doc.password) return unlockToken(doc);
 
-  const ok = await verifyPassword({ hash: doc.password.hash, password });
-  if (!ok) throw new BadRequestError("That password isn't right.");
+  const filter = { _id: doc._id };
+  // Counted before the (deliberately slow) hash check, so a flood is refused
+  // cheaply once locked.
+  await reserveAttempt(
+    collections.studioDelivery,
+    filter,
+    PASSWORD_LOCK_FIELDS,
+  );
 
+  const ok = await verifyPassword({ hash: doc.password.hash, password });
+  if (!ok) {
+    throw await wrongAttemptError(
+      collections.studioDelivery,
+      filter,
+      PASSWORD_LOCK_FIELDS,
+      "That password isn't right.",
+    );
+  }
+
+  await clearAttempts(collections.studioDelivery, filter, PASSWORD_LOCK_FIELDS);
   return unlockToken(doc);
 }
 

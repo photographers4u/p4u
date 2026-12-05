@@ -115,12 +115,14 @@ export const projectStatusStyles: Record<ProjectStatus, string> = {
 export const contractStatusLabels: Record<ContractStatus, string> = {
   pending: "Pending",
   sent: "Sent",
-  accepted: "Accepted",
+  viewed: "Viewed",
+  accepted: "Signed",
 };
 
 export const contractStatusStyles: Record<ContractStatus, string> = {
   pending: "text-amber-600",
   sent: "text-blue-600",
+  viewed: "text-violet-600",
   accepted: "text-emerald-600",
 };
 
@@ -399,12 +401,25 @@ export const expenseCategoryLabels: Record<ExpenseCategory, string> = {
 // Quotations
 // ---------------------------------------------------------------------------
 
+/**
+ * Whether a post-production task appears on the client portal. Deliverable
+ * types (photos, film, album…) are client-facing by default; "other" tasks
+ * are usually internal and stay hidden unless the studio opts in.
+ */
+export function isTaskClientVisible(task: {
+  type: TaskType;
+  clientVisible?: boolean;
+}) {
+  return task.clientVisible ?? task.type !== "other";
+}
+
 export const quotationStatusLabels: Record<QuotationStatus, string> = {
   draft: "Draft",
   sent: "Sent",
   accepted: "Accepted",
   changes_requested: "Changes asked",
   declined: "Declined",
+  superseded: "Replaced",
 };
 
 export const quotationStatusStyles: Record<QuotationStatus, string> = {
@@ -413,6 +428,7 @@ export const quotationStatusStyles: Record<QuotationStatus, string> = {
   accepted: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
   changes_requested: "bg-amber-50 text-amber-700 ring-amber-600/15",
   declined: "bg-red-50 text-red-700 ring-red-600/15",
+  superseded: "bg-slate-50 text-slate-400 ring-slate-400/15 line-through",
 };
 
 export const DEFAULT_QUOTE_SETTINGS = {

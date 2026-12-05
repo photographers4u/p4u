@@ -12,6 +12,7 @@ import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { DeleteTransactionButton } from "@/components/studio/delete-transaction-button";
+import { listLimit, ShowMoreLink } from "@/components/studio/show-more-link";
 import {
   EmptyState,
   LinkTabs,
@@ -58,12 +59,13 @@ export default async function StudioFinancesPage({
   const params = await searchParams;
   const tab = params.tab === "transactions" ? "transactions" : "projects";
   const kind = transactionKindValues.find((value) => value === params.kind);
+  const limit = listLimit(params);
 
   const [overview, members, transactions] = await Promise.all([
     getFinanceOverview(studio),
     listMembers(user.id),
     tab === "transactions"
-      ? listTransactions(studio.id, { kind })
+      ? listTransactions(studio.id, { kind, limit })
       : Promise.resolve([]),
   ]);
   const projectOptions = overview.projects
@@ -306,6 +308,14 @@ export default async function StudioFinancesPage({
             </tbody>
           </TableShell>
         ))}
+      {tab === "transactions" && (
+        <ShowMoreLink
+          pathname="/studio/finances"
+          params={params}
+          limit={limit}
+          shown={transactions.length}
+        />
+      )}
     </>
   );
 }

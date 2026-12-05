@@ -9,6 +9,7 @@ import { EnquirySheet } from "@/components/studio/enquiry-sheet";
 import { EnquiryTableRow } from "@/components/studio/enquiry-table-row";
 import { LandingPageEditor } from "@/components/studio/landing-page-editor";
 import { LeadAnalytics } from "@/components/studio/lead-analytics";
+import { listLimit, ShowMoreLink } from "@/components/studio/show-more-link";
 import { StudioFilters } from "@/components/studio/studio-filters";
 import {
   EmptyState,
@@ -27,6 +28,7 @@ import {
   toOptions,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
+import { studioEnquiryDal } from "@/server/db/dal/studio";
 import { studioQuotationDal } from "@/server/db/dal/studio-ops";
 import {
   getStudioPageContext,
@@ -148,11 +150,16 @@ export default async function StudioEnquiriesPage({
   const assignedTo =
     typeof params.assignedTo === "string" ? params.assignedTo : undefined;
 
-  const [members, enquiries, allEnquiries] = await Promise.all([
+  const limit = listLimit(params);
+  const [members, enquiries, statusCounts] = await Promise.all([
     listMembers(user.id),
-    listEnquiries(user.id, { q, status, source, assignedTo }),
-    listEnquiries(user.id, {}),
+    listEnquiries(user.id, { q, status, source, assignedTo, limit }),
+    studioEnquiryDal.countByStatus(studio.id),
   ]);
+  const totalEnquiries = Object.values(statusCounts).reduce(
+    (sum, count) => sum + (count ?? 0),
+    0,
+  );
   const memberOptions = members.map(({ id, name }) => ({ id, name }));
   const quoteSettings = getQuoteSettings(studio);
 
@@ -188,10 +195,7 @@ export default async function StudioEnquiriesPage({
   const memberNames = new Map(members.map((m) => [m.id, m.name]));
 
   const counts = Object.fromEntries(
-    enquiryStatusValues.map((value) => [
-      value,
-      allEnquiries.filter((enquiry) => enquiry.status === value).length,
-    ]),
+    enquiryStatusValues.map((value) => [value, statusCounts[value] ?? 0]),
   ) as Record<(typeof enquiryStatusValues)[number], number>;
   const openCount = counts.new + counts.proposal_sent + counts.following_up;
 
@@ -287,13 +291,13 @@ export default async function StudioEnquiriesPage({
         <EmptyState
           className="rounded-xl border border-dashed border-slate-300 bg-white"
           icon={Inbox}
-          title={allEnquiries.length ? "Nothing matches" : "No enquiries yet"}
+          title={totalEnquiries ? "Nothing matches" : "No enquiries yet"}
           description={
-            allEnquiries.length
+            totalEnquiries
               ? "Try a different search or clear the filters."
               : "Log every lead from calls, Instagram DMs, referrals and your P4U profile. Send a quick quote, follow up, and book."
           }
-          action={allEnquiries.length ? undefined : addButton}
+          action={totalEnquiries ? undefined : addButton}
         />
       ) : (
         <TableShell>
@@ -330,6 +334,12 @@ export default async function StudioEnquiriesPage({
           </tbody>
         </TableShell>
       )}
+      <ShowMoreLink
+        pathname="/studio/enquiries"
+        params={params}
+        limit={limit}
+        shown={enquiries.length}
+      />
     </>
   );
 }

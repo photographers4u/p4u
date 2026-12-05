@@ -287,6 +287,7 @@ export default async function StudioProjectPage({
             clientName={project.clientName}
             clientPhone={project.clientPhone}
             studioName={studio.name}
+            contractTemplate={studio.contractTemplate ?? null}
             nextHref={basePath}
           />
         );

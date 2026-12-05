@@ -9,6 +9,7 @@ import {
 import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { CalendarFeedDialog } from "@/components/studio/calendar-feed-dialog";
 import {
   EmptyState,
   Pill,
@@ -45,13 +46,13 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["value"];
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Sunday of the week containing `key`. */
-function sundayOf(key: string) {
+/** Monday of the week containing `key` (matches the dashboard's weeks). */
+function mondayOf(key: string) {
   const weekday = new Date(`${key}T00:00:00Z`).getUTCDay();
-  return addDays(key, -weekday);
+  return addDays(key, -((weekday + 6) % 7));
 }
 
 function monthStart(key: string) {
@@ -68,7 +69,7 @@ function shiftMonth(key: string, months: number) {
 /** The visible range [from, to) and neighbours for the current view. */
 function rangeFor(view: View, anchor: string) {
   if (view === "week") {
-    const from = sundayOf(anchor);
+    const from = mondayOf(anchor);
     return {
       from,
       to: addDays(from, 7),
@@ -200,9 +201,9 @@ export default async function StudioSchedulePage({
         : today;
   const { from, to, prev, next, label } = rangeFor(view, anchor);
 
-  // Month grid shows whole Sunday-first weeks.
-  const fetchFrom = view === "month" ? sundayOf(from) : from;
-  const fetchTo = view === "month" ? addDays(sundayOf(addDays(to, -1)), 7) : to;
+  // Month grid shows whole Monday-first weeks.
+  const fetchFrom = view === "month" ? mondayOf(from) : from;
+  const fetchTo = view === "month" ? addDays(mondayOf(addDays(to, -1)), 7) : to;
   const { events, unassigned, members } = await getScheduleData(
     user.id,
     fetchFrom,
@@ -269,6 +270,7 @@ export default async function StudioSchedulePage({
                 </Button>
               )}
             </div>
+            <CalendarFeedDialog />
             <Button asChild variant="outline">
               <a href={exportHref} download>
                 <Download />

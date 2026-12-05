@@ -11,6 +11,7 @@ import type * as React from "react";
 import { AccountForm } from "@/components/forms/account/index";
 import { ChangePasswordForm } from "@/components/forms/change-password";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ContractTemplateEditor } from "@/components/studio/contract-template-editor";
 import { PaymentInvoiceSettings } from "@/components/studio/payment-invoice-settings";
 import { QuoteSettingsForm } from "@/components/studio/quote-settings-form";
 import { StudioSettingsForm } from "@/components/studio/studio-onboarding-form";
@@ -31,7 +32,6 @@ import {
   deliverableTypeLabels,
   eventServiceLabels,
 } from "@/lib/studio";
-import { standardContractSections } from "@/lib/studio-contract";
 import { getAccountNotice } from "@/server/account/account-notice";
 import { getAccountOverview } from "@/server/services/account";
 import { getStudioPageContext } from "@/server/services/studio";
@@ -140,7 +140,9 @@ export default async function StudioSettingsPage({
         />
       )}
 
-      {tab === "contract" && <ContractTemplateTab studioName={studio.name} />}
+      {tab === "contract" && (
+        <ContractTemplateEditor template={studio.contractTemplate ?? null} />
+      )}
 
       {tab === "workspace" && (
         <StudioCard className="max-w-2xl p-6">
@@ -282,33 +284,5 @@ async function ServicesTab({ userId }: { userId: string }) {
         your own is coming next.
       </p>
     </div>
-  );
-}
-
-function ContractTemplateTab({ studioName }: { studioName: string }) {
-  const sections = standardContractSections({
-    studioName,
-    clientName: "the client",
-  });
-
-  return (
-    <StudioCard className="max-w-3xl p-6">
-      <h2 className="font-semibold text-slate-950">Standard contract</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Every project includes this contract. Add project-specific terms from
-        the project&apos;s Contract tab. Please review it and adjust anything
-        that doesn&apos;t match how you work before clients sign it.
-      </p>
-      <div className="mt-5 space-y-4 text-sm">
-        {sections.map((section, index) => (
-          <div key={section.title}>
-            <p className="font-medium text-slate-900">
-              {index + 1}. {section.title}
-            </p>
-            <p className="mt-1 text-muted-foreground">{section.body}</p>
-          </div>
-        ))}
-      </div>
-    </StudioCard>
   );
 }

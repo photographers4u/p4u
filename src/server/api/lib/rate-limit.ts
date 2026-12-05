@@ -1,6 +1,7 @@
 import "server-only";
 
 import { Redis } from "@upstash/redis";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { env } from "@/lib/env";
 import type { ApiAuthEnv } from "./require-auth-middleware";
@@ -46,24 +47,41 @@ async function increment(key: string, windowSeconds: number) {
   return entry.count;
 }
 
+/** Best-effort client IP behind Hostinger's proxy. */
+export function clientIp(c: Context) {
+  return (
+    c.req.header("cf-connecting-ip") ??
+    c.req.header("x-real-ip") ??
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "anonymous"
+  );
+}
+
 /**
  * Fixed-window limit per signed-in user (per IP when signed out). Requests
  * over the limit get 429 with Retry-After, before any work is done.
+ *
+ * `scope` narrows the bucket further, e.g. to one portal token, so guessing
+ * against one link doesn't block a visitor's other links.
  */
 export function rateLimit({
   name,
   limit,
   windowSeconds,
+  byIp = false,
+  scope,
 }: {
   name: string;
   limit: number;
   windowSeconds: number;
+  /** Count per IP even when signed in (public, unauthenticated endpoints). */
+  byIp?: boolean;
+  scope?: (c: Context) => string | undefined;
 }) {
   return createMiddleware<ApiAuthEnv>(async (c, next) => {
-    const identity =
-      c.get("user")?.id ??
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
-      "anonymous";
+    const who = byIp ? clientIp(c) : (c.get("user")?.id ?? clientIp(c));
+    const extra = scope?.(c);
+    const identity = extra ? `${who}:${extra}` : who;
     const window = Math.floor(Date.now() / (windowSeconds * 1000));
     const count = await increment(
       `rate-limit:${name}:${identity}:${window}`,

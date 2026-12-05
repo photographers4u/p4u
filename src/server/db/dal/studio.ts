@@ -32,16 +32,21 @@ type EditableFields<TDoc> = Omit<
   "_id" | "studioId" | "createdAt" | "updatedAt"
 >;
 
+/** Default row cap for pickers; list pages pass an explicit `limit`. */
+const DEFAULT_LIST_LIMIT = 500;
+
 export type EnquiryListFilters = {
   q?: string;
   status?: EnquiryStatus;
   source?: EnquirySource;
   assignedTo?: string;
+  limit?: number;
 };
 
 export type ProjectListFilters = {
   q?: string;
   status?: ProjectStatus;
+  limit?: number;
 };
 
 function searchRegex(q: string | undefined) {
@@ -172,9 +177,21 @@ export const studioEnquiryDal = {
     const rows = await collections.studioEnquiry
       .find(query)
       .sort({ receivedAt: -1, createdAt: -1 })
-      .limit(500)
+      .limit(filters.limit ?? DEFAULT_LIST_LIMIT)
       .toArray();
     return rows.map(toRecord);
+  },
+
+  async countByStatus(studioId: string) {
+    const rows = await collections.studioEnquiry
+      .aggregate<{ _id: EnquiryStatus; count: number }>([
+        { $match: { studioId } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ])
+      .toArray();
+    return Object.fromEntries(
+      rows.map((row) => [row._id, row.count]),
+    ) as Partial<Record<EnquiryStatus, number>>;
   },
 
   async listReceivedBetween(studioId: string, from: Date, to: Date) {
@@ -190,8 +207,10 @@ export const studioEnquiryDal = {
         studioId,
         status: { $in: ["new", "proposal_sent", "following_up"] },
       })
-      .sort({ receivedAt: 1 })
-      .limit(100)
+      // Newest first, and generous: capping oldest-first at 100 hid the
+      // follow-ups of every newer lead from the dashboard.
+      .sort({ receivedAt: -1 })
+      .limit(2000)
       .toArray();
     return rows.map(toRecord);
   },
@@ -331,8 +350,14 @@ export const studioProjectDal = {
     const rows = await collections.studioProject
       .find(query)
       .sort({ createdAt: -1 })
-      .limit(500)
+      .limit(filters.limit ?? DEFAULT_LIST_LIMIT)
       .toArray();
+    return rows.map(toRecord);
+  },
+
+  /** Every project, uncapped: for totals that must include all of them. */
+  async listAll(studioId: string) {
+    const rows = await collections.studioProject.find({ studioId }).toArray();
     return rows.map(toRecord);
   },
 
@@ -373,9 +398,14 @@ export const studioProjectDal = {
     );
   },
 
-  async create(studioId: string, data: EditableFields<StudioProjectDoc>) {
+  /** `id` lets a caller reserve the project's id before creating it. */
+  async create(
+    studioId: string,
+    data: EditableFields<StudioProjectDoc>,
+    id: string = newId(),
+  ) {
     const doc: StudioProjectDoc = {
-      _id: newId(),
+      _id: id,
       studioId,
       ...data,
       ...timestampFields(),

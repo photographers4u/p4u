@@ -3,6 +3,7 @@ import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { QuoteSettingsForm } from "@/components/studio/quote-settings-form";
+import { listLimit, ShowMoreLink } from "@/components/studio/show-more-link";
 import {
   EmptyState,
   LinkTabs,
@@ -25,6 +26,7 @@ import {
   todayKey,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
+import { studioQuotationDal } from "@/server/db/dal/studio-ops";
 import { getStudioPageContext } from "@/server/services/studio";
 import { getQuoteSettings, listQuotations } from "@/server/services/studio-ops";
 
@@ -38,12 +40,15 @@ export default async function StudioQuotationsPage({
   const { studio } = await getStudioPageContext(await headers());
   const params = await searchParams;
   const tab = params.tab === "rates" ? "rates" : "quotations";
-  const quotations = await listQuotations(studio.id);
+  const limit = listLimit(params);
+  const [quotations, live, quotationCount] = await Promise.all([
+    listQuotations(studio.id, undefined, limit),
+    // Totals cover every open quote, not just the page shown.
+    studioQuotationDal.listAwaiting(studio.id),
+    studioQuotationDal.count(studio.id),
+  ]);
   const today = todayKey();
 
-  const live = quotations.filter(
-    (q) => q.status === "sent" || q.status === "changes_requested",
-  );
   const awaiting = live.reduce((sum, q) => sum + quotationTotals(q).total, 0);
 
   const newButton = (
@@ -69,7 +74,7 @@ export default async function StudioQuotationsPage({
             label: "Quotations",
             href: "/studio/quotations",
             active: tab === "quotations",
-            count: quotations.length,
+            count: quotationCount,
           },
           {
             label: "Rates & defaults",
@@ -156,6 +161,14 @@ export default async function StudioQuotationsPage({
             })}
           </tbody>
         </TableShell>
+      )}
+      {tab === "quotations" && (
+        <ShowMoreLink
+          pathname="/studio/quotations"
+          params={params}
+          limit={limit}
+          shown={quotations.length}
+        />
       )}
     </>
   );

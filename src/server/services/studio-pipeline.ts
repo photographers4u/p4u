@@ -21,15 +21,12 @@ import { studioQuotationDal } from "@/server/db/dal/studio-ops";
 import { newId } from "@/server/db/helpers/base-column";
 import { BadRequestError, NotFoundError } from "@/server/db/helpers/errors";
 import type { StudioFollowUp, StudioQuoteTemplate } from "@/server/db/schema";
+import { projectForEnquiry, requireStudio } from "@/server/services/studio";
 import {
-  convertEnquiryToProject,
-  requireStudio,
-} from "@/server/services/studio";
-import {
-  convertQuotationToProject,
   createQuotation,
   createTransaction,
   getQuoteSettings,
+  projectForQuotation,
 } from "@/server/services/studio-ops";
 import type {
   EnquiryBookInput,
@@ -112,9 +109,13 @@ export async function recordFollowUpResult(
 
   if (!enquiry) throw new NotFoundError("Follow-up not found.");
 
-  if (input.closeAs === "lost") {
+  // Closing the lead either way ends its follow-ups. ("booked" used to fall
+  // through and leave the lead in "following up".)
+  if (input.closeAs === "lost" || input.closeAs === "booked") {
     await studioEnquiryDal.clearScheduledFollowUps(studio.id, enquiryId);
-    await studioEnquiryDal.update(studio.id, enquiryId, { status: "lost" });
+    await studioEnquiryDal.update(studio.id, enquiryId, {
+      status: input.closeAs,
+    });
     return { enquiryId };
   }
 
@@ -322,6 +323,7 @@ export async function sendQuickQuote(
       status: "sent",
       revision,
     })) ?? draft;
+  await studioQuotationDal.supersedeOthers(studio.id, enquiry.id, quotation.id);
 
   if (input.saveAsTemplate) {
     await saveQuoteTemplate(studio.id, {
@@ -422,18 +424,21 @@ export async function bookEnquiry(
   const studio = await requireStudio(userId);
   const enquiry = await requireEnquiry(studio.id, enquiryId);
 
-  if (enquiry.projectId) {
-    const existing = await studioProjectDal.get(studio.id, enquiry.projectId);
-    if (existing) return existing;
-  }
-
-  const [quote] = (
+  // The quote the client accepted wins; otherwise the latest live revision.
+  const quotes = (
     await studioQuotationDal.listForEnquiries(studio.id, [enquiry.id])
   ).filter((row) => row.status !== "declined");
+  const quote =
+    quotes.find((row) => row.status === "accepted") ?? quotes[0] ?? null;
 
-  let project = quote
-    ? await convertQuotationToProject(userId, quote.id)
-    : await convertEnquiryToProject(userId, enquiry.id);
+  const booked = quote
+    ? await projectForQuotation(studio.id, quote)
+    : await projectForEnquiry(studio.id, enquiry);
+
+  // Someone (or another tab) booked it already: don't record the advance
+  // or overwrite anything a second time.
+  if (!booked.created) return booked.project;
+  let project = booked.project;
 
   if (quote) {
     if (quote.status !== "accepted") {
@@ -443,7 +448,6 @@ export async function bookEnquiry(
     }
     project =
       (await studioProjectDal.update(studio.id, project.id, {
-        contractStatus: "pending",
         quoteDocument: {
           url: `${env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}/q/${quote.token}`,
           fileName: null,

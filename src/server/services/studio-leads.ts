@@ -218,6 +218,9 @@ const CHANNEL_NOTIFICATION_BODY: Record<EnquiryChannel, string> = {
   p4u_call: "Tapped Call on your Photographers4U profile",
 };
 
+/** A form resubmitted by the same phone within this window isn't a new lead. */
+const FORM_LEAD_DEDUPE_MS = 10 * 60 * 1000;
+
 async function createLead(
   studio: { id: string; ownerId: string },
   input: PublicEnquiryInput,
@@ -227,6 +230,19 @@ async function createLead(
     campaign: string | null;
   },
 ) {
+  if (lead.channel !== "p4u_call") {
+    // Double-taps and refresh-resubmits would otherwise ping the studio twice.
+    const duplicate = await collections.studioEnquiry.findOne(
+      {
+        studioId: studio.id,
+        contact: input.phone,
+        createdAt: { $gte: new Date(Date.now() - FORM_LEAD_DEDUPE_MS) },
+      },
+      { projection: { _id: 1 } },
+    );
+    if (duplicate) return null;
+  }
+
   const enquiry = await studioEnquiryDal.create(studio.id, {
     name: input.name,
     contact: input.phone,
@@ -293,8 +309,10 @@ export async function submitProfileEnquiry(
 ) {
   if (input.hpField) return;
 
+  // Only live profiles take enquiries; this also stops a Studio being
+  // created for draft or rejected photographers.
   const photographer = await collections.photographer.findOne(
-    { _id: photographerId },
+    { _id: photographerId, isPublished: true },
     { projection: { userId: 1, name: 1 } },
   );
   if (!photographer) throw new NotFoundError("Photographer not found.");
@@ -330,7 +348,7 @@ export async function recordProfileCallLead(
 ) {
   const [photographer, caller] = await Promise.all([
     collections.photographer.findOne(
-      { _id: photographerId },
+      { _id: photographerId, isPublished: true },
       { projection: { userId: 1 } },
     ),
     collections.user.findOne(
