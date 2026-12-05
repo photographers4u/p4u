@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { STUDIO_NAME } from "@/lib/studio";
 import { collections } from "@/server/db";
 import { getStudioPageContext } from "@/server/services/studio";
+import { countDueFollowUps } from "@/server/services/studio-pipeline";
 
 export default async function StudioWorkspaceLayout({
   children,
@@ -16,7 +17,7 @@ export default async function StudioWorkspaceLayout({
   children: React.ReactNode;
 }) {
   const { user, studio } = await getStudioPageContext(await headers());
-  const [openRequests, photographer] = await Promise.all([
+  const [openRequests, photographer, dueFollowUps] = await Promise.all([
     collections.studioClientRequest.countDocuments({
       studioId: studio.id,
       status: "open",
@@ -25,6 +26,7 @@ export default async function StudioWorkspaceLayout({
       { userId: user.id },
       { projection: { status: 1, isPublished: 1, slug: 1 } },
     ),
+    countDueFollowUps(studio.id),
   ]);
   const approved =
     !!photographer &&
@@ -40,7 +42,7 @@ export default async function StudioWorkspaceLayout({
           studioKind={studio.kind}
           userName={user.name}
           userImage={user.image}
-          badges={{ requests: openRequests }}
+          badges={{ requests: openRequests, followUps: dueFollowUps }}
           listing={
             photographer
               ? {

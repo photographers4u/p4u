@@ -11,6 +11,7 @@ import {
 import type {
   StudioDoc,
   StudioEnquiryDoc,
+  StudioFollowUp,
   StudioMemberDoc,
   StudioProjectDoc,
   StudioProjectEvent,
@@ -230,6 +231,90 @@ export const studioEnquiryDal = {
     return toRecordOrNull(
       await collections.studioEnquiry.findOneAndDelete({ _id: id, studioId }),
     );
+  },
+
+  async addFollowUp(studioId: string, id: string, followUp: StudioFollowUp) {
+    return toRecordOrNull(
+      await collections.studioEnquiry.findOneAndUpdate(
+        { _id: id, studioId },
+        {
+          $push: { followUps: followUp },
+          $set: { updatedAt: new Date() },
+        },
+        { returnDocument: "after" },
+      ),
+    );
+  },
+
+  /** Updates one follow-up in place; null when either doesn't exist. */
+  async updateFollowUp(
+    studioId: string,
+    id: string,
+    followUpId: string,
+    data: Partial<Omit<StudioFollowUp, "id" | "createdAt">>,
+  ) {
+    const set: Record<string, unknown> = { updatedAt: new Date() };
+    for (const [key, value] of Object.entries(data)) {
+      set[`followUps.$.${key}`] = value;
+    }
+    return toRecordOrNull(
+      await collections.studioEnquiry.findOneAndUpdate(
+        { _id: id, studioId, "followUps.id": followUpId },
+        { $set: set },
+        { returnDocument: "after" },
+      ),
+    );
+  },
+
+  async removeFollowUp(studioId: string, id: string, followUpId: string) {
+    return toRecordOrNull(
+      await collections.studioEnquiry.findOneAndUpdate(
+        { _id: id, studioId, "followUps.id": followUpId },
+        {
+          $pull: { followUps: { id: followUpId } },
+          $set: { updatedAt: new Date() },
+        },
+        { returnDocument: "after" },
+      ),
+    );
+  },
+
+  /** Drops follow-ups still to do, e.g. once the lead is booked or lost. */
+  async clearScheduledFollowUps(studioId: string, id: string) {
+    await collections.studioEnquiry.updateOne(
+      { _id: id, studioId },
+      { $pull: { followUps: { status: "scheduled" } } },
+    );
+  },
+
+  /**
+   * Enquiries with a follow-up due in [from, to), plus every enquiry that
+   * still has a scheduled follow-up before `overdueBefore`.
+   */
+  async listForFollowUps(
+    studioId: string,
+    from: Date,
+    to: Date,
+    overdueBefore: Date,
+  ) {
+    const rows = await collections.studioEnquiry
+      .find({
+        studioId,
+        $or: [
+          { followUps: { $elemMatch: { dueAt: { $gte: from, $lt: to } } } },
+          {
+            followUps: {
+              $elemMatch: {
+                status: "scheduled",
+                dueAt: { $lt: overdueBefore },
+              },
+            },
+          },
+        ],
+      })
+      .limit(1000)
+      .toArray();
+    return rows.map(toRecord);
   },
 };
 

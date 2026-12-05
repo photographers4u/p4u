@@ -39,6 +39,7 @@ import type {
   SplitTemplate,
 } from "@/zod/schema/studio";
 import { DeleteTransactionButton } from "./delete-transaction-button";
+import { useStudioAction } from "./studio-form";
 import { StudioCard } from "./studio-ui";
 import { TransactionSheet } from "./transaction-sheet";
 
@@ -54,12 +55,6 @@ const STATUS_STYLES: Record<SplitStatus, { label: string; className: string }> =
 
 function newId() {
   return crypto.randomUUID().slice(0, 18);
-}
-
-function _addDays(key: string, days: number) {
-  const date = new Date(`${key}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 /** Splits `total` by weights, rounding to rupees; the last absorbs the rest. */
@@ -136,7 +131,8 @@ export function ProjectPaymentsTab({
   const [tax, setTax] = useState(savedTax ? String(savedTax) : "");
   const [splits, setSplits] = useState(savedSplits);
   const [visible, setVisible] = useState(savedVisible);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingPlan, setEditingPlan] = useState(false);
+  const [receivingId, setReceivingId] = useState<string | null>(null);
   const [state, setState] = useState<SaveState>("idle");
 
   const pending = useRef<ProjectPaymentsInput>({});
@@ -218,99 +214,80 @@ export function ProjectPaymentsTab({
     else router.refresh();
   }
 
-  function refreshSplits() {
-    if (grandTotal <= 0) {
-      toast.error("Enter the total amount first.");
-      return;
-    }
+  /**
+   * Keeps the plan in step with the total: creates it from the studio's
+   * template the first time, and re-scales it while it still adds up to the
+   * old total (i.e. nobody hand-edited the amounts).
+   */
+  function syncPlan(nextGrand: number) {
+    if (nextGrand <= 0) return;
     if (splits.length === 0) {
+      commitSplits(planFromTemplate(nextGrand, template, firstEventDate));
+    } else if (scheduled === grandTotal && nextGrand !== grandTotal) {
+      const amounts = distribute(
+        nextGrand,
+        splits.map((split) => split.amount),
+      );
+      commitSplits(
+        splits.map((split, i) => ({ ...split, amount: amounts[i] })),
+      );
+    }
+  }
+
+  // A booked project arrives with its value but no plan: fill it in.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: first render only
+  useEffect(() => {
+    if (savedSplits.length === 0 && grandTotal > 0 && template.length) {
       commitSplits(planFromTemplate(grandTotal, template, firstEventDate));
+    }
+  }, []);
+
+  function resetPlan() {
+    if (grandTotal <= 0) {
+      toast.error("Enter the package value first.");
       return;
     }
-    const amounts = distribute(
-      grandTotal,
-      splits.map((split) => split.amount),
-    );
-    commitSplits(splits.map((split, i) => ({ ...split, amount: amounts[i] })));
-    toast.success("Splits updated to match the total");
+    commitSplits(planFromTemplate(grandTotal, template, firstEventDate));
+    toast.success("Plan reset to your default split");
   }
 
   function addSplit() {
-    const id = newId();
     commitSplits([
       ...splits,
       {
-        id,
+        id: newId(),
         label: `Instalment ${splits.length + 1}`,
         amount: Math.max(0, grandTotal - scheduled),
         dueDate: null,
       },
     ]);
-    setEditingId(id);
   }
 
-  async function done() {
-    setEditingId(null);
-    const ok = await flush();
-    if (ok) {
-      toast.success("Payments saved");
-      router.refresh();
-    }
-  }
+  const progress =
+    grandTotal > 0 ? Math.min(100, (received / grandTotal) * 100) : 0;
+  const templateSummary = template
+    .map((t) => `${t.percent}% ${t.label.toLowerCase()}`)
+    .join(", ");
 
   return (
     <StudioCard className="p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold text-slate-950">
-          Payments <span className="text-destructive">*</span>
-        </h2>
+        <h2 className="font-semibold text-slate-950">Payments</h2>
         <div className="flex items-center gap-2">
           <SaveIndicator state={state} />
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="ghost" size="sm">
             <Link href="/studio/finances">
               <ExternalLink />
-              View in Finances
+              Finances
             </Link>
           </Button>
-          <Button size="sm" onClick={done} disabled={state === "saving"}>
-            <Check />
-            Done
-          </Button>
         </div>
       </div>
 
-      <div className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={visible}
-          aria-label="Show payments on the client portal"
-          onClick={toggleVisible}
-          className={cn(
-            "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-            visible ? "bg-primary" : "bg-slate-300",
-          )}
-        >
-          <span
-            className={cn(
-              "inline-block size-5 rounded-full bg-white shadow transition-transform",
-              visible ? "translate-x-5.5" : "translate-x-0.5",
-            )}
-          />
-        </button>
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-900">Show payments</p>
-          <p className="text-xs text-muted-foreground">
-            {visible
-              ? "Amounts and the payment schedule are visible to the client in their portal."
-              : "Hidden. The client won't see amounts or the payment plan."}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 1. Package value: the only thing to type. */}
+      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px_minmax(0,1.4fr)]">
         <div>
-          <SmallLabel htmlFor={totalId}>Total amount (₹)</SmallLabel>
+          <SmallLabel htmlFor={totalId}>Package value (₹)</SmallLabel>
           <Input
             id={totalId}
             inputMode="numeric"
@@ -319,13 +296,14 @@ export function ProjectPaymentsTab({
               const value = e.target.value.replace(/\D/g, "").slice(0, 10);
               setAmount(value);
               queue({ totalValue: value ? Number(value) : null });
+              syncPlan(Math.round((Number(value) || 0) * (1 + taxRate / 100)));
             }}
-            placeholder="e.g. 100000"
-            className="mt-1.5 h-10"
+            placeholder="e.g. 1,50,000"
+            className="mt-1.5 h-11 text-base font-semibold"
           />
         </div>
         <div>
-          <SmallLabel htmlFor={taxId}>Tax (%)</SmallLabel>
+          <SmallLabel htmlFor={taxId}>GST (%)</SmallLabel>
           <Input
             id={taxId}
             inputMode="decimal"
@@ -338,153 +316,207 @@ export function ProjectPaymentsTab({
               setTax(value);
               const rate = Math.min(100, Number(value) || 0);
               queue({ taxPercent: rate });
+              syncPlan(Math.round(base * (1 + rate / 100)));
             }}
             placeholder="0"
-            className="mt-1.5 h-10"
+            className="mt-1.5 h-11"
           />
         </div>
-        <ReadOnlyBox label="Total incl. tax" value={formatInr(grandTotal)} />
-        <ReadOnlyBox
-          label="Balance due"
-          value={formatInr(balance)}
-          className={
-            balance > 0
-              ? "border-amber-200 bg-amber-50 text-amber-800"
-              : "border-emerald-200 bg-emerald-50 text-emerald-700"
-          }
-        />
-      </div>
-
-      {/* Payment split */}
-      <div className="mt-8 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Payment split
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Your payment plan, shown to the client in their portal. Statuses
-            update from the payments you record.
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5">
+          <div className="flex items-baseline justify-between gap-2 text-sm">
+            <span className="text-muted-foreground">
+              Received{" "}
+              <span className="font-semibold text-emerald-600 tabular-nums">
+                {formatInr(received)}
+              </span>
+            </span>
+            <span className="text-muted-foreground">
+              of{" "}
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {formatInr(grandTotal)}
+              </span>
+            </span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <p
+            className={cn(
+              "mt-1.5 text-xs font-medium",
+              balance > 0 ? "text-amber-700" : "text-emerald-700",
+            )}
+          >
+            {grandTotal === 0
+              ? "Enter the package value to start"
+              : balance > 0
+                ? `${formatInr(balance)} still to collect`
+                : "Fully paid"}
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={addSplit}>
-            <Plus />
-            Add split
-          </Button>
-          <Button variant="outline" size="sm" onClick={refreshSplits}>
-            <RefreshCw />
-            {splits.length ? "Refresh splits" : "Create splits"}
-          </Button>
+      </div>
+
+      {/* 2. Plan: filled in automatically, edited only when needed. */}
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Payment plan</h3>
+          <p className="text-xs text-muted-foreground">
+            {editingPlan
+              ? "Change names, amounts or dates. Saved as you type."
+              : "Made from your default split. Tap “Received” when money comes in."}
+          </p>
         </div>
+        {splits.length > 0 &&
+          (editingPlan ? (
+            <div className="flex gap-2">
+              <Button variant="ghost" size="sm" onClick={resetPlan}>
+                <RefreshCw />
+                Reset to default
+              </Button>
+              <Button variant="outline" size="sm" onClick={addSplit}>
+                <Plus />
+                Add
+              </Button>
+              <Button size="sm" onClick={() => setEditingPlan(false)}>
+                <Check />
+                Done
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditingPlan(true)}
+            >
+              <Pencil />
+              Edit plan
+            </Button>
+          ))}
       </div>
 
       {splits.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-muted-foreground">
-          No payment plan yet. Create splits for a 30% advance, 60% on the event
-          day and the rest before delivery.
+        <p className="mt-3 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-muted-foreground">
+          {grandTotal > 0 ? (
+            <Button variant="outline" size="sm" onClick={resetPlan}>
+              Create plan ({templateSummary})
+            </Button>
+          ) : (
+            <>
+              Enter the package value above and the plan fills in by itself
+              {templateSummary ? ` (${templateSummary})` : ""}.
+            </>
+          )}
         </p>
+      ) : editingPlan ? (
+        <ul className="mt-3 space-y-2">
+          {splits.map((split) => (
+            <SplitEditor
+              key={split.id}
+              split={split}
+              onChange={(patch) =>
+                commitSplits(
+                  splits.map((s) =>
+                    s.id === split.id ? { ...s, ...patch } : s,
+                  ),
+                )
+              }
+              onDelete={() =>
+                commitSplits(splits.filter((s) => s.id !== split.id))
+              }
+            />
+          ))}
+        </ul>
       ) : (
-        <div className="mt-3 overflow-x-auto">
-          <div className="min-w-[560px]">
-            <div className="grid grid-cols-[minmax(0,1fr)_110px_110px_90px_64px] gap-3 px-4 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <span>Label</span>
-              <span className="text-right">Amount ₹</span>
-              <span>Due date</span>
-              <span>Status</span>
-              <span />
-            </div>
-            <ul className="space-y-2">
-              {allocated.map((split) =>
-                editingId === split.id ? (
-                  <SplitEditor
-                    key={split.id}
-                    split={split}
-                    onChange={(patch) =>
-                      commitSplits(
-                        splits.map((s) =>
-                          s.id === split.id ? { ...s, ...patch } : s,
-                        ),
-                      )
-                    }
-                    onClose={() => setEditingId(null)}
+        <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+          {allocated.map((split) => {
+            const remaining = split.amount - split.covered;
+            return (
+              <li key={split.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span
+                    className={cn(
+                      "size-2 shrink-0 rounded-full bg-current",
+                      STATUS_STYLES[split.status].className,
+                    )}
                   />
-                ) : (
-                  <li
-                    key={split.id}
-                    className="grid grid-cols-[minmax(0,1fr)_110px_110px_90px_64px] items-center gap-3 rounded-lg border border-slate-200 border-l-4 border-l-primary/60 bg-white px-4 py-2.5"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-900">
-                      <span
-                        className={cn(
-                          "size-1.5 shrink-0 rounded-full bg-current",
-                          STATUS_STYLES[split.status].className,
-                        )}
-                      />
-                      <span className="truncate">{split.label}</span>
-                    </span>
-                    <span className="text-right text-sm font-semibold tabular-nums">
-                      {formatInr(split.amount)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {split.dueDate ? formatDay(split.dueDate) : "—"}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-xs font-medium",
-                        STATUS_STYLES[split.status].className,
-                      )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {split.label}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {split.dueDate
+                        ? `Due ${formatDay(split.dueDate)}`
+                        : "No due date"}
+                      {" · "}
+                      <span className={STATUS_STYLES[split.status].className}>
+                        {split.status === "partial"
+                          ? `${formatInr(split.covered)} paid`
+                          : STATUS_STYLES[split.status].label}
+                      </span>
+                    </p>
+                  </div>
+                  <span className="text-sm font-semibold tabular-nums">
+                    {formatInr(split.amount)}
+                  </span>
+                  {split.status !== "paid" && receivingId !== split.id && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                      onClick={() => setReceivingId(split.id)}
                     >
-                      {STATUS_STYLES[split.status].label}
-                    </span>
-                    <span className="flex justify-end gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Edit ${split.label}`}
-                        onClick={() => setEditingId(split.id)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete ${split.label}`}
-                        className="text-red-500 hover:bg-red-50 hover:text-red-600"
-                        onClick={() =>
-                          commitSplits(splits.filter((s) => s.id !== split.id))
-                        }
-                      >
-                        <Trash2 />
-                      </Button>
-                    </span>
-                  </li>
-                ),
-              )}
-            </ul>
-          </div>
-        </div>
+                      <Check />
+                      Received
+                    </Button>
+                  )}
+                </div>
+                {receivingId === split.id && (
+                  <QuickReceive
+                    projectId={projectId}
+                    label={split.label}
+                    amount={remaining}
+                    modes={paymentModes}
+                    onClose={() => setReceivingId(null)}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {splits.length > 0 && scheduled !== grandTotal && grandTotal > 0 && (
         <p className="mt-2 text-xs text-amber-700">
-          Splits add up to {formatInr(scheduled)},{" "}
+          The plan adds up to {formatInr(scheduled)},{" "}
           {scheduled < grandTotal
             ? `${formatInr(grandTotal - scheduled)} less`
             : `${formatInr(scheduled - grandTotal)} more`}{" "}
-          than the total. Refresh splits to match.
+          than the total.{" "}
+          <button
+            type="button"
+            className="font-medium underline"
+            onClick={() => {
+              const amounts = distribute(
+                grandTotal,
+                splits.map((split) => split.amount),
+              );
+              commitSplits(
+                splits.map((split, i) => ({ ...split, amount: amounts[i] })),
+              );
+            }}
+          >
+            Fix it
+          </button>
         </p>
       )}
 
-      {/* Payment records */}
-      <div className="mt-8 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900">
-            Payment records
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Actual payments received, logged manually.
-          </p>
-        </div>
+      {/* 3. What actually came in. */}
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-slate-900">
+          Received{payments.length ? ` (${payments.length})` : ""}
+        </h3>
         <TransactionSheet
           kind="payment"
           modes={paymentModes}
@@ -492,27 +524,27 @@ export function ProjectPaymentsTab({
           members={memberOptions}
           defaultProjectId={projectOption[0]?.id}
           trigger={
-            <Button size="sm">
+            <Button variant="ghost" size="sm">
               <Plus />
-              Record payment
+              Other payment
             </Button>
           }
         />
       </div>
 
       {payments.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          No payments recorded yet. Click Record payment to log money received.
+        <p className="mt-1 text-sm text-muted-foreground">
+          Nothing received yet.
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+        <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
           {payments.map((row) => (
             <li
               key={row.id}
-              className="flex items-center justify-between gap-3 px-4 py-3"
+              className="flex items-center justify-between gap-3 px-4 py-2.5"
             >
               <div className="min-w-0">
-                <p className="text-sm font-medium">
+                <p className="truncate text-sm font-medium">
                   {row.description || "Payment received"}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -530,22 +562,30 @@ export function ProjectPaymentsTab({
         </ul>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-sm">
-        <span className="text-muted-foreground">
-          Total scheduled:{" "}
-          <span className="font-semibold text-slate-900 tabular-nums">
-            {formatInr(scheduled)}
-          </span>
-        </span>
-        <span className="text-muted-foreground">
-          Received:{" "}
-          <span className="font-semibold text-emerald-600 tabular-nums">
-            {formatInr(received)}
-          </span>
-        </span>
-      </div>
-
-      <div className="mt-4 flex justify-end">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={visible}
+            aria-label="Show payments on the client portal"
+            onClick={toggleVisible}
+            className={cn(
+              "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              visible ? "bg-primary" : "bg-slate-300",
+            )}
+          >
+            <span
+              className={cn(
+                "inline-block size-4 rounded-full bg-white shadow transition-transform",
+                visible ? "translate-x-4.5" : "translate-x-0.5",
+              )}
+            />
+          </button>
+          {visible
+            ? "Client can see amounts and the plan in their portal"
+            : "Hidden from the client portal"}
+        </label>
         <Button asChild>
           <Link href={nextHref as Route}>
             Next
@@ -557,24 +597,124 @@ export function ProjectPaymentsTab({
   );
 }
 
+/** One-tap "money came in" for an instalment: amount is prefilled. */
+function QuickReceive({
+  projectId,
+  label,
+  amount: suggested,
+  modes,
+  onClose,
+}: {
+  projectId: string;
+  label: string;
+  amount: number;
+  modes: PaymentMode[];
+  onClose: () => void;
+}) {
+  const { run, isPending } = useStudioAction();
+  const [amount, setAmount] = useState(String(suggested));
+  const [mode, setMode] = useState<PaymentMode>(modes[0] ?? "upi");
+  const [date, setDate] = useState(todayKey());
+
+  async function save() {
+    const value = Number(amount) || 0;
+    if (value <= 0) {
+      toast.error("Enter the amount received.");
+      return;
+    }
+    const ok = await run(
+      () =>
+        apiClient.studio.finance.$post({
+          json: {
+            kind: "payment",
+            projectId,
+            memberId: null,
+            category: null,
+            mode,
+            amount: value,
+            date,
+            description: label,
+          },
+        }),
+      { success: `${formatInr(value)} recorded` },
+    );
+    if (ok) onClose();
+  }
+
+  return (
+    <div className="mt-3 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+      <div className="flex flex-wrap gap-1.5">
+        {modes.map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setMode(value)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+              mode === value
+                ? "border-emerald-500 bg-white text-emerald-700"
+                : "border-slate-200 bg-white/60 text-slate-600 hover:border-slate-300",
+            )}
+          >
+            {paymentModeLabels[value]}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Amount received"
+          inputMode="numeric"
+          value={amount}
+          onChange={(e) =>
+            setAmount(e.target.value.replace(/\D/g, "").slice(0, 10))
+          }
+          onKeyDown={(e) => e.key === "Enter" && void save()}
+          className="h-9 w-32 bg-white text-right font-semibold"
+          autoFocus
+        />
+        <Input
+          aria-label="Date received"
+          type="date"
+          value={date}
+          max={todayKey()}
+          onChange={(e) => setDate(e.target.value || todayKey())}
+          className="h-9 w-40 bg-white"
+        />
+        <div className="ml-auto flex gap-2">
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="bg-emerald-600 text-white hover:bg-emerald-700"
+            onClick={save}
+            disabled={isPending}
+          >
+            {isPending ? <Loader2 className="animate-spin" /> : <Check />}
+            Save
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SplitEditor({
   split,
   onChange,
-  onClose,
+  onDelete,
 }: {
   split: PaymentSplit;
   onChange: (patch: Partial<PaymentSplit>) => void;
-  onClose: () => void;
+  onDelete: () => void;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_110px_130px_auto] items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
+    <li className="grid grid-cols-[minmax(0,1fr)_110px_140px_32px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2">
       <Input
-        aria-label="Split label"
+        aria-label="Instalment name"
         value={split.label}
         onChange={(e) => onChange({ label: e.target.value.slice(0, 120) })}
-        onKeyDown={(e) => e.key === "Enter" && onClose()}
         className="h-9 bg-white"
-        autoFocus
       />
       <Input
         aria-label="Amount"
@@ -585,7 +725,6 @@ function SplitEditor({
             amount: Number(e.target.value.replace(/\D/g, "").slice(0, 10)) || 0,
           })
         }
-        onKeyDown={(e) => e.key === "Enter" && onClose()}
         className="h-9 bg-white text-right"
       />
       <Input
@@ -595,9 +734,14 @@ function SplitEditor({
         onChange={(e) => onChange({ dueDate: e.target.value || null })}
         className="h-9 bg-white"
       />
-      <Button size="sm" variant="outline" onClick={onClose}>
-        <Check />
-        Done
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Delete ${split.label}`}
+        className="text-red-500 hover:bg-red-50 hover:text-red-600"
+        onClick={onDelete}
+      >
+        <Trash2 />
       </Button>
     </li>
   );
@@ -617,30 +761,6 @@ function SmallLabel({
     >
       {children}
     </label>
-  );
-}
-
-function ReadOnlyBox({
-  label,
-  value,
-  className,
-}: {
-  label: string;
-  value: string;
-  className?: string;
-}) {
-  return (
-    <div>
-      <SmallLabel>{label}</SmallLabel>
-      <div
-        className={cn(
-          "mt-1.5 flex h-10 items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 tabular-nums",
-          className,
-        )}
-      >
-        {value}
-      </div>
-    </div>
   );
 }
 

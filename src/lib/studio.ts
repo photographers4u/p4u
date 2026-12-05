@@ -9,6 +9,8 @@ import type {
   EnquiryStatus,
   EventService,
   ExpenseCategory,
+  FollowUpMode,
+  FollowUpStatus,
   InvoiceDue,
   InvoiceSettings,
   LandingField,
@@ -34,7 +36,7 @@ export const STUDIO_TIME_ZONE = "Asia/Kolkata";
 
 export const enquiryStatusLabels: Record<EnquiryStatus, string> = {
   new: "New",
-  proposal_sent: "Proposal sent",
+  proposal_sent: "Quote sent",
   following_up: "Following up",
   booked: "Booked",
   lost: "Lost",
@@ -266,6 +268,76 @@ export function formatDay(
   if (!value) return "—";
   const date = typeof value === "string" ? dateKeyToDate(value) : value;
   return formatters[style].format(date);
+}
+
+/** `YYYY-MM` month key of a day key. */
+export function monthOf(key: string) {
+  return key.slice(0, 7);
+}
+
+/** First day of `month` shifted by `delta` months, as `YYYY-MM`. */
+export function addMonths(month: string, delta: number) {
+  const date = dateKeyToDate(`${month}-01`);
+  date.setUTCMonth(date.getUTCMonth() + delta);
+  return dateToKey(date).slice(0, 7);
+}
+
+// ---------------------------------------------------------------------------
+// Follow-ups
+// ---------------------------------------------------------------------------
+
+export const followUpModeLabels: Record<FollowUpMode, string> = {
+  call: "Call",
+  whatsapp: "WhatsApp",
+  meeting: "Meeting",
+  email: "Email",
+};
+
+/** What a follow-up looks like today: stored status plus the calendar. */
+export type FollowUpState =
+  | "overdue"
+  | "today"
+  | "upcoming"
+  | "done"
+  | "missed";
+
+export function followUpState(
+  followUp: { status: FollowUpStatus; dueAt: Date },
+  today = todayKey(),
+): FollowUpState {
+  if (followUp.status === "done") return "done";
+  if (followUp.status === "missed") return "missed";
+  const key = dateToKey(followUp.dueAt);
+  if (key < today) return "overdue";
+  return key === today ? "today" : "upcoming";
+}
+
+export const followUpStateLabels: Record<FollowUpState, string> = {
+  overdue: "Overdue",
+  today: "Due today",
+  upcoming: "Scheduled",
+  done: "Taken",
+  missed: "Not taken",
+};
+
+export const followUpStateStyles: Record<FollowUpState, string> = {
+  overdue: "bg-red-50 text-red-700 ring-red-600/15",
+  today: "bg-amber-50 text-amber-700 ring-amber-600/15",
+  upcoming: "bg-blue-50 text-blue-700 ring-blue-600/15",
+  done: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
+  missed: "bg-slate-100 text-slate-600 ring-slate-500/15",
+};
+
+/** The follow-up still to do that comes first, if any. */
+export function nextFollowUp<T extends { status: FollowUpStatus; dueAt: Date }>(
+  followUps: T[] | undefined,
+) {
+  let next: T | null = null;
+  for (const followUp of followUps ?? []) {
+    if (followUp.status !== "scheduled") continue;
+    if (!next || followUp.dueAt < next.dueAt) next = followUp;
+  }
+  return next;
 }
 
 export function formatTimeRange(start: string | null, end: string | null) {

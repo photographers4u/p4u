@@ -129,6 +129,16 @@ export const studioQuotationDal = {
     return rows.map(toRecord);
   },
 
+  /** Quotations raised from enquiries, newest first (lead lists). */
+  async listForEnquiries(studioId: string, enquiryIds: string[]) {
+    if (enquiryIds.length === 0) return [];
+    const rows = await collections.studioQuotation
+      .find({ studioId, enquiryId: { $in: enquiryIds } })
+      .sort({ number: -1 })
+      .toArray();
+    return rows.map(toRecord);
+  },
+
   async get(studioId: string, id: string) {
     return toRecordOrNull(
       await collections.studioQuotation.findOne({ _id: id, studioId }),

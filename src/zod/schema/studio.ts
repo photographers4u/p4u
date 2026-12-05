@@ -225,6 +225,81 @@ export const enquiryStatusInputSchema = z.object({
   status: z.enum(enquiryStatusValues),
 });
 
+// ---------------------------------------------------------------------------
+// Enquiry pipeline: quick quote -> follow-ups -> booked
+// ---------------------------------------------------------------------------
+
+/** How the photographer plans to reach the client for a follow-up. */
+export const followUpModeValues = [
+  "call",
+  "whatsapp",
+  "meeting",
+  "email",
+] as const;
+
+/**
+ * scheduled = still to do, done = follow-up taken, missed = marked as not
+ * taken. A scheduled follow-up past its day shows as overdue.
+ */
+export const followUpStatusValues = ["scheduled", "done", "missed"] as const;
+
+export type FollowUpMode = (typeof followUpModeValues)[number];
+export type FollowUpStatus = (typeof followUpStatusValues)[number];
+
+export const followUpInputSchema = z.object({
+  date: dateKeySchema,
+  time: optionalTimeSchema,
+  mode: z.enum(followUpModeValues),
+  note: optionalText(500),
+});
+
+/** Records how a follow-up went, optionally booking the next one. */
+export const followUpResultInputSchema = z.object({
+  status: z.enum(["done", "missed"]),
+  outcome: optionalText(1000),
+  next: followUpInputSchema.nullish().transform((value) => value ?? null),
+  /** Close the lead in the same step. */
+  closeAs: z
+    .enum(["booked", "lost"])
+    .nullish()
+    .transform((value) => value ?? null),
+});
+
+export const quickQuoteInputSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        description: requiredTextSchema("Line item").max(200),
+        quantity: z.number().int().min(1).max(1000),
+        unitPrice: z.number().int().min(0).max(1_000_000_000),
+      }),
+    )
+    .min(1, "Add at least one line item")
+    .max(60),
+  discount: z.number().int().min(0).max(1_000_000_000),
+  taxPercent: z.number().min(0).max(28),
+  /** Schedules the first follow-up when set. */
+  followUpOn: optionalDateKeySchema,
+  /** Also saves these lines as a reusable template under this name. */
+  saveAsTemplate: optionalText(80),
+});
+
+export const enquiryBookInputSchema = z.object({
+  totalValue: optionalAmountSchema,
+  eventDate: optionalDateKeySchema,
+  /** Advance received at booking, recorded as a payment. */
+  advance: optionalAmountSchema,
+  advanceMode: z
+    .enum(["upi", "bank_transfer", "cash", "card", "cheque", "online", "other"])
+    .nullish()
+    .transform((value) => value ?? "upi"),
+});
+
+export type FollowUpInput = z.infer<typeof followUpInputSchema>;
+export type FollowUpResultInput = z.infer<typeof followUpResultInputSchema>;
+export type QuickQuoteInput = z.infer<typeof quickQuoteInputSchema>;
+export type EnquiryBookInput = z.infer<typeof enquiryBookInputSchema>;
+
 export const projectInputSchema = z.object({
   name: requiredTextSchema("Project name").max(160),
   type: z.enum(shootTypeValues),
@@ -423,6 +498,11 @@ export const studioIdParamSchema = z.object({ id: idValueSchema });
 export const studioEventParamSchema = z.object({
   id: idValueSchema,
   eventId: idValueSchema,
+});
+
+export const studioFollowUpParamSchema = z.object({
+  id: idValueSchema,
+  followUpId: z.string().regex(/^[a-z0-9-]{6,40}$/i),
 });
 
 export type StudioInput = z.infer<typeof studioInputSchema>;
