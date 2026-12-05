@@ -76,3 +76,10 @@ export const ENQUIRY_STATUS_COLORS: Record<string, string> = {
 };
 
 export const GATED_CONTACT_COLOR = "var(--viz-orange)";
+
+// Website traffic (src/app/(admin)/admin/traffic)
+export const TRAFFIC_VISITORS_COLOR = "var(--viz-blue)";
+export const TRAFFIC_SESSIONS_COLOR = "var(--viz-aqua)";
+export const TRAFFIC_PAGEVIEWS_COLOR = "var(--viz-green)";
+export const IOS_COLOR = "var(--viz-blue)";
+export const ANDROID_COLOR = "var(--viz-green)";

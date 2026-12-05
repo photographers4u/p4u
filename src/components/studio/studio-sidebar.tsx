@@ -2,6 +2,7 @@
 
 import {
   ArrowUpRight,
+  CalendarCheck,
   CalendarDays,
   Camera,
   Database,
@@ -43,14 +44,20 @@ type NavItem = {
   url: string;
   icon: LucideIcon;
   exact?: boolean;
-  badgeKey?: "requests";
+  badgeKey?: "requests" | "followUps";
 };
 
-type NavBadges = Partial<Record<"requests", number>>;
+type NavBadges = Partial<Record<"requests" | "followUps", number>>;
 
 const workItems: NavItem[] = [
   { title: "Dashboard", url: "/studio", icon: LayoutDashboard, exact: true },
   { title: "Enquiries", url: "/studio/enquiries", icon: Inbox },
+  {
+    title: "Follow-ups",
+    url: "/studio/follow-ups",
+    icon: CalendarCheck,
+    badgeKey: "followUps",
+  },
   { title: "Projects", url: "/studio/projects", icon: FolderOpen },
   { title: "Crew schedule", url: "/studio/schedule", icon: CalendarDays },
   { title: "Post production", url: "/studio/post-production", icon: Film },

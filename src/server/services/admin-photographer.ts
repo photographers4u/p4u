@@ -4,6 +4,7 @@ import { isAPIError } from "better-auth/api";
 import { auth } from "@/server/auth";
 import { photographerController } from "@/server/db/controller/photographer";
 import { photographerContactController } from "@/server/db/controller/photographer-contact";
+import type { StaffActor } from "@/server/db/dal/staff-activity";
 import { ConflictError } from "@/server/db/helpers/errors";
 import { generateRandomPassword } from "@/zod/helpers";
 import type {
@@ -20,6 +21,7 @@ function buildAdminPhotographerEmailAlias(phone: string) {
 
 export async function createAdminPhotographer(
   input: CreateAdminPhotographerInput,
+  actor: StaffActor,
 ) {
   await photographerController.assertPhotographerPhoneAvailable(input.phone);
 
@@ -60,6 +62,7 @@ export async function createAdminPhotographer(
       userId,
       email,
       input,
+      actor,
     );
   } catch (error) {
     console.error(

@@ -8,8 +8,10 @@ import {
   addDays,
   dateKeyToDate,
   dateToKey,
+  followUpModeLabels,
   formatDay,
   isMemberActive,
+  nextFollowUp,
   startOfWeek,
   todayKey,
 } from "@/lib/studio";
@@ -351,6 +353,10 @@ export async function setEnquiryStatus(
   });
 
   if (!enquiry) throw new NotFoundError("Enquiry not found.");
+  // A closed lead has nothing left to follow up on.
+  if (status === "booked" || status === "lost") {
+    await studioEnquiryDal.clearScheduledFollowUps(studio.id, enquiryId);
+  }
   return enquiry;
 }
 
@@ -941,8 +947,23 @@ export async function getStudioDashboard(
 
   for (const enquiry of openEnquiries) {
     const ageDays = Math.floor((now - enquiry.createdAt.getTime()) / DAY_MS);
+    const pending = nextFollowUp(enquiry.followUps);
+    const pendingKey = pending ? dateToKey(pending.dueAt) : null;
 
-    if (enquiry.status === "new" && ageDays >= 1) {
+    if (pending && pendingKey && pendingKey <= today) {
+      actions.push({
+        kind: "follow_up",
+        id: `follow-${enquiry.id}`,
+        title: `Follow up with ${enquiry.name}`,
+        detail:
+          pendingKey === today
+            ? `${followUpModeLabels[pending.mode]} due today${pending.note ? ` · ${pending.note}` : ""}`
+            : `Overdue since ${formatDay(pendingKey, "short")}`,
+        href: "/studio/follow-ups",
+      });
+    } else if (pending) {
+      // A follow-up is already planned; nothing to nag about yet.
+    } else if (enquiry.status === "new" && ageDays >= 1) {
       actions.push({
         kind: "reply",
         id: `reply-${enquiry.id}`,

@@ -7,6 +7,7 @@ import {
 } from "@/server/db/dal/admin-analytics";
 import type { DashboardTimeBucket } from "@/server/db/helpers/date-bucket";
 import { resolveOffsetPagination } from "@/server/db/helpers/paginate";
+import { cacheAdminMetrics } from "@/server/lib/admin-metrics-cache";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -51,7 +52,7 @@ function delta(current: number, previous: number): Delta {
   return { current, previous };
 }
 
-export async function getAdminEngagementOverview(range: AdminDashboardRange) {
+async function loadAdminEngagementOverview(range: AdminDashboardRange) {
   const { current, previous, bucket } = resolveAnalyticsWindows(range);
 
   const [
@@ -115,7 +116,7 @@ export type AdminEngagementOverview = Awaited<
   ReturnType<typeof getAdminEngagementOverview>
 >;
 
-export async function getAdminStudioOverview(range: AdminDashboardRange) {
+async function loadAdminStudioOverview(range: AdminDashboardRange) {
   const { current, previous, bucket } = resolveAnalyticsWindows(range);
 
   const [studios, activeIds, previousActiveIds, enquiries, previousEnquiries] =
@@ -240,3 +241,15 @@ export async function getAdminUserDirectory({
     })),
   };
 }
+
+/** Cached for a few minutes; staff actions clear it (admin-metrics-cache). */
+export const getAdminEngagementOverview = cacheAdminMetrics(
+  "engagement-overview",
+  loadAdminEngagementOverview,
+);
+
+/** Cached for a few minutes; staff actions clear it (admin-metrics-cache). */
+export const getAdminStudioOverview = cacheAdminMetrics(
+  "studio-overview",
+  loadAdminStudioOverview,
+);

@@ -1,3 +1,4 @@
+import { LocateFixed } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { NEAR_ME_VALUE, useLocateCity } from "@/hooks/use-locate-city";
 import { formatPhotographerExperience } from "@/lib/photographer-presentation";
 import type { SpecialityFilterOption } from "@/server/services/speciality";
 import { CITIES, EXPERIENCE_YEARS } from "@/zod/helpers";
@@ -30,6 +32,10 @@ export function PhotographersBrowserFilterDialogContent({
   specialityLabelMap: Map<string, string>;
   toggleSpeciality: (specialitySlug: string) => void;
 }) {
+  const { locate, isLocating } = useLocateCity((city) =>
+    setDialogFilters((current) => ({ ...current, location: city })),
+  );
+
   return (
     <div className="space-y-6">
       <div className="grid gap-5 lg:grid-cols-2">
@@ -79,7 +85,12 @@ export function PhotographersBrowserFilterDialogContent({
 
           <Select
             value={dialogFilters.location ?? ALL_FILTER_VALUE}
+            disabled={isLocating}
             onValueChange={(value) => {
+              if (value === NEAR_ME_VALUE) {
+                void locate();
+                return;
+              }
               setDialogFilters((current) => ({
                 ...current,
                 location:
@@ -93,6 +104,12 @@ export function PhotographersBrowserFilterDialogContent({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={NEAR_ME_VALUE}>
+                <span className="flex items-center gap-2 font-medium text-primary">
+                  <LocateFixed className="size-4" aria-hidden />
+                  {isLocating ? "Finding your city…" : "Use my location"}
+                </span>
+              </SelectItem>
               <SelectItem value={ALL_FILTER_VALUE}>Any location</SelectItem>
               {CITIES.map((city) => (
                 <SelectItem key={city} value={city}>

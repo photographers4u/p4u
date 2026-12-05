@@ -1,11 +1,10 @@
 import {
   ArrowRight,
-  CalendarDays,
+  CheckCircle2,
   ChevronLeft,
-  type LucideIcon,
+  Circle,
   Mail,
   MessageCircle,
-  Palette,
   Pencil,
   Phone,
 } from "lucide-react";
@@ -24,12 +23,7 @@ import { ProjectSheet } from "@/components/studio/project-sheet";
 import { ProjectTeamTab } from "@/components/studio/project-team-tab";
 import { ProjectWhatsappGroupField } from "@/components/studio/project-whatsapp-group-field";
 import { ScheduleEditor } from "@/components/studio/schedule-editor";
-import {
-  EmptyState,
-  LinkTabs,
-  Pill,
-  StudioCard,
-} from "@/components/studio/studio-ui";
+import { LinkTabs, Pill, StudioCard } from "@/components/studio/studio-ui";
 import { Button } from "@/components/ui/button";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import type { SearchParamsRecord } from "@/lib/search-params";
@@ -38,7 +32,10 @@ import {
   DEFAULT_PAYMENT_MODES,
   DEFAULT_SPLIT_TEMPLATE,
   dateToKey,
+  formatDay,
+  formatInr,
   isMemberActive,
+  projectGrandTotal,
   projectStatusLabels,
   projectStatusStyles,
   shootTypeLabels,
@@ -67,25 +64,9 @@ const PROJECT_TABS = [
   { value: "payments", label: "Payments" },
   { value: "team", label: "Team" },
   { value: "contract", label: "Contract" },
-  { value: "moodboard", label: "Moodboard" },
-  { value: "calendar", label: "Calendar" },
 ] as const;
 
 type ProjectTab = (typeof PROJECT_TABS)[number]["value"];
-
-/** Tabs that don't have their features yet. */
-const COMING_SOON: Partial<
-  Record<ProjectTab, { icon: LucideIcon; description: string }>
-> = {
-  moodboard: {
-    icon: Palette,
-    description: "Collect references and ideas with your client.",
-  },
-  calendar: {
-    icon: CalendarDays,
-    description: "Every date for this project on one calendar.",
-  },
-};
 
 function whatsappHref(phone: string) {
   const digits = phone.replace(/\D/g, "");
@@ -131,8 +112,6 @@ export default async function StudioProjectPage({
     id: memberId,
     name,
   }));
-  const _memberById = new Map(members.map((member) => [member.id, member]));
-  const _today = todayKey();
   const basePath = `/studio/projects/${project.id}`;
 
   /** memberId -> other events they already work on, per event day. */
@@ -151,6 +130,74 @@ export default async function StudioProjectPage({
     return busy;
   }
 
+  const today = todayKey();
+  const nextEvent =
+    project.events.find((event) => dateToKey(event.date) >= today) ?? null;
+  const grandTotal = projectGrandTotal(project);
+  const balance = Math.max(0, grandTotal - finance.totals.received);
+  const deliverableCount = project.deliverables?.length ?? 0;
+  const splitCount = project.paymentSplits?.length ?? 0;
+  const teamCount = project.clientTeam?.length ?? 0;
+
+  /** What's filled in so far; each step opens its tab. */
+  const setupSteps = [
+    {
+      tab: "schedule",
+      label: "Events & crew",
+      done: project.events.length > 0,
+      detail: project.events.length
+        ? `${project.events.length} event${project.events.length === 1 ? "" : "s"}${nextEvent ? ` · next ${formatDay(nextEvent.date, "short")}` : ""}`
+        : "Add the shoot days (haldi, wedding, reception…)",
+      cta: "Add",
+    },
+    {
+      tab: "quote",
+      label: "Quote",
+      done: Boolean(project.quoteDocument),
+      detail: project.quoteDocument
+        ? "Attached for the client"
+        : "Attach the quote you shared (optional)",
+      cta: "Attach",
+    },
+    {
+      tab: "deliverables",
+      label: "Deliverables",
+      done: deliverableCount > 0,
+      detail: deliverableCount
+        ? `${deliverableCount} item${deliverableCount === 1 ? "" : "s"} promised`
+        : "Pick a package or list what you'll deliver",
+      cta: "Add",
+    },
+    {
+      tab: "payments",
+      label: "Payments",
+      done: Boolean(project.totalValue) && splitCount > 0,
+      detail: project.totalValue
+        ? `${formatInr(finance.totals.received)} of ${formatInr(grandTotal)} received${splitCount ? ` · ${splitCount} instalments` : " · no plan yet"}`
+        : "Set the package value and payment plan",
+      cta: "Set up",
+    },
+    {
+      tab: "team",
+      label: "Team",
+      done: teamCount > 0,
+      detail: teamCount
+        ? `${teamCount} shown to the client`
+        : "Who the client will meet (optional)",
+      cta: "Add",
+    },
+    {
+      tab: "contract",
+      label: "Contract",
+      done: Boolean(project.contractSignature),
+      detail: project.contractSignature
+        ? `Signed by ${project.contractSignature.name}`
+        : "Share for the client to sign",
+      cta: "Share",
+    },
+  ] as const;
+  const doneSteps = setupSteps.filter((step) => step.done).length;
+
   const editButton = (
     <ProjectSheet
       project={project}
@@ -168,20 +215,6 @@ export default async function StudioProjectPage({
     : null;
 
   function renderTab() {
-    const soon = COMING_SOON[tab];
-    if (soon) {
-      const label = PROJECT_TABS.find((t) => t.value === tab)?.label ?? "";
-      return (
-        <StudioCard>
-          <EmptyState
-            icon={soon.icon}
-            title={`${label} is coming soon`}
-            description={soon.description}
-          />
-        </StudioCard>
-      );
-    }
-
     switch (tab) {
       case "quote":
         return (
@@ -254,7 +287,7 @@ export default async function StudioProjectPage({
             clientName={project.clientName}
             clientPhone={project.clientPhone}
             studioName={studio.name}
-            nextHref={`${basePath}?tab=moodboard`}
+            nextHref={basePath}
           />
         );
 
@@ -299,91 +332,163 @@ export default async function StudioProjectPage({
 
       default:
         return (
-          <div>
-            <div className="min-w-0 space-y-6">
-              <StudioCard className="p-5 sm:p-6">
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <SummaryStat label="Package value">
+                {project.totalValue ? formatInr(grandTotal) : "Not set"}
+              </SummaryStat>
+              <SummaryStat label="Received" tone="text-emerald-600">
+                {formatInr(finance.totals.received)}
+              </SummaryStat>
+              <SummaryStat
+                label="Balance due"
+                tone={balance > 0 ? "text-amber-600" : undefined}
+              >
+                {formatInr(balance)}
+              </SummaryStat>
+              <SummaryStat label="Next event">
+                {nextEvent ? (
+                  <>
+                    {formatDay(nextEvent.date, "short")}
+                    <span className="block truncate text-xs font-normal text-muted-foreground">
+                      {nextEvent.name}
+                    </span>
+                  </>
+                ) : (
+                  "No date yet"
+                )}
+              </SummaryStat>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+              <StudioCard className="space-y-4 p-5">
                 <div className="flex items-start justify-between gap-4">
-                  <h2 className="font-semibold text-slate-950">
-                    Project overview
-                  </h2>
+                  <div>
+                    <h2 className="font-semibold text-slate-950">
+                      {project.clientName}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      {shootTypeLabels[project.type]}
+                    </p>
+                  </div>
                   {editButton}
                 </div>
-                <dl className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">
-                  <OverviewField label="Project name">
-                    {project.name}
-                  </OverviewField>
-                  <OverviewField label="Client name">
-                    {project.clientName}
-                  </OverviewField>
-                  <OverviewField label="Project type">
-                    {shootTypeLabels[project.type]}
-                  </OverviewField>
-                  <OverviewField label="Client WhatsApp">
-                    {project.clientPhone && (
-                      <span className="flex flex-wrap items-center gap-3">
-                        <a
-                          href={`tel:${clientPhone ?? project.clientPhone}`}
-                          className="flex items-center gap-1.5 hover:text-primary"
-                        >
-                          <Phone className="size-3.5 text-muted-foreground" />
+                <div className="flex flex-wrap gap-2">
+                  {project.clientPhone && (
+                    <>
+                      <Button asChild variant="outline" size="sm">
+                        <a href={`tel:${clientPhone ?? project.clientPhone}`}>
+                          <Phone />
                           {clientPhone
                             ? formatPhoneNumber(clientPhone)
                             : project.clientPhone}
                         </a>
+                      </Button>
+                      <Button
+                        asChild
+                        size="sm"
+                        className="bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
                         <a
                           href={whatsappHref(project.clientPhone)}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline"
                         >
-                          <MessageCircle className="size-3.5" />
-                          Chat
+                          <MessageCircle />
+                          WhatsApp
                         </a>
-                      </span>
-                    )}
-                  </OverviewField>
-                  <OverviewField label="Client email">
-                    {project.clientEmail && (
-                      <a
-                        href={`mailto:${project.clientEmail}`}
-                        className="flex items-center gap-1.5 hover:text-primary"
-                      >
-                        <Mail className="size-3.5 text-muted-foreground" />
-                        {project.clientEmail}
-                      </a>
-                    )}
-                  </OverviewField>
-                  <ProjectWhatsappGroupField
-                    projectId={project.id}
-                    url={project.whatsappGroupUrl ?? null}
-                  />
-                  <OverviewField label="Status">
-                    <Pill className={projectStatusStyles[project.status]}>
-                      {projectStatusLabels[project.status]}
-                    </Pill>
-                  </OverviewField>
-                  {project.notes && (
-                    <OverviewField label="Notes" className="sm:col-span-2">
-                      <span className="whitespace-pre-line font-normal text-slate-700">
-                        {project.notes}
-                      </span>
-                    </OverviewField>
+                      </Button>
+                    </>
                   )}
-                </dl>
+                  {project.clientEmail && (
+                    <Button asChild variant="outline" size="sm">
+                      <a href={`mailto:${project.clientEmail}`}>
+                        <Mail />
+                        Email
+                      </a>
+                    </Button>
+                  )}
+                  {!project.clientPhone && !project.clientEmail && (
+                    <p className="text-sm text-muted-foreground">
+                      No contact details yet.
+                    </p>
+                  )}
+                </div>
+                <ProjectWhatsappGroupField
+                  projectId={project.id}
+                  url={project.whatsappGroupUrl ?? null}
+                />
+                {project.notes && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Notes
+                    </p>
+                    <p className="mt-1 whitespace-pre-line text-sm text-slate-700">
+                      {project.notes}
+                    </p>
+                  </div>
+                )}
               </StudioCard>
 
-              {openRequests.length > 0 && (
-                <Link href="/studio/requests" className="block">
-                  <StudioCard className="flex items-center justify-between border-primary/30 bg-primary/5 p-4 text-sm">
-                    <span className="font-medium text-primary">
-                      {openRequests.length} open client request
-                      {openRequests.length === 1 ? "" : "s"}
-                    </span>
-                    <ArrowRight className="size-4 text-primary" />
-                  </StudioCard>
-                </Link>
-              )}
+              <StudioCard className="p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-semibold text-slate-950">
+                    Project setup
+                  </h2>
+                  <span className="text-xs text-muted-foreground">
+                    {doneSteps} of {setupSteps.length} done
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{
+                      width: `${(doneSteps / setupSteps.length) * 100}%`,
+                    }}
+                  />
+                </div>
+                <ul className="mt-4 divide-y divide-slate-100">
+                  {setupSteps.map((step) => (
+                    <li key={step.tab}>
+                      <Link
+                        href={`${basePath}?tab=${step.tab}`}
+                        className="group flex items-center gap-3 py-2.5"
+                      >
+                        {step.done ? (
+                          <CheckCircle2 className="size-5 shrink-0 text-emerald-500" />
+                        ) : (
+                          <Circle className="size-5 shrink-0 text-slate-300" />
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium text-slate-900">
+                            {step.label}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {step.detail}
+                          </span>
+                        </span>
+                        <span className="text-xs font-medium text-primary opacity-70 group-hover:opacity-100">
+                          {step.done ? "View" : step.cta}
+                        </span>
+                        <ArrowRight className="size-3.5 text-slate-400 group-hover:text-primary" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </StudioCard>
             </div>
+
+            {openRequests.length > 0 && (
+              <Link href="/studio/requests" className="block">
+                <StudioCard className="flex items-center justify-between border-primary/30 bg-primary/5 p-4 text-sm">
+                  <span className="font-medium text-primary">
+                    {openRequests.length} open client request
+                    {openRequests.length === 1 ? "" : "s"}
+                  </span>
+                  <ArrowRight className="size-4 text-primary" />
+                </StudioCard>
+              </Link>
+            )}
           </div>
         );
     }
@@ -436,23 +541,26 @@ export default async function StudioProjectPage({
   );
 }
 
-function OverviewField({
+function SummaryStat({
   label,
-  className,
+  tone,
   children,
 }: {
   label: string;
-  className?: string;
+  tone?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={className}>
-      <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        {label}
-      </dt>
-      <dd className="mt-1.5 flex min-h-10 items-center rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm font-medium text-slate-900">
-        {children || <span className="font-normal text-slate-400">—</span>}
-      </dd>
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div
+        className={cn(
+          "mt-1 text-lg font-semibold tabular-nums text-slate-950",
+          tone,
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }

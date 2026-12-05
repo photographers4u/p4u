@@ -15,6 +15,7 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -23,8 +24,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-function isActivePath(pathname: string, url: Route) {
-  if (url === "/") {
+function isActivePath(pathname: string, url: Route, exact = false) {
+  if (exact || url === "/") {
     return pathname === url;
   }
 
@@ -41,6 +42,10 @@ export function NavMain({
   items: {
     title: string;
     url?: Route;
+    /** Match only this exact path, not its sub-pages (for section roots). */
+    exact?: boolean;
+    /** A count shown on the right, such as items waiting. Hidden at 0. */
+    badge?: number;
     icon?: LucideIcon;
     iconClassName?: string;
     children?: {
@@ -71,8 +76,9 @@ export function NavMain({
               item.children?.some((sub) => isActivePath(pathname, sub.url)) ??
               false;
             const isActiveItem =
-              (item.url ? isActivePath(pathname, item.url) : false) ||
-              hasActiveChild;
+              (item.url
+                ? isActivePath(pathname, item.url, item.exact)
+                : false) || hasActiveChild;
 
             if (item.children) {
               return (
@@ -136,6 +142,11 @@ export function NavMain({
                     <span>{item.title}</span>
                   </Link>
                 </SidebarMenuButton>
+                {item.badge ? (
+                  <SidebarMenuBadge className="tabular-nums">
+                    {item.badge.toLocaleString("en-IN")}
+                  </SidebarMenuBadge>
+                ) : null}
               </SidebarMenuItem>
             );
           })}

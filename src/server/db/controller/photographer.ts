@@ -19,6 +19,11 @@ import { photographerContactDal } from "@/server/db/dal/photographer-contact";
 import { photographerSpecialityDal } from "@/server/db/dal/photographer-speciality";
 import { photographerUploadDal } from "@/server/db/dal/photographer-upload";
 import { specialityDal } from "@/server/db/dal/speciality";
+import {
+  REVIEW_DECISION_ACTIONS,
+  type StaffActor,
+  staffActivityDal,
+} from "@/server/db/dal/staff-activity";
 import { userDal } from "@/server/db/dal/user";
 import { deletePhotographerDependents } from "@/server/db/helpers/cascade";
 import {
@@ -30,6 +35,7 @@ import {
 } from "@/server/db/helpers/errors";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import { email } from "@/server/email";
+import { rankPhotographersByName } from "@/server/services/photographer-search";
 import {
   ONBOARDING_STEPS,
   photographerSlugBaseFromName,
@@ -1320,11 +1326,39 @@ export const photographerController = {
       }
     }
 
+    // Name search is forgiving (spaces, punctuation, typos), so it's ranked
+    // in memory and handed to the query as a list of ids.
+    let orderByIds: string[] | undefined;
+    if (filters.query?.trim()) {
+      const allowed = filteredPhotographerIds
+        ? new Set(filteredPhotographerIds)
+        : null;
+      const ranked = (
+        await rankPhotographersByName(filters.query, {
+          location: filters.location,
+        })
+      )
+        .map((entry) => entry.id)
+        .filter((id) => !allowed || allowed.has(id));
+
+      if (ranked.length === 0) {
+        return {
+          photographers: [],
+          hasMore: false,
+          page: 1,
+          pageSize,
+          totalCount: 0,
+        };
+      }
+      filteredPhotographerIds = ranked;
+      // Best match first unless the visitor picked another order.
+      if (filters.sort === "newest") orderByIds = ranked;
+    }
+
     const totalCount = await photographerDal.countPublishedExploreList({
       experience: filters.experience,
       location: filters.location,
       photographerIds: filteredPhotographerIds,
-      query: filters.query,
       sort: filters.sort,
     });
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -1335,8 +1369,8 @@ export const photographerController = {
       location: filters.location,
       offset: (page - 1) * pageSize,
       photographerIds: filteredPhotographerIds,
-      query: filters.query,
       sort: filters.sort,
+      orderByIds,
     });
     const photographerIds = photographers.map(
       (photographer) => photographer.id,
@@ -1406,18 +1440,33 @@ export const photographerController = {
     });
   },
 
-  async setPhotographerFeatured(id: string, isFeatured: boolean) {
-    const photographer = await photographerDal.getById(id);
+  async setPhotographerFeatured(
+    id: string,
+    isFeatured: boolean,
+    actor: StaffActor,
+  ) {
+    const updated = await withTransaction(async (tx) => {
+      const photographer = await photographerDal.getById(id, tx);
 
-    if (!photographer) {
-      throw new NotFoundError("Photographer not found");
-    }
+      if (!photographer) {
+        throw new NotFoundError("Photographer not found");
+      }
 
-    const updated = await photographerDal.updateById(id, { isFeatured });
+      const result = await photographerDal.updateById(id, { isFeatured }, tx);
 
-    if (!updated) {
-      throw new InternalError("Failed to update photographer");
-    }
+      if (!result) {
+        throw new InternalError("Failed to update photographer");
+      }
+
+      await staffActivityDal.logAction(
+        actor,
+        isFeatured ? "photographer_featured" : "photographer_unfeatured",
+        result,
+        tx,
+      );
+
+      return result;
+    });
 
     return buildAdminPhotographerReviewEntry(updated);
   },
@@ -1441,6 +1490,7 @@ export const photographerController = {
     createdFrom,
     createdTo,
     stale,
+    photographerIds,
   }: {
     page?: number;
     query?: string;
@@ -1451,6 +1501,7 @@ export const photographerController = {
     createdFrom?: Date;
     createdTo?: Date;
     stale?: boolean;
+    photographerIds?: string[];
   } = {}): Promise<AdminPhotographerEntriesPage> {
     const normalizedPage = Math.max(1, Math.trunc(page));
     const totalCount = await photographerDal.countAdminList({
@@ -1461,6 +1512,7 @@ export const photographerController = {
       createdFrom,
       createdTo,
       stale,
+      photographerIds,
     });
     const totalPages = Math.max(
       1,
@@ -1478,11 +1530,12 @@ export const photographerController = {
       createdFrom,
       createdTo,
       stale,
+      photographerIds,
     });
-    const photographerIds = rows.map((row) => row.id);
+    const pageIds = rows.map((row) => row.id);
     const [specialities, uploads] = await Promise.all([
-      photographerSpecialityDal.getByPhotographerIds(photographerIds),
-      photographerUploadDal.getByPhotographerIds(photographerIds),
+      photographerSpecialityDal.getByPhotographerIds(pageIds),
+      photographerUploadDal.getByPhotographerIds(pageIds),
     ]);
     const specialitiesByPhotographerId =
       groupRecordsByPhotographerId(specialities);
@@ -1521,9 +1574,10 @@ export const photographerController = {
 
   async reviewPhotographer(
     id: string,
-    reviewerId: string,
+    reviewer: StaffActor,
     input: ReviewPhotographerInput,
   ): Promise<AdminPhotographerReviewEntry> {
+    const reviewerId = reviewer.id;
     const { entry, notification } = await withTransaction(async (tx) => {
       const photographer = await photographerDal.getById(id, tx);
 
@@ -1561,6 +1615,14 @@ export const photographerController = {
       if (!reviewedPhotographer) {
         throw new InternalError("Failed to review photographer");
       }
+
+      // `reviewedBy` only holds the latest reviewer; the log keeps them all.
+      await staffActivityDal.logAction(
+        reviewer,
+        REVIEW_DECISION_ACTIONS[input.status],
+        reviewedPhotographer,
+        tx,
+      );
 
       return {
         entry: await buildAdminPhotographerReviewEntry(
@@ -1609,6 +1671,7 @@ export const photographerController = {
     userId: string,
     email: string,
     input: CreateAdminPhotographerInput,
+    actor: StaffActor,
   ): Promise<AdminPhotographerReviewEntry> {
     const photographer = await withTransaction(async (tx) => {
       const created = await photographerDal.create(
@@ -1639,6 +1702,13 @@ export const photographerController = {
           email,
           isPublic: input.isPublic,
         },
+        tx,
+      );
+
+      await staffActivityDal.logAction(
+        actor,
+        "photographer_created",
+        withSlug,
         tx,
       );
 

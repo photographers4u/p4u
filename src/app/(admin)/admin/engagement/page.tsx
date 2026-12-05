@@ -17,6 +17,7 @@ import {
 import { RangeTabs } from "@/components/admin/dashboard/range-tabs";
 import { StatTile } from "@/components/admin/dashboard/stat-tile";
 import { TrendChart } from "@/components/admin/dashboard/trend-chart";
+import { PageHeader } from "@/components/admin/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -67,16 +68,10 @@ export default async function AdminEngagementPage({
 
   return (
     <div className="space-y-8">
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-950">Engagement</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            How clients find and contact photographers on the marketplace.
-            Changes compare with the previous period of the same length.
-          </p>
-        </div>
-        <RangeTabs activeRange={range} basePath={BASE_PATH} />
-      </section>
+      <PageHeader
+        title="Engagement"
+        actions={<RangeTabs activeRange={range} basePath={BASE_PATH} />}
+      />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile

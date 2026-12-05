@@ -43,7 +43,7 @@ export function ProjectSheet({
       description={
         project
           ? "Update the client and package details."
-          : "Start a project directly, no enquiry needed. Add its events (haldi, wedding, reception…) next."
+          : "Just the basics. Events, deliverables and payments come next on the project page."
       }
       submitLabel={project ? "Save changes" : "Create project"}
       success={project ? "Project updated" : "Project created"}
@@ -139,18 +139,28 @@ export function ProjectSheet({
             />
           )}
         </FormField>
-        <SelectField
-          name="status"
-          label="Status"
-          options={toOptions(projectStatusLabels)}
-          defaultValue={project?.status ?? "active"}
-        />
-        <SelectField
-          name="contractStatus"
-          label="Contract"
-          options={toOptions(contractStatusLabels)}
-          defaultValue={project?.contractStatus ?? "pending"}
-        />
+        {project ? (
+          <>
+            <SelectField
+              name="status"
+              label="Status"
+              options={toOptions(projectStatusLabels)}
+              defaultValue={project.status}
+            />
+            <SelectField
+              name="contractStatus"
+              label="Contract"
+              options={toOptions(contractStatusLabels)}
+              defaultValue={project.contractStatus}
+            />
+          </>
+        ) : (
+          <>
+            {/* New projects start active with the contract pending. */}
+            <input type="hidden" name="status" value="active" />
+            <input type="hidden" name="contractStatus" value="pending" />
+          </>
+        )}
       </div>
       <FormField label="Notes">
         {(id) => (

@@ -2,7 +2,10 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { isAdminPanelRole } from "@/lib/admin-role";
+import {
+  type AdminPermission,
+  hasAdminPermission,
+} from "@/lib/admin-permissions";
 import type { AuthClientSession } from "@/lib/auth-client";
 import { auth } from "@/server/auth";
 
@@ -27,10 +30,18 @@ export async function getAuthSession({
   return getCachedAuthSession(headers);
 }
 
-export async function getAdminAuthSession({ headers }: GetAuthSessionInput) {
+/**
+ * The signed-in staff session, or a 404 when the visitor lacks `permission`
+ * (default: any admin-panel access). 404 rather than 403 so the admin panel's
+ * pages do not reveal that they exist.
+ */
+export async function getAdminAuthSession({
+  headers,
+  permission = "panel.access",
+}: GetAuthSessionInput & { permission?: AdminPermission }) {
   const session = await getAuthSession({ headers });
 
-  if (!session?.user || !isAdminPanelRole(session.user.role)) {
+  if (!session?.user || !hasAdminPermission(session.user.role, permission)) {
     notFound();
   }
 
