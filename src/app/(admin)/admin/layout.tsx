@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { AdminCommandBar } from "@/components/admin/command-bar";
 import { AdminSidebar } from "@/components/sidebar/admin-sidebar";
 import {
   SidebarInset,
@@ -6,13 +7,17 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { getAdminAuthSession } from "@/server/auth/session";
+import { reviewQueueDal } from "@/server/db/dal/review-queue";
 
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getAdminAuthSession({ headers: await headers() });
+  const [session, queueCounts] = await Promise.all([
+    getAdminAuthSession({ headers: await headers() }),
+    reviewQueueDal.countByStatus(),
+  ]);
 
   return (
     <SidebarProvider
@@ -23,11 +28,16 @@ export default async function AdminLayout({
         } as React.CSSProperties
       }
     >
-      <AdminSidebar user={session.user} />
+      <AdminSidebar
+        user={session.user}
+        reviewQueueCount={
+          queueCounts.submitted + queueCounts.pending_verification
+        }
+      />
       <SidebarInset>
         <div className="flex h-14 items-center gap-3 border-b border-border/70 px-4 sm:px-6">
           <SidebarTrigger />
-          <span className="text-sm text-muted-foreground">Admin console</span>
+          <AdminCommandBar role={session.user.role} />
         </div>
         <div className="flex flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
           {children}

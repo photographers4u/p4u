@@ -40,6 +40,14 @@ import {
   searchP4uPhotographers,
 } from "@/server/services/studio-invites";
 import { setAcceptingEnquiries } from "@/server/services/studio-leads";
+import {
+  bookEnquiry,
+  deleteFollowUp,
+  deleteQuoteTemplate,
+  recordFollowUpResult,
+  scheduleFollowUp,
+  sendQuickQuote,
+} from "@/server/services/studio-pipeline";
 import { updateProjectContract } from "@/server/services/studio-portal";
 import {
   saveInvoiceSettings,
@@ -49,8 +57,11 @@ import {
 } from "@/server/services/studio-services";
 import {
   enquiryAvailabilityInputSchema,
+  enquiryBookInputSchema,
   enquiryInputSchema,
   enquiryStatusInputSchema,
+  followUpInputSchema,
+  followUpResultInputSchema,
   invoiceSettingsInputSchema,
   memberInputSchema,
   memberInviteInputSchema,
@@ -66,7 +77,9 @@ import {
   projectQuoteInputSchema,
   projectTeamInputSchema,
   projectWhatsappGroupInputSchema,
+  quickQuoteInputSchema,
   studioEventParamSchema,
+  studioFollowUpParamSchema,
   studioIdParamSchema,
   studioInputSchema,
   studioPackagesInputSchema,
@@ -272,6 +285,97 @@ export const studioRouter = new Hono<ApiAuthEnv>()
         c.req.valid("param").id,
       );
       return c.json({ projectId: project.id }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .post(
+    "/enquiries/:id/quick-quote",
+    idParam,
+    json(quickQuoteInputSchema),
+    async (c) => {
+      try {
+        const quote = await sendQuickQuote(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        return c.json(quote, 201);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .post(
+    "/enquiries/:id/book",
+    idParam,
+    json(enquiryBookInputSchema),
+    async (c) => {
+      try {
+        const project = await bookEnquiry(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        return c.json({ projectId: project.id }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .post(
+    "/enquiries/:id/follow-ups",
+    idParam,
+    json(followUpInputSchema),
+    async (c) => {
+      try {
+        const followUp = await scheduleFollowUp(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        return c.json({ id: followUp.id }, 201);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .patch(
+    "/enquiries/:id/follow-ups/:followUpId",
+    zValidator("param", studioFollowUpParamSchema),
+    json(followUpResultInputSchema),
+    async (c) => {
+      try {
+        const { id, followUpId } = c.req.valid("param");
+        await recordFollowUpResult(
+          getRequiredUser(c).id,
+          id,
+          followUpId,
+          c.req.valid("json"),
+        );
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .delete(
+    "/enquiries/:id/follow-ups/:followUpId",
+    zValidator("param", studioFollowUpParamSchema),
+    async (c) => {
+      try {
+        const { id, followUpId } = c.req.valid("param");
+        await deleteFollowUp(getRequiredUser(c).id, id, followUpId);
+        return c.json({ ok: true }, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .delete("/quote-templates/:id", idParam, async (c) => {
+    try {
+      await deleteQuoteTemplate(getRequiredUser(c).id, c.req.valid("param").id);
+      return c.json({ ok: true }, 200);
     } catch (error) {
       return c.json(...fail(error));
     }

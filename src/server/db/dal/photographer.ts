@@ -51,6 +51,8 @@ export type AdminPhotographerListFilters = {
   createdFrom?: Date;
   createdTo?: Date;
   stale?: boolean;
+  /** Only these photographers (e.g. an action-item filter). */
+  photographerIds?: string[];
 };
 export type AdminPhotographerListQuery = AdminPhotographerListFilters & {
   limit: number;
@@ -67,6 +69,8 @@ export type PublicPhotographerExplorePageQuery =
   PublicPhotographerExploreListFilters & {
     limit: number;
     offset: number;
+    /** Search relevance order; replaces the default "newest" sort. */
+    orderByIds?: string[];
   };
 export type AdminPhotographerListRow = {
   id: string;
@@ -126,8 +130,13 @@ function buildAdminPhotographerListStages({
   createdFrom,
   createdTo,
   stale,
+  photographerIds,
 }: AdminPhotographerListFilters): Document[] {
   const conditions: Filter<PhotographerDoc>[] = [];
+
+  if (photographerIds) {
+    conditions.push({ _id: { $in: photographerIds } });
+  }
   const trimmedQuery = query?.trim();
 
   if (status && status !== "all") {
@@ -364,6 +373,7 @@ export const photographerDal = {
       photographerIds,
       query,
       sort = DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
+      orderByIds,
     }: PublicPhotographerExplorePageQuery,
     session?: DBClient,
   ): Promise<PhotographerRecord[]> {
@@ -386,14 +396,19 @@ export const photographerDal = {
           {
             $addFields: {
               _sortName: { $toLower: { $ifNull: ["$name", ""] } },
+              ...(orderByIds
+                ? { _rank: { $indexOfArray: [orderByIds, "$_id"] } }
+                : {}),
             },
           },
           {
-            $sort: getPublicExploreSort(sort as PublicPhotographerExploreSort),
+            $sort: orderByIds
+              ? { _rank: 1, _id: 1 }
+              : getPublicExploreSort(sort as PublicPhotographerExploreSort),
           },
           { $skip: offset },
           { $limit: limit },
-          { $project: { _sortName: 0 } },
+          { $project: { _sortName: 0, ...(orderByIds ? { _rank: 0 } : {}) } },
         ],
         { collation: textSortCollation, session },
       )
@@ -449,6 +464,7 @@ export const photographerDal = {
       createdFrom,
       createdTo,
       stale,
+      photographerIds,
     }: AdminPhotographerListQuery,
     session?: DBClient,
   ): Promise<AdminPhotographerListRow[]> {
@@ -461,6 +477,7 @@ export const photographerDal = {
       createdFrom,
       createdTo,
       stale,
+      photographerIds,
     };
 
     return collections.photographer

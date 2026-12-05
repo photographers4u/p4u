@@ -99,5 +99,10 @@ export const photographer = defineCollection({
       key: { isPublished: 1, createdAt: -1 },
       name: "photographer_published_created_idx",
     },
+    // Review inbox: profiles in one status, longest-waiting first.
+    {
+      key: { status: 1, updatedAt: 1 },
+      name: "photographer_status_updated_idx",
+    },
   ],
 });

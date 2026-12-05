@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { hasAdminPermission } from "@/lib/admin-permissions";
 import {
   isAcceptedImageUploadMimeType,
   maxImageUploadSizeBytes,
@@ -22,7 +23,10 @@ export async function POST(request: Request) {
     headers: await headers(),
   });
 
-  if (!session?.user || session.user.role !== "admin") {
+  if (
+    !session?.user ||
+    !hasAdminPermission(session.user.role, "photographer.portfolio_upload")
+  ) {
     return NextResponse.json(
       { message: "Admin access required" },
       { status: 403 },

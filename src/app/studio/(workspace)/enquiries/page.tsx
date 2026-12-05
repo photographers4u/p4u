@@ -2,7 +2,9 @@ import { Inbox, Plus } from "lucide-react";
 import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { EnquiryAvailabilityToggle } from "@/components/studio/enquiry-availability-toggle";
+import type { EnquiryQuoteSummary } from "@/components/studio/enquiry-row-actions";
 import { EnquirySheet } from "@/components/studio/enquiry-sheet";
 import { EnquiryTableRow } from "@/components/studio/enquiry-table-row";
 import { LandingPageEditor } from "@/components/studio/landing-page-editor";
@@ -21,9 +23,11 @@ import {
   enquirySourceLabels,
   enquiryStatusLabels,
   enquiryStatusStyles,
+  quotationTotals,
   toOptions,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
+import { studioQuotationDal } from "@/server/db/dal/studio-ops";
 import {
   getStudioPageContext,
   listEnquiries,
@@ -35,6 +39,7 @@ import {
   getLeadAnalytics,
   isAcceptingEnquiries,
 } from "@/server/services/studio-leads";
+import { getQuoteSettings } from "@/server/services/studio-ops";
 import { enquirySourceValues, enquiryStatusValues } from "@/zod/schema/studio";
 
 export const metadata: Metadata = { title: "Enquiries" };
@@ -64,6 +69,8 @@ export default async function StudioEnquiriesPage({
 }) {
   const { user, studio } = await getStudioPageContext(await headers());
   const params = await searchParams;
+  // Follow-ups moved to their own page; keep old links working.
+  if (params.tab === "follow-ups") redirect("/studio/follow-ups");
   const tab =
     params.tab === "landing" || params.tab === "analytics"
       ? params.tab
@@ -147,6 +154,37 @@ export default async function StudioEnquiriesPage({
     listEnquiries(user.id, {}),
   ]);
   const memberOptions = members.map(({ id, name }) => ({ id, name }));
+  const quoteSettings = getQuoteSettings(studio);
+
+  const quoteTemplates = studio.quoteTemplates ?? [];
+
+  // Every quotation per enquiry, newest first.
+  const quotes = new Map<string, EnquiryQuoteSummary[]>();
+  for (const quote of await studioQuotationDal.listForEnquiries(
+    studio.id,
+    enquiries.map((enquiry) => enquiry.id),
+  )) {
+    if (!quote.enquiryId) continue;
+    quotes.set(quote.enquiryId, [
+      ...(quotes.get(quote.enquiryId) ?? []),
+      {
+        id: quote.id,
+        token: quote.token,
+        number: quote.number,
+        total: quotationTotals(quote).total,
+        status: quote.status,
+        revision: quote.revision ?? 1,
+        createdAt: quote.createdAt,
+        items: quote.items.map(({ description, quantity, unitPrice }) => ({
+          description,
+          quantity,
+          unitPrice,
+        })),
+        discount: quote.discount,
+        taxPercent: quote.taxPercent,
+      },
+    ]);
+  }
   const memberNames = new Map(members.map((m) => [m.id, m.name]));
 
   const counts = Object.fromEntries(
@@ -253,7 +291,7 @@ export default async function StudioEnquiriesPage({
           description={
             allEnquiries.length
               ? "Try a different search or clear the filters."
-              : "Log every lead from calls, Instagram DMs, referrals and your P4U profile, then book them in one click."
+              : "Log every lead from calls, Instagram DMs, referrals and your P4U profile. Send a quick quote, follow up, and book."
           }
           action={allEnquiries.length ? undefined : addButton}
         />
@@ -263,10 +301,10 @@ export default async function StudioEnquiriesPage({
             <tr>
               <Th>Received</Th>
               <Th>Client</Th>
-              <Th>Contact</Th>
               <Th>Shoot</Th>
               <Th>Source</Th>
-              <Th className="text-right">Budget</Th>
+              <Th className="text-right">Quote</Th>
+              <Th>Follow-up</Th>
               <Th>Assigned</Th>
               <Th>Status</Th>
               <Th />
@@ -283,6 +321,10 @@ export default async function StudioEnquiriesPage({
                     : null
                 }
                 members={memberOptions}
+                quotes={quotes.get(enquiry.id) ?? []}
+                quoteSettings={quoteSettings}
+                quoteTemplates={quoteTemplates}
+                studioName={studio.name}
               />
             ))}
           </tbody>

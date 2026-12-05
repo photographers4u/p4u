@@ -1,5 +1,9 @@
+import { headers } from "next/headers";
 import { AdminCreateStaffDialog } from "@/components/admin/admin-create-staff-dialog";
+import { PageHeader } from "@/components/admin/ui/page-header";
 import { Badge } from "@/components/ui/badge";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { getAdminAuthSession } from "@/server/auth/session";
 import { listAdminStaff } from "@/server/services/admin-staff";
 
 const adminDateFormatter = new Intl.DateTimeFormat("en", {
@@ -12,22 +16,19 @@ const roleLabels: Record<string, string> = {
 };
 
 export default async function AdminTeamPage() {
-  const staff = await listAdminStaff();
+  const [session, staff] = await Promise.all([
+    getAdminAuthSession({ headers: await headers(), permission: "staff.view" }),
+    listAdminStaff(),
+  ]);
+  const canManageStaff = hasAdminPermission(session.user.role, "staff.manage");
 
   return (
     <div className="space-y-8">
-      <section className="flex items-center justify-between gap-4 pb-2">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">
-            Staff accounts
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Only admins can log in as a photographer to check their account.
-            Sales staff can't.
-          </p>
-        </div>
-        <AdminCreateStaffDialog />
-      </section>
+      <PageHeader
+        title="Staff accounts"
+        description="Only admins can add staff or log in as a photographer. Sales staff can review and edit photographers."
+        actions={canManageStaff ? <AdminCreateStaffDialog /> : null}
+      />
 
       {staff.length === 0 ? (
         <div className="border-t border-dashed border-border/70 px-6 py-12 text-center">

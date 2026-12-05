@@ -148,6 +148,23 @@ export const DEFAULT_ADMIN_PHOTOGRAPHER_LIST_ONBOARDING_STEP = "all" as const;
 // Hardcoded, not user-configurable — see PHOTOGRAPHER_STALE_THRESHOLD_DAYS.
 export const PHOTOGRAPHER_STALE_THRESHOLD_DAYS = 7;
 
+/**
+ * Action-item filters on the admin photographer list: profiles that need a
+ * nudge or a fix. Worked out by `admin-photographer-overview`.
+ */
+export const adminPhotographerIssueValues = [
+  "no_photo",
+  "thin_portfolio",
+  "no_specialities",
+  "short_bio",
+  "no_city",
+  "no_views",
+  "unanswered_enquiries",
+  "abandoned_drafts",
+] as const;
+export type AdminPhotographerIssue =
+  (typeof adminPhotographerIssueValues)[number];
+
 export const adminPhotographerListFiltersSchema = z.object({
   page: z.number().int().min(1).default(1),
   query: z.string().default(""),
@@ -166,6 +183,7 @@ export const adminPhotographerListFiltersSchema = z.object({
   createdFrom: z.string().optional(),
   createdTo: z.string().optional(),
   stale: z.boolean().default(false),
+  issue: z.enum(adminPhotographerIssueValues).optional(),
 });
 
 const photographerEntityShape = {

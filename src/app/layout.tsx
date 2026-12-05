@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
+import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
+import { CookieBanner } from "@/components/analytics/cookie-banner";
 import ClientProvider from "@/components/client-provider";
 import { WhatsAppFloatButton } from "@/components/whatsapp-float-button";
 import { siteConfig } from "@/config/site";
@@ -75,6 +77,8 @@ export default function RootLayout({
         <NuqsAdapter>
           <ClientProvider>{children}</ClientProvider>
           <WhatsAppFloatButton />
+          <AnalyticsTracker />
+          <CookieBanner />
         </NuqsAdapter>
       </body>
     </html>

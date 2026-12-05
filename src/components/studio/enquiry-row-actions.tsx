@@ -1,9 +1,16 @@
 "use client";
 
-import { ArrowRight, FileText, FolderOpen, Pencil, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarPlus,
+  FileText,
+  FolderOpen,
+  Pencil,
+  PhoneCall,
+  Trash2,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -12,21 +19,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { apiClient } from "@/lib/api-client";
-import { enquiryStatusLabels, enquiryStatusStyles } from "@/lib/studio";
+import {
+  enquiryStatusLabels,
+  enquiryStatusStyles,
+  nextFollowUp,
+} from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import type {
   StudioEnquiryRecord,
   StudioMemberRecord,
 } from "@/server/db/dal/studio";
-import { type EnquiryStatus, enquiryStatusValues } from "@/zod/schema/studio";
+import type {
+  StudioQuoteSettings,
+  StudioQuoteTemplate,
+} from "@/server/db/schema";
+import {
+  type EnquiryStatus,
+  enquiryStatusValues,
+  type QuotationStatus,
+} from "@/zod/schema/studio";
+import { BookEnquiryDialog } from "./book-enquiry-dialog";
 import { ConfirmAction } from "./confirm-action";
 import { EnquirySheet } from "./enquiry-sheet";
+import {
+  FollowUpResultDialog,
+  ScheduleFollowUpDialog,
+} from "./follow-up-dialogs";
+import { QuickQuoteDialog } from "./quick-quote-dialog";
 import { useStudioAction } from "./studio-form";
 
 export function EnquiryStatusSelect({
@@ -71,70 +91,126 @@ export function EnquiryStatusSelect({
   );
 }
 
+export type EnquiryQuoteSummary = {
+  id: string;
+  token: string;
+  number: number;
+  total: number;
+  status: QuotationStatus;
+  revision: number;
+  createdAt: Date;
+  items: { description: string; quantity: number; unitPrice: number }[];
+  discount: number;
+  taxPercent: number;
+};
+
+/**
+ * Next steps for a lead: send (or revise) the quote, log / schedule the
+ * follow-up, book it, or open its project.
+ */
 export function EnquiryRowActions({
   enquiry,
   members,
+  quote,
+  quoteSettings,
+  quoteTemplates,
+  studioName,
 }: {
   enquiry: StudioEnquiryRecord;
   members: Pick<StudioMemberRecord, "id" | "name">[];
+  /** Latest quotation on this enquiry. */
+  quote: EnquiryQuoteSummary | null;
+  quoteSettings: StudioQuoteSettings;
+  quoteTemplates: StudioQuoteTemplate[];
+  studioName: string;
 }) {
-  const router = useRouter();
-  const { run, isPending } = useStudioAction();
+  const closed = enquiry.status === "booked" || enquiry.status === "lost";
+  const open = !closed && !enquiry.projectId;
+  const pending = nextFollowUp(enquiry.followUps);
 
   return (
     <div className="flex items-center justify-end gap-1">
-      {enquiry.projectId ? (
+      {enquiry.projectId && (
         <Button asChild variant="outline" size="sm">
           <Link href={`/studio/projects/${enquiry.projectId}` as Route}>
             <FolderOpen />
             Project
           </Link>
         </Button>
-      ) : (
-        enquiry.status !== "lost" && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={() =>
-                  run<{ projectId: string }>(
-                    () =>
-                      apiClient.studio.enquiries[":id"].convert.$post({
-                        param: { id: enquiry.id },
-                      }),
-                    {
-                      success: "Booked! Project created.",
-                      onSuccess: ({ projectId }) =>
-                        router.push(`/studio/projects/${projectId}` as Route),
-                    },
-                  )
+      )}
+
+      {open && (
+        <QuickQuoteDialog
+          enquiry={enquiry}
+          studioName={studioName}
+          settings={quoteSettings}
+          templates={quoteTemplates}
+          previous={
+            quote
+              ? {
+                  items: quote.items,
+                  discount: quote.discount,
+                  taxPercent: quote.taxPercent,
+                  revision: quote.revision,
+                  total: quote.total,
                 }
-              >
-                Book
-                <ArrowRight />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Mark booked and create a project</TooltipContent>
-          </Tooltip>
-        )
-      )}
-      {!enquiry.projectId && enquiry.status !== "lost" && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button asChild variant="ghost" size="icon-sm">
-              <Link
-                href={`/studio/quotations/new?enquiry=${enquiry.id}` as Route}
-                aria-label="Create quotation"
-              >
+              : null
+          }
+          trigger={
+            quote ? (
+              <Button size="sm" variant="outline">
                 <FileText />
-              </Link>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Create a quotation</TooltipContent>
-        </Tooltip>
+                Revise quote
+              </Button>
+            ) : (
+              <Button size="sm">
+                <FileText />
+                Send quote
+              </Button>
+            )
+          }
+        />
       )}
+
+      {open &&
+        (pending ? (
+          <FollowUpResultDialog
+            enquiryId={enquiry.id}
+            clientName={enquiry.name}
+            followUp={pending}
+            trigger={
+              <Button size="sm" variant="outline">
+                <PhoneCall />
+                Log follow-up
+              </Button>
+            }
+          />
+        ) : (
+          <ScheduleFollowUpDialog
+            enquiryId={enquiry.id}
+            clientName={enquiry.name}
+            trigger={
+              <Button size="sm" variant="outline">
+                <CalendarPlus />
+                Follow-up
+              </Button>
+            }
+          />
+        ))}
+
+      {open && (
+        <BookEnquiryDialog
+          enquiry={enquiry}
+          quoteTotal={quote?.total ?? null}
+          trigger={
+            <Button size="sm" variant="ghost" className="text-emerald-700">
+              Book
+              <ArrowRight />
+            </Button>
+          }
+        />
+      )}
+
       <EnquirySheet
         enquiry={enquiry}
         members={members}
@@ -156,7 +232,7 @@ export function EnquiryRowActions({
           </Button>
         }
         title={`Delete enquiry from ${enquiry.name}?`}
-        description="The enquiry is removed for good. Any project already created from it stays."
+        description="The enquiry and its follow-ups are removed for good. Any project already created from it stays."
         success="Enquiry deleted"
         request={() =>
           apiClient.studio.enquiries[":id"].$delete({

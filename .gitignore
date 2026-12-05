@@ -50,3 +50,6 @@ scripts/data/*.log
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# IP location database (pnpm geoip:update)
+/.geoip

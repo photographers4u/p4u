@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookieSettingsButton } from "@/components/analytics/cookie-banner";
 import { siteConfig } from "@/config/site";
 import { FEATURED_CITY_LINKS } from "@/lib/city-pages";
 
@@ -23,6 +24,7 @@ const COMPANY: FooterLink[] = [
 const ECOSYSTEM: FooterLink[] = [
   { label: "Terms of Service", href: "/terms" },
   { label: "Privacy Policy", href: "/privacy-policy" },
+  { label: "Cookie Policy", href: "/cookie-policy" },
 ];
 
 const SOCIALS = [
@@ -195,6 +197,13 @@ export function Footer() {
               >
                 Privacy
               </Link>
+              <Link
+                href="/cookie-policy"
+                className="transition-colors duration-200 hover:text-stone-900 dark:hover:text-stone-100"
+              >
+                Cookies
+              </Link>
+              <CookieSettingsButton className="cursor-pointer transition-colors duration-200 hover:text-stone-900 dark:hover:text-stone-100" />
             </div>
           </div>
           <p className="text-xs text-stone-400 dark:text-stone-600">

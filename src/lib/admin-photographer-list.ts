@@ -13,6 +13,7 @@ import {
   type AdminPhotographerListOnboardingStepFilter,
   type AdminPhotographerListSort,
   type AdminPhotographerListStatusFilter,
+  adminPhotographerIssueValues,
   adminPhotographerListCityFilterValues,
   adminPhotographerListFiltersSchema,
   adminPhotographerListSortValues,
@@ -89,13 +90,20 @@ export function getAdminPhotographerListFilters(
     createdFrom: parseDateFilterValue(getSearchParamFirstValue(params.from)),
     createdTo: parseDateFilterValue(getSearchParamFirstValue(params.to)),
     stale: matchesSearchParamFlag(params.stale),
+    issue: (adminPhotographerIssueValues as readonly string[]).includes(
+      getSearchParamFirstValue(params.issue) ?? "",
+    )
+      ? getSearchParamFirstValue(params.issue)
+      : undefined,
   });
 }
 
 export function getAdminPhotographerStageFilterLabel(
   stage: AdminPhotographerListOnboardingStepFilter,
 ) {
-  return stage === "all" ? "All stages" : `Step ${stage} of ${ONBOARDING_STEPS.length}`;
+  return stage === "all"
+    ? "All stages"
+    : `Step ${stage} of ${ONBOARDING_STEPS.length}`;
 }
 
 export const ADMIN_PHOTOGRAPHER_STALE_THRESHOLD_DAYS =
@@ -167,7 +175,10 @@ export function buildAdminPhotographersHref(
     searchParams.set("city", nextFilters.city);
   }
 
-  if (nextFilters.onboardingStep !== DEFAULT_ADMIN_PHOTOGRAPHER_LIST_ONBOARDING_STEP) {
+  if (
+    nextFilters.onboardingStep !==
+    DEFAULT_ADMIN_PHOTOGRAPHER_LIST_ONBOARDING_STEP
+  ) {
     searchParams.set("stage", String(nextFilters.onboardingStep));
   }
 
@@ -181,6 +192,10 @@ export function buildAdminPhotographersHref(
 
   if (nextFilters.stale) {
     searchParams.set("stale", "1");
+  }
+
+  if (nextFilters.issue) {
+    searchParams.set("issue", nextFilters.issue);
   }
 
   if (nextFilters.page > 1) {

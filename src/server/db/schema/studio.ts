@@ -14,6 +14,8 @@ import {
   enquirySourceValues,
   enquiryStatusValues,
   expenseCategoryValues,
+  type FollowUpMode,
+  type FollowUpStatus,
   type InvoiceSettings,
   type LandingField,
   type MemberInviteStatus,
@@ -81,6 +83,8 @@ export type StudioDoc = PrimaryKeyFields &
     city: string | null;
     /** Defaults for new quotations; absent until first saved. */
     quoteSettings?: StudioQuoteSettings;
+    /** Saved quotes to send in one tap (quick quote "Start from"). */
+    quoteTemplates?: StudioQuoteTemplate[];
     /** Public enquiry page at /book/[slug]; absent until first opened. */
     landingPage?: StudioLandingPage;
     /**
@@ -126,6 +130,13 @@ export type StudioRateCardItem = {
   unitPrice: number;
 };
 
+export type StudioQuoteTemplate = {
+  id: string;
+  name: string;
+  items: { description: string; quantity: number; unitPrice: number }[];
+  discount: number;
+};
+
 export type StudioQuoteSettings = {
   validDays: number;
   taxPercent: number;
@@ -157,6 +168,22 @@ export type StudioMemberDoc = PrimaryKeyFields &
     respondedAt?: Date | null;
   };
 
+/** One follow-up on an enquiry (call, WhatsApp, meeting...). */
+export type StudioFollowUp = {
+  id: string;
+  /** UTC midnight of the day it's due. */
+  dueAt: Date;
+  time: string | null;
+  mode: FollowUpMode;
+  /** What to talk about. */
+  note: string | null;
+  status: FollowUpStatus;
+  /** How it went, written when marked taken / not taken. */
+  outcome: string | null;
+  completedAt: Date | null;
+  createdAt: Date;
+};
+
 export type StudioEnquiryDoc = PrimaryKeyFields &
   TimestampFields & {
     studioId: string;
@@ -180,6 +207,8 @@ export type StudioEnquiryDoc = PrimaryKeyFields &
     channel?: EnquiryChannel;
     /** Campaign tag from a tracked link (`?c=`), if any. */
     campaign?: string | null;
+    /** Follow-up history, oldest first; absent on older enquiries. */
+    followUps?: StudioFollowUp[];
   };
 
 export type StudioEventCrew = {
@@ -351,6 +380,7 @@ export const studioEnquiry = defineCollection({
       projectId: nullableField("string"),
       channel: enumField(enquiryChannelValues),
       campaign: nullableField("string"),
+      followUps: { bsonType: "array" },
       ...timestamps,
     },
   ),
@@ -358,6 +388,10 @@ export const studioEnquiry = defineCollection({
     {
       key: { studioId: 1, receivedAt: -1 },
       name: "studio_enquiry_received_idx",
+    },
+    {
+      key: { studioId: 1, "followUps.dueAt": 1 },
+      name: "studio_enquiry_follow_up_idx",
     },
   ],
 });
@@ -445,6 +479,8 @@ export type StudioQuotationDoc = PrimaryKeyFields &
     status: QuotationStatus;
     clientMessage: string | null;
     respondedAt: Date | null;
+    /** 1 for the first quote on an enquiry, 2+ for revised ones. */
+    revision?: number;
   };
 
 export type StudioTaskDoc = PrimaryKeyFields &

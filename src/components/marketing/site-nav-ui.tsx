@@ -17,13 +17,13 @@ export const navBarClass =
   "mx-auto flex h-20 max-w-[1680px] items-center justify-between px-4 sm:px-8 lg:px-24";
 
 export const navLinkClass =
-  "flex h-11 items-center gap-1.5 px-4 text-[17px] text-neutral-900 transition hover:text-neutral-500";
+  "flex h-11 items-center gap-1.5 px-3 text-[17px] whitespace-nowrap xl:px-4 text-neutral-900 transition hover:text-neutral-500 group-data-transparent/nav:text-white group-data-transparent/nav:hover:text-white/75";
 
 export const navPillDark =
-  "inline-flex h-12 items-center justify-center rounded-full bg-neutral-900 px-8 text-[15px] font-medium text-white transition hover:bg-neutral-700";
+  "inline-flex h-12 items-center justify-center rounded-full bg-neutral-900 px-6 text-[15px] whitespace-nowrap xl:px-8 font-medium text-white transition hover:bg-neutral-700 group-data-transparent/nav:bg-white group-data-transparent/nav:text-neutral-900 group-data-transparent/nav:hover:bg-white/85";
 
 export const navRoundButton =
-  "flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-100 text-neutral-900 transition hover:bg-neutral-200 focus-visible:ring-4 focus-visible:ring-neutral-300 focus-visible:outline-none data-[state=open]:bg-neutral-200";
+  "flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-100 text-neutral-900 transition hover:bg-neutral-200 focus-visible:ring-4 focus-visible:ring-neutral-300 focus-visible:outline-none data-[state=open]:bg-neutral-200 group-data-transparent/nav:bg-white/15 group-data-transparent/nav:text-white group-data-transparent/nav:backdrop-blur-md group-data-transparent/nav:hover:bg-white/25";
 
 export const RESOURCES_COMPANY: { label: string; href: string }[] = [
   { label: "About us", href: "/about-us" },
@@ -42,7 +42,7 @@ export function NavLogo({ label }: { label: string }) {
     <Link href="/" className="flex items-center gap-2.5">
       {/* biome-ignore lint/performance/noImgElement: tiny static logo */}
       <img src="/logo-192.png" alt="" className="size-8" />
-      <span className="text-xl font-medium tracking-tight text-neutral-900 sm:text-2xl">
+      <span className="text-xl font-medium tracking-tight text-neutral-900 transition-colors group-data-transparent/nav:text-white sm:text-2xl">
         {label}
       </span>
     </Link>
@@ -71,7 +71,7 @@ export function NavMenuTrigger({
       {label}
       <ChevronDown
         className={cn(
-          "size-4 text-neutral-400 transition-transform",
+          "size-4 text-neutral-400 transition-transform group-data-transparent/nav:text-white/70",
           open && "rotate-180",
         )}
       />

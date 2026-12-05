@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { trackSearch } from "@/lib/analytics/client";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import {
@@ -340,6 +341,26 @@ export function PhotographersBrowser({
 
     void fetchPhotographersUpToPage(urlFilters, urlPage);
   }, [appliedFilters, currentPage, urlFilters, urlPage]);
+
+  // Website analytics: one "search" per new set of filters once its results
+  // are in (the unfiltered default list isn't a search).
+  const lastTrackedSearchRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (isRefreshing) return;
+    const key = JSON.stringify(appliedFilters);
+    if (lastTrackedSearchRef.current === key) return;
+    lastTrackedSearchRef.current = key;
+    if (!hasActivePublicPhotographerExploreFilters(appliedFilters)) return;
+
+    trackSearch({
+      query: appliedFilters.query.trim().slice(0, 100) || null,
+      location: appliedFilters.location,
+      specialities: appliedFilters.specialities.slice(0, 20),
+      experience: appliedFilters.experience,
+      sort: appliedFilters.sort,
+      resultCount: totalCount,
+    });
+  }, [appliedFilters, isRefreshing, totalCount]);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
