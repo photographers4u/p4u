@@ -24,16 +24,25 @@ const tickFormatter = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 });
 
+const hourFormatter = new Intl.DateTimeFormat("en", {
+  hour: "numeric",
+  timeZone: "UTC",
+});
+
 /** Several counts over the same time buckets, drawn as lines. */
 export function TrendChart({
   data,
   series,
   emptyText = "No activity in this range yet",
+  granularity = "day",
 }: {
   data: ({ date: string } & Record<string, number | string>)[];
   series: TrendSeries[];
   emptyText?: string;
+  /** "hour" labels each bucket with its hour instead of its date. */
+  granularity?: "day" | "hour";
 }) {
+  const formatter = granularity === "hour" ? hourFormatter : tickFormatter;
   const config: ChartConfig = Object.fromEntries(
     series.map((entry) => [
       entry.key,
@@ -62,9 +71,7 @@ export function TrendChart({
           axisLine={false}
           tickMargin={8}
           minTickGap={24}
-          tickFormatter={(value: string) =>
-            tickFormatter.format(new Date(value))
-          }
+          tickFormatter={(value: string) => formatter.format(new Date(value))}
         />
         <Recharts.YAxis
           tickLine={false}
@@ -78,7 +85,7 @@ export function TrendChart({
           content={
             <ChartTooltipContent
               labelFormatter={(value) =>
-                tickFormatter.format(new Date(String(value)))
+                formatter.format(new Date(String(value)))
               }
             />
           }

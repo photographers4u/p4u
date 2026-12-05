@@ -1,6 +1,9 @@
 import type { Context } from "hono";
 import { z } from "zod";
-import { isAdminPanelRole } from "@/lib/admin-role";
+import {
+  type AdminPermission,
+  hasAdminPermission,
+} from "@/lib/admin-permissions";
 import { reviewStatusSchema } from "@/zod/helpers";
 import { type ApiAuthEnv, getRequiredUser } from "./require-auth-middleware";
 
@@ -32,14 +35,19 @@ export function createReviewListQuerySchema<
   });
 }
 
-export function getAdminUserOrResponse(c: Context<ApiAuthEnv>) {
+export function getAdminUserOrResponse(
+  c: Context<ApiAuthEnv>,
+  permission: AdminPermission = "panel.access",
+) {
   const user = getRequiredUser(c);
-  const role = user.role;
 
-  if (!isAdminPanelRole(role)) {
+  if (!hasAdminPermission(user.role, permission)) {
     return {
       ok: false as const,
-      response: c.json({ message: "Admin access required" }, 403),
+      response: c.json(
+        { message: "You don't have permission to do that" },
+        403,
+      ),
     };
   }
 

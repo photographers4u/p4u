@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { forwardRef, type ReactNode } from "react";
+import { trackContactClick } from "@/lib/analytics/client";
 import { apiClient } from "@/lib/api-client";
 import type { PhotographerContactEventMethod } from "@/zod/schema/photographer-event";
 
@@ -22,6 +23,7 @@ export const ContactActionButton = forwardRef<
 ) {
   function handleClick() {
     const json = { photographerId, method };
+    trackContactClick({ photographerId, method, signedIn: shouldTrack });
 
     // Signed-out visitors are sent to sign in instead of seeing the number;
     // record that as an attempt so the drop-off at the sign-in wall shows up.

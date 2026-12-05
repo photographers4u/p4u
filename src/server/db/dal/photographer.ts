@@ -51,6 +51,8 @@ export type AdminPhotographerListFilters = {
   createdFrom?: Date;
   createdTo?: Date;
   stale?: boolean;
+  /** Only these photographers (e.g. an action-item filter). */
+  photographerIds?: string[];
 };
 export type AdminPhotographerListQuery = AdminPhotographerListFilters & {
   limit: number;
@@ -126,8 +128,13 @@ function buildAdminPhotographerListStages({
   createdFrom,
   createdTo,
   stale,
+  photographerIds,
 }: AdminPhotographerListFilters): Document[] {
   const conditions: Filter<PhotographerDoc>[] = [];
+
+  if (photographerIds) {
+    conditions.push({ _id: { $in: photographerIds } });
+  }
   const trimmedQuery = query?.trim();
 
   if (status && status !== "all") {
@@ -449,6 +456,7 @@ export const photographerDal = {
       createdFrom,
       createdTo,
       stale,
+      photographerIds,
     }: AdminPhotographerListQuery,
     session?: DBClient,
   ): Promise<AdminPhotographerListRow[]> {
@@ -461,6 +469,7 @@ export const photographerDal = {
       createdFrom,
       createdTo,
       stale,
+      photographerIds,
     };
 
     return collections.photographer

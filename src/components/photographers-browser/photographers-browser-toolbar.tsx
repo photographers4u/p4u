@@ -2,10 +2,14 @@
 
 import {
   ArrowUpDown,
+  BadgeCheck,
+  Handshake,
   LoaderCircle,
+  LocateFixed,
   MapPin,
   RotateCcw,
   Search,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { type FormEventHandler, useEffect, useRef, useState } from "react";
@@ -18,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { NEAR_ME_VALUE, useLocateCity } from "@/hooks/use-locate-city";
 import { formatPhotographerExperience } from "@/lib/photographer-presentation";
 import {
   getPublicPhotographerExploreSortLabel,
@@ -85,6 +90,7 @@ export function PhotographersBrowserToolbar({
 }) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isStuck, setIsStuck] = useState(false);
+  const { locate, isLocating } = useLocateCity(onLocationChange);
 
   // The sentinel sits right above the sticky bar; once it scrolls under the
   // navbar the bar is pinned, so we give it an elevated, compact treatment.
@@ -111,153 +117,174 @@ export function PhotographersBrowserToolbar({
         className={cn(
           // The background, border and shadow live on a full-viewport-width
           // ::before layer so the pinned bar spans edge to edge like the
-          // navbar, instead of stopping at the content column.
+          // navbar, instead of stopping at the content column. Unpinned it is
+          // transparent so the white page shows behind the search form.
           marketingFont,
           "sticky top-20 z-40 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8",
-          "before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:border-b before:border-transparent before:bg-white before:transition-[box-shadow,border-color,background-color] before:duration-200 max-md:before:bg-neutral-50",
+          "before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:border-b before:border-transparent before:bg-transparent before:transition-[box-shadow,border-color,background-color] before:duration-200",
+          // Pinned, the chips move up to the bar; the same height goes into
+          // the bottom margin so the content below does not jump.
+          isStuck && "lg:mb-[68px]",
           isStuck &&
             "before:border-slate-200 before:bg-white/95 before:shadow-[0_8px_24px_-18px_rgba(15,23,42,0.35)] before:backdrop-blur-md max-md:before:bg-white/95",
         )}
       >
-        <form
-          onSubmit={onSearchSubmit}
+        {/* Unpinned, the form sits in a soft grey ring; pinned, the
+            ring collapses so the bar stays compact under the navbar. */}
+        <div
           className={cn(
-            "mx-auto flex w-full max-w-4xl items-center rounded-full border border-slate-200 bg-white p-1.5 sm:p-2 shadow-[0_6px_24px_-10px_rgba(15,23,42,0.25)] transition-[box-shadow,border-color] focus-within:border-slate-300 focus-within:shadow-[0_10px_32px_-12px_rgba(15,23,42,0.35)]",
+            "relative mx-auto w-full animate-in rounded-full fade-in slide-in-from-bottom-3 transition-all duration-500 ease-out",
+            isStuck
+              ? "max-w-3xl p-0"
+              : "max-w-2xl border border-slate-200 bg-slate-50 p-1.5 shadow-[0_12px_40px_-16px_rgba(15,23,42,0.25)] sm:p-2",
           )}
         >
-          <label
+          <form
+            onSubmit={onSearchSubmit}
             className={cn(
-              "group relative flex min-w-0 flex-1 cursor-text items-center gap-3 rounded-full px-4 transition-colors hover:bg-slate-50 focus-within:bg-slate-50 sm:px-6",
-              isStuck ? "py-1.5" : "py-2 sm:py-3",
-            )}
-          >
-            <Search className="size-4 shrink-0 text-slate-500 sm:hidden" />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span
-                className={cn(
-                  "hidden font-semibold text-slate-900 sm:block",
-                  isStuck ? "sm:hidden" : "text-sm",
-                )}
-              >
-                Photographer
-              </span>
-              <input
-                type="text"
-                inputMode="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                value={searchInput}
-                onChange={(event) => onSearchInputChange(event.target.value)}
-                placeholder="Search by photographer or studio name"
-                aria-label="Search by photographer or studio name"
-                disabled={isInteractionDisabled}
-                className={cn(
-                  "w-full min-w-0 truncate bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed sm:py-0",
-                  !isStuck && "sm:text-base",
-                )}
-              />
-            </span>
-            {searchInput ? (
-              <button
-                type="button"
-                onClick={onClearQuery}
-                aria-label="Clear search"
-                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 transition hover:bg-slate-300"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : null}
-          </label>
-
-          <span
-            aria-hidden
-            className="hidden h-10 w-px bg-slate-200 sm:block"
-          />
-
-          <div className="hidden w-60 shrink-0 sm:block">
-            <Select
-              value={appliedFilters.location ?? ANY_CITY_VALUE}
-              onValueChange={(value) =>
-                onLocationChange(
-                  value === ANY_CITY_VALUE ? null : (value as Location),
-                )
-              }
-              disabled={isInteractionDisabled}
-            >
-              <SelectTrigger
-                aria-label="City"
-                className={cn(
-                  "h-auto! w-full rounded-full! border-0 bg-transparent px-6 text-left shadow-none hover:bg-slate-50 focus-visible:ring-0 data-[state=open]:bg-slate-50 data-[state=open]:ring-0",
-                  isStuck ? "py-1.5" : "py-3",
-                )}
-              >
-                <span className="flex min-w-0 flex-col items-start">
-                  <span
-                    className={cn(
-                      "font-semibold text-slate-900",
-                      isStuck ? "hidden" : "text-sm",
-                    )}
-                  >
-                    Where
-                  </span>
-                  <span
-                    className={cn(
-                      "flex items-center gap-1.5 text-sm text-slate-600",
-                      !isStuck && "text-base",
-                    )}
-                  >
-                    {isStuck ? (
-                      <MapPin className="size-3.5 text-slate-500" />
-                    ) : null}
-                    <SelectValue />
-                  </span>
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY_CITY_VALUE}>Any city</SelectItem>
-                {CITIES.map((city) => (
-                  <SelectItem key={city} value={city}>
-                    {city}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isInteractionDisabled}
-            aria-label="Search"
-            className={cn(
-              "flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none disabled:opacity-70",
+              "flex w-full items-center rounded-full border bg-white p-1.5 transition-[box-shadow,border-color] focus-within:shadow-[0_10px_32px_-12px_rgba(15,23,42,0.35)]",
               isStuck
-                ? "size-10 lg:w-auto lg:px-4"
-                : "size-12 sm:size-14 lg:w-auto lg:px-8",
+                ? "border-slate-200 shadow-[0_6px_24px_-10px_rgba(15,23,42,0.25)] focus-within:border-slate-300"
+                : "border-slate-200",
             )}
           >
-            {isRefreshing ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : (
-              <Search
-                className={isStuck ? "size-4" : "size-5"}
-                strokeWidth={2.5}
-              />
-            )}
-            <span
+            <label
               className={cn(
-                "hidden lg:inline",
-                isStuck ? "text-sm" : "text-base",
+                "group relative flex min-w-0 flex-1 cursor-text items-center gap-3 rounded-full px-4 transition-colors hover:bg-slate-50 focus-within:bg-slate-50 sm:px-6",
+                isStuck ? "py-1.5" : "py-2 sm:py-2.5",
               )}
             >
-              Search
-            </span>
-          </button>
-        </form>
+              <Search className="size-4 shrink-0 text-slate-500" />
+              <span className="relative flex min-w-0 flex-1 flex-col">
+                {searchInput ? null : (
+                  <TypewriterPlaceholder
+                    className={cn("text-sm", !isStuck && "sm:text-base")}
+                  />
+                )}
+                <input
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  value={searchInput}
+                  onChange={(event) => onSearchInputChange(event.target.value)}
+                  aria-label="Search by photographer or studio name"
+                  disabled={isInteractionDisabled}
+                  className={cn(
+                    "w-full min-w-0 truncate bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-500 disabled:cursor-not-allowed sm:py-0",
+                    !isStuck && "sm:text-base",
+                  )}
+                />
+              </span>
+              {searchInput ? (
+                <button
+                  type="button"
+                  onClick={onClearQuery}
+                  aria-label="Clear search"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 transition hover:bg-slate-300"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
+            </label>
+
+            <span
+              aria-hidden
+              className="hidden h-7 w-px bg-slate-200 sm:block"
+            />
+
+            <div className="hidden w-52 shrink-0 sm:block">
+              <Select
+                value={appliedFilters.location ?? ANY_CITY_VALUE}
+                onValueChange={(value) => {
+                  if (value === NEAR_ME_VALUE) {
+                    void locate();
+                    return;
+                  }
+                  onLocationChange(
+                    value === ANY_CITY_VALUE ? null : (value as Location),
+                  );
+                }}
+                disabled={isInteractionDisabled || isLocating}
+              >
+                <SelectTrigger
+                  aria-label="City"
+                  className={cn(
+                    "h-auto! w-full rounded-full! border-0 bg-transparent px-6 text-left shadow-none hover:bg-slate-50 focus-visible:ring-0 data-[state=open]:bg-slate-50 data-[state=open]:ring-0",
+                    isStuck ? "py-1.5" : "py-2.5",
+                  )}
+                >
+                  <span className="flex min-w-0 flex-col items-start">
+                    <span
+                      className={cn(
+                        "flex items-center gap-1.5 text-sm text-slate-700",
+                        !isStuck && "sm:text-base",
+                      )}
+                    >
+                      {isLocating ? (
+                        <LoaderCircle className="size-4 animate-spin text-slate-500" />
+                      ) : (
+                        <MapPin className="size-4 text-slate-500" />
+                      )}
+                      <SelectValue />
+                    </span>
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NEAR_ME_VALUE}>
+                    <span className="flex items-center gap-2 font-medium text-primary">
+                      <LocateFixed className="size-4" aria-hidden />
+                      Use my location
+                    </span>
+                  </SelectItem>
+                  <SelectItem value={ANY_CITY_VALUE}>Any city</SelectItem>
+                  {CITIES.map((city) => (
+                    <SelectItem key={city} value={city}>
+                      {city}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isInteractionDisabled}
+              aria-label="Search"
+              className={cn(
+                "flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:ring-4 focus-visible:ring-primary/25 focus-visible:outline-none disabled:opacity-70",
+                isStuck
+                  ? "size-10 lg:w-auto lg:px-4"
+                  : "size-11 lg:w-auto lg:px-6",
+              )}
+            >
+              {isRefreshing ? (
+                <LoaderCircle className="size-4 animate-spin" />
+              ) : (
+                <Search
+                  className={isStuck ? "size-4" : "size-[18px]"}
+                  strokeWidth={2.5}
+                />
+              )}
+              <span
+                className={cn(
+                  "hidden lg:inline",
+                  isStuck ? "text-sm" : "text-[15px]",
+                )}
+              >
+                Search
+              </span>
+            </button>
+          </form>
+
+          {isStuck ? null : <HeroTrustBadges />}
+        </div>
 
         <div
           className={cn(
             "flex items-center gap-2 transition-[margin] duration-200",
-            isStuck ? "mt-3" : "mt-6 sm:mt-8",
+            // From lg the chips leave room for the trust badges under the bar.
+            isStuck ? "mt-3" : "mt-6 sm:mt-8 lg:mt-20",
           )}
         >
           <div className="relative min-w-0 flex-1">
@@ -332,6 +359,100 @@ export function PhotographersBrowserToolbar({
         </div>
       </div>
     </>
+  );
+}
+
+// Each claim is backed by copy elsewhere on the site: the hero ("Verified
+// photographers"), and the FAQ (free for customers; payments are handled
+// directly between client and photographer). Keep them in step.
+const HERO_TRUST_BADGES = [
+  { icon: ShieldCheck, label: "Verified photographers" },
+  { icon: BadgeCheck, label: "Free for customers" },
+  { icon: Handshake, label: "Deal directly, no middlemen" },
+] as const;
+
+/**
+ * Trust badges under the hero search bar. Only shown from lg; positioned
+ * absolutely so they take no space
+ * in the sticky bar and simply drop away once it pins.
+ */
+function HeroTrustBadges() {
+  return (
+    <ul className="absolute top-full left-1/2 mt-7 hidden w-max -translate-x-1/2 animate-in items-center fill-mode-both text-base font-medium xl:text-[17px] text-slate-700 delay-300 duration-700 fade-in slide-in-from-bottom-2 lg:flex">
+      {HERO_TRUST_BADGES.map(({ icon: Icon, label }, index) => (
+        <li key={label} className="flex items-center">
+          {index > 0 ? (
+            <span aria-hidden className="mx-6 h-6 w-px bg-slate-300" />
+          ) : null}
+          <Icon aria-hidden className="mr-2.5 size-5 shrink-0 text-primary" />
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const PLACEHOLDER_WORDS = ["Photographer", "Studio", "Name"];
+
+/**
+ * "Search by <word>" placeholder that types and erases the word in a loop,
+ * drawn over the empty input (the input's own aria-label names the field).
+ * Shows the first word statically when the user prefers reduced motion.
+ */
+function TypewriterPlaceholder({ className }: { className?: string }) {
+  const [wordIndex, setWordIndex] = useState(0);
+  const [length, setLength] = useState(PLACEHOLDER_WORDS[0].length);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduceMotion(query.matches);
+    const onChange = (event: MediaQueryListEvent) =>
+      setReduceMotion(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  const word = PLACEHOLDER_WORDS[wordIndex];
+
+  useEffect(() => {
+    if (reduceMotion) return;
+
+    let delay = isDeleting ? 55 : 95;
+    if (!isDeleting && length === word.length) delay = 1800;
+    if (isDeleting && length === 0) delay = 300;
+
+    const timer = window.setTimeout(() => {
+      if (!isDeleting && length === word.length) {
+        setIsDeleting(true);
+      } else if (isDeleting && length === 0) {
+        setIsDeleting(false);
+        setWordIndex((index) => (index + 1) % PLACEHOLDER_WORDS.length);
+      } else {
+        setLength((value) => value + (isDeleting ? -1 : 1));
+      }
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [isDeleting, length, reduceMotion, word.length]);
+
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-y-0 left-0 flex items-center truncate text-slate-500",
+        className,
+      )}
+    >
+      Search by&nbsp;
+      <span className="font-semibold text-slate-700">
+        {reduceMotion ? word : word.slice(0, length)}
+      </span>
+      {reduceMotion ? null : (
+        <span className="ml-px inline-block h-[1.1em] w-px animate-pulse bg-slate-500" />
+      )}
+    </span>
   );
 }
 

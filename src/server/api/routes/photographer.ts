@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { isAdminPanelRole } from "@/lib/admin-role";
+import { adminMutationRateLimit } from "@/server/api/lib/rate-limit";
 import {
   type ApiAuthEnv,
   getRequiredUser,
@@ -12,6 +13,7 @@ import {
 } from "@/server/api/lib/response-cache";
 import { getAdminUserOrResponse } from "@/server/api/lib/review-workflow";
 import { mapError } from "@/server/api/lib/route-helpers";
+import { invalidateAdminMetrics } from "@/server/lib/admin-metrics-cache";
 import {
   deletePhotographerByUserId,
   getPhotographerOnboardingByUserId,
@@ -156,21 +158,24 @@ export const photographerRouter = new Hono<ApiAuthEnv>()
   .patch(
     "/:id/review",
     requireAuth,
+    adminMutationRateLimit,
     zValidator("param", photographerIdParamsSchema),
     zValidator("json", reviewPhotographerSchema),
     async (c) => {
-      const adminUserResult = getAdminUserOrResponse(c);
+      const adminUserResult = getAdminUserOrResponse(c, "photographer.review");
 
       if (!adminUserResult.ok) {
         return adminUserResult.response;
       }
 
       try {
+        const decision = c.req.valid("json");
         const photographer = await reviewPhotographerById(
           c.req.valid("param").id,
-          adminUserResult.user.id,
-          c.req.valid("json"),
+          adminUserResult.user,
+          decision,
         );
+        invalidateAdminMetrics();
         await invalidateApiCacheNamespaces(
           [...PHOTOGRAPHER_MUTATION_CACHE_NAMESPACES],
           {
@@ -189,20 +194,24 @@ export const photographerRouter = new Hono<ApiAuthEnv>()
   .patch(
     "/:id/feature",
     requireAuth,
+    adminMutationRateLimit,
     zValidator("param", photographerIdParamsSchema),
     zValidator("json", setPhotographerFeaturedSchema),
     async (c) => {
-      const adminUserResult = getAdminUserOrResponse(c);
+      const adminUserResult = getAdminUserOrResponse(c, "photographer.feature");
 
       if (!adminUserResult.ok) {
         return adminUserResult.response;
       }
 
       try {
+        const { isFeatured } = c.req.valid("json");
         const photographer = await setPhotographerFeaturedById(
           c.req.valid("param").id,
-          c.req.valid("json").isFeatured,
+          isFeatured,
+          adminUserResult.user,
         );
+        invalidateAdminMetrics();
         await invalidateApiCacheNamespaces(
           [...PHOTOGRAPHER_MUTATION_CACHE_NAMESPACES],
           {

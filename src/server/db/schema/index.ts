@@ -7,7 +7,10 @@ import { photographerContact } from "./photographer-contact";
 import { photographerEvent } from "./photographer-event";
 import { photographerSpeciality } from "./photographer-speciality";
 import { photographerUpload } from "./photographer-upload";
+import { siteEvent, sitePageview, siteSession } from "./site-analytics";
 import { speciality } from "./speciality";
+import { staffActivity } from "./staff-activity";
+import { staffNote } from "./staff-note";
 import {
   studio,
   studioClientRequest,
@@ -30,7 +33,10 @@ export * from "./photographer-contact";
 export * from "./photographer-event";
 export * from "./photographer-speciality";
 export * from "./photographer-upload";
+export * from "./site-analytics";
 export * from "./speciality";
+export * from "./staff-activity";
+export * from "./staff-note";
 export * from "./studio";
 
 /**
@@ -50,6 +56,8 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   photographerEvent,
   bookmarks,
   notification,
+  staffActivity,
+  staffNote,
   studio,
   studioMember,
   studioEnquiry,
@@ -61,6 +69,9 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   studioDataRecord,
   studioLandingVisit,
   studioDelivery,
+  siteSession,
+  sitePageview,
+  siteEvent,
 ];
 
 export const COLLECTIONS = {
@@ -76,6 +87,8 @@ export const COLLECTIONS = {
   photographerSpeciality: photographerSpeciality.name,
   photographerUpload: photographerUpload.name,
   speciality: speciality.name,
+  staffActivity: staffActivity.name,
+  staffNote: staffNote.name,
   studio: studio.name,
   studioMember: studioMember.name,
   studioEnquiry: studioEnquiry.name,
@@ -87,4 +100,7 @@ export const COLLECTIONS = {
   studioDataRecord: studioDataRecord.name,
   studioLandingVisit: studioLandingVisit.name,
   studioDelivery: studioDelivery.name,
+  siteSession: siteSession.name,
+  sitePageview: sitePageview.name,
+  siteEvent: siteEvent.name,
 } as const;

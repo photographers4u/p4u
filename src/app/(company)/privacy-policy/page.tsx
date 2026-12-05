@@ -1,4 +1,5 @@
 import { CheckCircle2 } from "lucide-react";
+import Link from "next/link";
 import { LegalDocument, LegalSection } from "@/components/legal/legal-document";
 
 const TOC = [
@@ -21,7 +22,7 @@ export default function PrivacyPolicyPage() {
   return (
     <LegalDocument
       title="Privacy policy"
-      meta={["Last updated January 2026", "Version 2.4"]}
+      meta={["Last updated December 2026", "Version 2.5"]}
       toc={TOC}
       ctaTone="mist"
       summary="At Photographers4U, we value your trust. This policy describes how we handle your personal information across our platform. We keep it simple: we collect only what we need to help you create or hire, and we protect it with industry-leading security."
@@ -36,6 +37,17 @@ export default function PrivacyPolicyPage() {
           (name, bio, profile photo), <strong>Contact Data</strong> (email,
           billing address), and <strong>Technical Data</strong> (IP address,
           device type) to ensure platform security.
+        </p>
+        <p>
+          We also collect <strong>Usage Data</strong> through our own analytics:
+          the pages you visit and for how long, the website that referred you,
+          your approximate location (country, state and city, worked out from
+          your IP address, which we don&apos;t store), and your device (type,
+          maker and model, operating system, browser, screen size, language and
+          time zone). If you choose <strong>Use my location</strong> and allow
+          it in your browser, we also record your locality, rounded to about 1
+          km. The <Link href="/cookie-policy">cookie policy</Link> explains this
+          in full and how to turn it off.
         </p>
         <div className="flex flex-wrap gap-3">
           {["Account information", "Payment details (via Stripe)"].map(
@@ -61,7 +73,9 @@ export default function PrivacyPolicyPage() {
           Your data allows us to process payments, verify identities, and
           connect photographers with clients. We also use aggregated,
           non-identifying data to improve our search algorithms and platform
-          performance.
+          performance, to decide which devices and apps to build for, and to
+          report our growth (for example visits per city) to partners and
+          investors.
         </p>
         <p>
           <strong>
@@ -90,12 +104,15 @@ export default function PrivacyPolicyPage() {
       <LegalSection
         id="cookies"
         title="4. Cookies"
-        summary="We use cookies to keep you logged in and remember your preferences."
+        summary="We use cookies to keep you logged in, remember your preferences and run our own analytics."
       >
         <p>
-          Essential cookies are necessary for the platform to function. You can
-          control non-essential cookies via your browser settings, though this
-          may impact certain personalized features of the site.
+          Essential cookies are necessary for the platform to function.
+          Analytics cookies are on by default and you can turn them off at any
+          time from <strong>Cookie settings</strong> in the footer; doing so
+          also deletes the analytics data recorded for your browser. Analytics
+          records are deleted automatically after 24 months. See our{" "}
+          <Link href="/cookie-policy">cookie policy</Link> for the full list.
         </p>
       </LegalSection>
 

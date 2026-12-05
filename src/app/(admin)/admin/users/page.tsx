@@ -9,6 +9,7 @@ import {
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { StatTile } from "@/components/admin/dashboard/stat-tile";
+import { PageHeader } from "@/components/admin/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -92,12 +93,10 @@ export default async function AdminUsersPage({
 
   return (
     <div className="space-y-8">
-      <section>
-        <h1 className="text-xl font-semibold text-slate-950">Users</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Every account on Photographers4U, with what each person has done.
-        </p>
-      </section>
+      <PageHeader
+        title="Users"
+        description="Every account on Photographers4U, with what each person has done."
+      />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatTile
