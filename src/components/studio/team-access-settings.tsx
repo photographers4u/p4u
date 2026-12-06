@@ -29,7 +29,6 @@ export type TeamAccessRow = {
   name: string;
   jobLabel: string;
   phone: string | null;
-  email: string | null;
   accessLevel: StudioAccessLevel;
   /** A P4U account is attached (signed in once, or accepted an invite). */
   linked: boolean;
@@ -42,9 +41,7 @@ function shareText(row: TeamAccessRow, studioName: string, origin: string) {
   const level = studioAccessLabels[row.accessLevel];
   const how = row.fromP4uInvite
     ? "with your Photographers4U account"
-    : row.phone
-      ? `with your mobile number ${row.phone} (OTP on WhatsApp)`
-      : `with ${row.email}`;
+    : `with your WhatsApp number ${row.phone} (OTP on WhatsApp)`;
   return [
     `Hi ${row.name}, you now have ${level} access to ${studioName} on P4U Studio.`,
     `Log in ${how}: ${origin}/login?callbackUrl=/studio`,
@@ -63,7 +60,7 @@ function AccessRow({
   const router = useRouter();
   const [level, setLevel] = useState(row.accessLevel);
   const [saving, setSaving] = useState(false);
-  const canLogIn = row.fromP4uInvite || !!row.phone || !!row.email;
+  const canLogIn = row.fromP4uInvite || !!row.phone;
 
   async function change(next: StudioAccessLevel) {
     const previous = level;
@@ -104,9 +101,9 @@ function AccessRow({
         <p className="mt-0.5 truncate text-sm text-muted-foreground">
           {row.fromP4uInvite
             ? "Logs in with their Photographers4U account"
-            : row.phone || row.email
-              ? `Logs in with ${row.phone ?? row.email}`
-              : "No mobile or email on file"}
+            : row.phone
+              ? `Logs in with WhatsApp ${row.phone}`
+              : "Add a WhatsApp number on the Team page to give a login"}
         </p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {row.pendingInvite ? (
@@ -190,7 +187,7 @@ export function TeamAccessSettings({
               Give your team their own login
             </p>
             <p className="text-muted-foreground">
-              They log in with the mobile number or email on their team entry
+              They log in with a WhatsApp OTP on the number on their team entry
               and only see what their access allows. Money details stay with you
               and your managers.
             </p>

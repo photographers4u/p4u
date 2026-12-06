@@ -313,7 +313,6 @@ async function TeamAccessTab({
       name: member.name,
       jobLabel: memberRoleLabels[member.role] ?? member.role,
       phone: member.phone || null,
-      email: member.email || null,
       accessLevel: member.accessLevel ?? "none",
       linked: !!member.p4uUserId,
       pendingInvite:

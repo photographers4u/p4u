@@ -129,37 +129,25 @@ const LOGIN_LEVELS = ["manager", "editor", "crew"] as const;
 /**
  * Studios this account works in as a team member. Members the owner gave a
  * login get linked here the first time the person signs in with the same
- * verified phone or email.
+ * verified WhatsApp number.
  */
 export const listStudioMemberships = cache(
   async (userId: string): Promise<StudioAccess[]> => {
     const user = await collections.user.findOne(
       { _id: userId },
       {
-        projection: {
-          email: 1,
-          emailVerified: 1,
-          phoneNumber: 1,
-          phoneNumberVerified: 1,
-        },
+        projection: { phoneNumber: 1, phoneNumberVerified: 1 },
       },
     );
     if (!user) return [];
-    const identities: Record<string, unknown>[] = [];
     if (user.phoneNumber && user.phoneNumberVerified) {
-      identities.push({ loginPhone: user.phoneNumber });
-    }
-    if (user.email && user.emailVerified) {
-      identities.push({ loginEmail: user.email.toLowerCase() });
-    }
-    if (identities.length > 0) {
       const unlinked = await collections.studioMember
         .find(
           {
             isOwner: false,
             accessLevel: { $in: [...LOGIN_LEVELS] },
             p4uUserId: { $in: [null] },
-            $or: identities,
+            loginPhone: user.phoneNumber,
           },
           { projection: { _id: 1 } },
         )
@@ -423,9 +411,9 @@ export async function listMembers(userId: string) {
 }
 
 /**
- * Gives (or takes away) a team member's Studio login. They sign in with the
- * phone or email on their roster entry, or their P4U account if they were
- * invited from Photographers4U.
+ * Gives (or takes away) a team member's Studio login. They sign in with
+ * WhatsApp OTP on the number on their roster entry, or with their P4U
+ * account if they were invited from Photographers4U.
  */
 export async function setMemberAccess(
   userId: string,
@@ -447,15 +435,9 @@ export async function setMemberAccess(
     );
   }
   const loginPhone = member.phone ? normalizePhoneNumber(member.phone) : null;
-  const loginEmail = member.email?.trim().toLowerCase() || null;
-  if (
-    accessLevel !== "none" &&
-    !loginPhone &&
-    !loginEmail &&
-    !member.p4uUserId
-  ) {
+  if (accessLevel !== "none" && !loginPhone && !member.p4uUserId) {
     throw new BadRequestError(
-      "Add their mobile number or email first; that's what they log in with.",
+      "Add their WhatsApp number first; that's what they log in with.",
     );
   }
   await collections.studioMember.updateOne(
@@ -464,12 +446,11 @@ export async function setMemberAccess(
       $set: {
         accessLevel,
         loginPhone,
-        loginEmail,
         updatedAt: new Date(),
       },
     },
   );
-  return { accessLevel, loginPhone, loginEmail };
+  return { accessLevel, loginPhone };
 }
 
 export async function createMember(userId: string, input: MemberInput) {
@@ -491,26 +472,20 @@ export async function updateMember(
 }
 
 /**
- * A member with a login signs in with the phone/email on their roster
- * entry. When the owner changes those, the login follows, and an account
- * linked through the old phone/email loses access. P4U invites keep their
+ * A member with a login signs in with the WhatsApp number on their roster
+ * entry. When the owner changes it, the login follows, and an account
+ * linked through the old number loses access. P4U invites keep their
  * link: that account was chosen explicitly.
  */
 async function syncLoginIdentity(studioId: string, member: StudioMemberRecord) {
   if (!member.accessLevel || member.accessLevel === "none") return;
   const loginPhone = member.phone ? normalizePhoneNumber(member.phone) : null;
-  const loginEmail = member.email?.trim().toLowerCase() || null;
-  if (
-    loginPhone === (member.loginPhone ?? null) &&
-    loginEmail === (member.loginEmail ?? null)
-  ) {
-    return;
-  }
+  if (loginPhone === (member.loginPhone ?? null)) return;
   const invited = !!member.inviteStatus;
   await collections.studioMember.updateOne(
     { _id: member.id, studioId },
     {
-      $set: { loginPhone, loginEmail, updatedAt: new Date() },
+      $set: { loginPhone, updatedAt: new Date() },
       ...(invited ? {} : { $unset: { p4uUserId: "" } }),
     },
   );

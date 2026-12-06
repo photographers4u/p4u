@@ -194,9 +194,8 @@ export type StudioMemberDoc = PrimaryKeyFields &
     respondedAt?: Date | null;
     /** Studio login (Settings -> Team access). Absent = "none". */
     accessLevel?: StudioAccessLevel;
-    /** E.164 / lowercased email they log in with; set when access is given. */
+    /** E.164 WhatsApp number they log in with; set when access is given. */
     loginPhone?: string | null;
-    loginEmail?: string | null;
     /** Last time they opened this studio. */
     lastSeenAt?: Date | null;
   };
