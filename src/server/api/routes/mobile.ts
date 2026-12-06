@@ -321,10 +321,7 @@ export const mobileRouter = new Hono<ApiAuthEnv>()
   /** Studio invites from other photographers (any account). */
   .get("/invites", async (c) => {
     try {
-      return c.json(
-        { invites: await listMyInvites(getRequiredUser(c).id) },
-        200,
-      );
+      return c.json(await listMyInvites(getRequiredUser(c).id), 200);
     } catch (error) {
       return c.json(...fail(error));
     }
