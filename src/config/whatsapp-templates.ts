@@ -39,7 +39,7 @@ export const WHATSAPP_TEMPLATES = {
   selectionSubmitted: {
     name: "p4u_selection_submitted",
     variables: ["client name", "photo count"],
-    body: "{{1}} has picked {{2}} photos in their Contact Sheet.\n\nOpen P4U Studio to download the selected originals.",
+    body: "Your client {{1}} has picked {{2}} photos in their Contact Sheet.\n\nOpen P4U Studio to download the selected originals.",
   },
   finalsReady: {
     name: "p4u_finals_ready",
