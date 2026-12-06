@@ -306,6 +306,10 @@ export default async function StudioProjectPage({
             studioName={studio.name}
             contractTemplate={studio.contractTemplate ?? null}
             nextHref={basePath}
+            status={project.contractStatus}
+            sentAt={project.contractSentAt ?? null}
+            viewedAt={project.contractViewedAt ?? null}
+            clientEmail={project.clientEmail}
           />
         );
 

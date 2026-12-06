@@ -903,6 +903,13 @@ export type DashboardAction =
       title: string;
       detail: string;
       href: string;
+    }
+  | {
+      kind: "contract";
+      id: string;
+      title: string;
+      detail: string;
+      href: string;
     };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1044,6 +1051,45 @@ export async function getStudioDashboard(
         title: `${event.openSlots} crew slot${event.openSlots === 1 ? "" : "s"} open · ${event.projectName}`,
         detail: `${event.name} · ${formatDay(event.dateKey, "weekday")}`,
         href: `/studio/projects/${event.projectId}`,
+      });
+    }
+  }
+
+  // Shoots in the next 3 weeks whose contract still isn't signed.
+  const soonByProject = new Map<string, string>();
+  for (const event of futureEvents) {
+    if (event.dateKey > addDays(today, 21)) continue;
+    const seen = soonByProject.get(event.projectId);
+    if (!seen || event.dateKey < seen) {
+      soonByProject.set(event.projectId, event.dateKey);
+    }
+  }
+  if (soonByProject.size > 0) {
+    const unsigned = await collections.studioProject
+      .find(
+        {
+          _id: { $in: [...soonByProject.keys()] },
+          studioId: studio.id,
+          contractVisible: { $ne: false },
+          contractStatus: { $ne: "accepted" },
+        },
+        { projection: { name: 1, contractStatus: 1 } },
+      )
+      .toArray();
+    for (const project of unsigned) {
+      const day = soonByProject.get(project._id) ?? today;
+      actions.push({
+        kind: "contract",
+        id: `contract-${project._id}`,
+        title: `Contract not signed · ${project.name}`,
+        detail: `${
+          project.contractStatus === "pending"
+            ? "Not sent yet"
+            : project.contractStatus === "viewed"
+              ? "Opened, not signed"
+              : "Sent, not opened"
+        } · shoot ${formatDay(day, "short")}`,
+        href: `/studio/projects/${project._id}?tab=contract`,
       });
     }
   }

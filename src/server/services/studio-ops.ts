@@ -1,6 +1,7 @@
 import "server-only";
 
 import { customAlphabet } from "nanoid";
+import { env } from "@/lib/env";
 import {
   allocateSplits,
   DEFAULT_QUOTE_SETTINGS,
@@ -40,7 +41,10 @@ import type { StudioQuoteSettings } from "@/server/db/schema";
 import { requireStudio } from "@/server/services/studio";
 import { getLiveDeliveryForProject } from "@/server/services/studio-delivery";
 import { detachTransactionFromInvoice } from "@/server/services/studio-invoices";
-import { notifyStudioOwner } from "@/server/services/studio-notify";
+import {
+  notifyClient,
+  notifyStudioOwner,
+} from "@/server/services/studio-notify";
 import {
   hasPortalAccess,
   requirePortalProject,
@@ -681,7 +685,13 @@ export async function ensurePortalToken(userId: string, projectId: string) {
   ) {
     await collections.studioProject.updateOne(
       { _id: projectId, studioId: studio.id, contractStatus: "pending" },
-      { $set: { contractStatus: "sent", updatedAt: new Date() } },
+      {
+        $set: {
+          contractStatus: "sent",
+          contractSentAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
     );
   }
   if (project.portalToken) return project.portalToken;
@@ -698,6 +708,62 @@ export async function ensurePortalToken(userId: string, projectId: string) {
   );
   if (!saved?.portalToken) throw new NotFoundError("Project not found.");
   return saved.portalToken;
+}
+
+/**
+ * "Send contract": makes sure the portal link exists (which marks the
+ * contract sent) and emails it to the client. The PIN never goes in the
+ * same message; the studio shares it separately.
+ */
+export async function sendContract(userId: string, projectId: string) {
+  const studio = await requireStudio(userId);
+  const project = await collections.studioProject.findOne(
+    { _id: projectId, studioId: studio.id },
+    {
+      projection: {
+        clientName: 1,
+        clientEmail: 1,
+        contractVisible: 1,
+        contractRequireSignature: 1,
+        portalPin: 1,
+      },
+    },
+  );
+  if (!project) throw new NotFoundError("Project not found.");
+  if (project.contractVisible === false) {
+    throw new BadRequestError("Turn on “Show contract” first.");
+  }
+  const token = await ensurePortalToken(userId, projectId);
+  await collections.studioProject.updateOne(
+    { _id: projectId, studioId: studio.id },
+    { $set: { contractSentAt: new Date(), updatedAt: new Date() } },
+  );
+  if (!project.clientEmail) return { token, emailed: false };
+  await notifyClient(project.clientEmail, {
+    email: {
+      subject: `Your contract with ${studio.name}`,
+      preview: project.contractRequireSignature
+        ? "Please review and sign"
+        : "Your project details and contract",
+      heading: project.contractRequireSignature
+        ? "Please review and sign your contract"
+        : "Your contract and project details",
+      lines: [
+        `Hi ${project.clientName},`,
+        `${studio.name} has shared your contract, schedule and payment plan in your project portal.`,
+        ...(project.portalPin
+          ? [`${studio.name} will send you the portal PIN separately.`]
+          : []),
+      ],
+      cta: {
+        label: project.contractRequireSignature
+          ? "Review & sign"
+          : "Open your portal",
+        url: `${env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}/portal/${token}`,
+      },
+    },
+  });
+  return { token, emailed: true };
 }
 
 /**
@@ -727,7 +793,13 @@ export async function getPortal(token: string, accessCookie?: string) {
   if (contractVisible && project.contractStatus === "sent") {
     await collections.studioProject.updateOne(
       { _id: project._id, contractStatus: "sent" },
-      { $set: { contractStatus: "viewed", updatedAt: new Date() } },
+      {
+        $set: {
+          contractStatus: "viewed",
+          contractViewedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
     );
   }
   const locked =

@@ -31,6 +31,7 @@ import {
   getPublicQuotation,
   respondToQuotation,
   saveDataRecord,
+  sendContract,
   setQuotationStatus,
   setTaskStatus,
   updateClientRequest,
@@ -210,6 +211,17 @@ export const studioTaskRouter = new Hono<ApiAuthEnv>()
 
 export const studioRequestRouter = new Hono<ApiAuthEnv>()
   .use("*", requireAuth)
+  .post("/contract/:id/send", idParam, async (c) => {
+    try {
+      const result = await sendContract(
+        getRequiredUser(c).id,
+        c.req.valid("param").id,
+      );
+      return c.json(result, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
   .post("/portal/:id", idParam, async (c) => {
     try {
       const token = await ensurePortalToken(

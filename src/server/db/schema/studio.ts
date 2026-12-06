@@ -333,6 +333,9 @@ export type StudioProjectDoc = PrimaryKeyFields &
     /** Extra terms added under the standard contract. */
     contractTerms?: string | null;
     contractSignature?: StudioContractSignature | null;
+    /** When the contract was last emailed/shared, and first opened. */
+    contractSentAt?: Date | null;
+    contractViewedAt?: Date | null;
     /** 4-digit PIN for the client portal; null/absent = no PIN. */
     portalPin?: string | null;
     portalPinFailures?: number;

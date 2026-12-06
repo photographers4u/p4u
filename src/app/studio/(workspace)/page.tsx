@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Camera,
   CheckCircle2,
+  FileSignature,
   Film,
   Inbox,
   IndianRupee,
@@ -66,6 +67,7 @@ const actionIcons: Record<DashboardAction["kind"], typeof Inbox> = {
   reply: MessageSquareReply,
   follow_up: TrendingUp,
   crew: UserPlus,
+  contract: FileSignature,
 };
 
 type DashboardRange = (typeof dashboardRangeValues)[number];
