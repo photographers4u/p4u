@@ -7,6 +7,7 @@ import {
   Inbox,
   LayoutDashboard,
   MousePointerClick,
+  Star,
   Trophy,
   UserRound,
   Users,
@@ -100,6 +101,13 @@ const teamGroup = {
 
 // Items the signed-in role lacks the permission for are hidden; every page
 // and API enforces the same permission server-side.
+const reviewsItem = {
+  title: "Client reviews",
+  url: "/admin/reviews" as Route,
+  icon: Star,
+  permission: "reviews.moderate" as AdminPermission,
+};
+
 const teamPerformanceItem = {
   title: "Team performance",
   url: "/admin/performance" as Route,
@@ -175,7 +183,12 @@ export function AdminSidebar({
         ) : null}
         <NavMain
           label={photographersGroup.label}
-          items={photographersGroup.items}
+          items={[
+            ...photographersGroup.items,
+            ...(hasAdminPermission(user.role, reviewsItem.permission)
+              ? [reviewsItem]
+              : []),
+          ]}
         />
         <NavMain label={teamGroup.label} items={visibleTeamItems} />
       </SidebarContent>

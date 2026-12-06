@@ -37,7 +37,8 @@ const dateFormatter = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",
 });
 /** "6 Dec 2026": invoices need the year, not the weekday. */
-const formatDate = (date: Date | string) => dateFormatter.format(new Date(date));
+const formatDate = (date: Date | string) =>
+  dateFormatter.format(new Date(date));
 
 const ink = "#0f172a";
 const muted = "#64748b";
@@ -235,7 +236,11 @@ function InvoiceDocument({
             <Text style={{ width: 110, textAlign: "right" }}>Amount</Text>
           </View>
           {invoice.items.map((item, index) => (
-            <View key={`${index}-${item.description}`} style={s.tr} wrap={false}>
+            <View
+              key={`${index}-${item.description}`}
+              style={s.tr}
+              wrap={false}
+            >
               <Text style={{ width: 24, color: muted }}>{index + 1}</Text>
               <Text style={{ flex: 1 }}>{item.description}</Text>
               <Text style={{ width: 110, textAlign: "right" }}>
@@ -291,8 +296,7 @@ function InvoiceDocument({
                 style={[s.between, { paddingVertical: 2 }]}
               >
                 <Text>
-                  {formatDate(payment.date)} ·{" "}
-                  {paymentModeLabels[payment.mode]}
+                  {formatDate(payment.date)} · {paymentModeLabels[payment.mode]}
                 </Text>
                 <Text>{formatInr(payment.amount)}</Text>
               </View>
@@ -377,12 +381,12 @@ export async function renderInvoicePdf(data: PublicInvoice) {
       ? studio.upiQrUrl
       : studio.upiId
         ? await QRCode.toDataURL(
-          upiPayLink({
-            upiId: studio.upiId,
-            payeeName: studio.upiName ?? studio.name,
-            amount: invoice.balance,
-            note: invoice.displayNumber,
-          }),
+            upiPayLink({
+              upiId: studio.upiId,
+              payeeName: studio.upiName ?? studio.name,
+              amount: invoice.balance,
+              note: invoice.displayNumber,
+            }),
             { margin: 1, width: 360, errorCorrectionLevel: "M" },
           )
         : null;

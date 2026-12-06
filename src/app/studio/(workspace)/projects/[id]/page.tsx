@@ -22,6 +22,7 @@ import { ProjectQuoteTab } from "@/components/studio/project-quote-tab";
 import { ProjectSheet } from "@/components/studio/project-sheet";
 import { ProjectTeamTab } from "@/components/studio/project-team-tab";
 import { ProjectWhatsappGroupField } from "@/components/studio/project-whatsapp-group-field";
+import { RequestReviewButton } from "@/components/studio/review-actions";
 import { ScheduleEditor } from "@/components/studio/schedule-editor";
 import { LinkTabs, Pill, StudioCard } from "@/components/studio/studio-ui";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ import {
 } from "@/lib/studio";
 import { hasPaymentDetails } from "@/lib/studio-invoice";
 import { cn } from "@/lib/utils";
+import { getProjectReview } from "@/server/services/reviews";
 import {
   getProject,
   getScheduledEvents,
@@ -94,25 +96,33 @@ export default async function StudioProjectPage({
   const project = found;
 
   const dateKeys = project.events.map((event) => dateToKey(event.date));
-  const [members, sameDayEvents, finance, openRequests, delivery, invoices] =
-    await Promise.all([
-      listMembers(user.id),
-      dateKeys.length
-        ? getScheduledEvents(
-            studio.id,
-            dateKeys[0],
-            addDays(dateKeys[dateKeys.length - 1], 1),
-          )
-        : Promise.resolve([]),
-      getProjectFinance(studio.id, project.id),
-      listClientRequests(studio.id, { status: "open" }).then((rows) =>
-        rows.filter((row) => row.projectId === project.id),
-      ),
-      getDeliveryForProject(studio.id, project.id),
-      tab === "payments"
-        ? listInvoices(studio.id, { projectId: project.id })
-        : Promise.resolve([]),
-    ]);
+  const [
+    members,
+    sameDayEvents,
+    finance,
+    openRequests,
+    delivery,
+    invoices,
+    review,
+  ] = await Promise.all([
+    listMembers(user.id),
+    dateKeys.length
+      ? getScheduledEvents(
+          studio.id,
+          dateKeys[0],
+          addDays(dateKeys[dateKeys.length - 1], 1),
+        )
+      : Promise.resolve([]),
+    getProjectFinance(studio.id, project.id),
+    listClientRequests(studio.id, { status: "open" }).then((rows) =>
+      rows.filter((row) => row.projectId === project.id),
+    ),
+    getDeliveryForProject(studio.id, project.id),
+    tab === "payments"
+      ? listInvoices(studio.id, { projectId: project.id })
+      : Promise.resolve([]),
+    getProjectReview(studio.id, project.id),
+  ]);
   const projectOption = [{ id: project.id, name: project.name }];
   const memberOptions = members.map(({ id: memberId, name }) => ({
     id: memberId,
@@ -539,6 +549,19 @@ export default async function StudioProjectPage({
           </Pill>
         </div>
         <div className="flex items-center gap-2">
+          {project.status !== "active" || review ? (
+            <RequestReviewButton
+              projectId={project.id}
+              clientName={project.clientName}
+              clientPhone={clientPhone}
+              studioName={studio.name}
+              existing={
+                review
+                  ? { path: `/review/${review.token}`, status: review.status }
+                  : null
+              }
+            />
+          ) : null}
           {editButton}
           <DeleteProjectButton
             id={project.id}

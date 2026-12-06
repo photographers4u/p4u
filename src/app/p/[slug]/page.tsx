@@ -1,4 +1,4 @@
-import { CirclePause, MapPin, Pencil, Phone, Plus } from "lucide-react";
+import { CirclePause, MapPin, Pencil, Phone, Plus, Star } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
@@ -13,6 +13,7 @@ import Navbar from "@/components/navbar";
 import { PhotographerVerificationBadge } from "@/components/photographer-verification-badge";
 import { PhotographerWorkGallery } from "@/components/photographer-work-gallery";
 import { ProfileHeroAvatar } from "@/components/profile-hero-avatar";
+import { PublicReviews } from "@/components/reviews/public-reviews";
 import { ShareProfileButton } from "@/components/share-profile-button";
 import { ProfileEnquiryButton } from "@/components/studio/profile-enquiry-button";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ import {
   getPublicPhotographerBySlug,
 } from "@/server/services/photographer";
 import { recordProfileView } from "@/server/services/photographer-event";
+import { getPublicReviews } from "@/server/services/reviews";
 import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
 import { getPublicCustomServices } from "@/server/services/studio-services";
 
@@ -213,13 +215,19 @@ export default async function PublicPhotographerPage({
       });
     }
 
-    const [isBookmarked, enquiryConfig, customServices] = await Promise.all([
-      session?.user
-        ? hasBookmarkByUserId(session.user.id, "photographer", photographer.id)
-        : false,
-      getProfileEnquiryConfig(photographer.id),
-      getPublicCustomServices(photographer.id),
-    ]);
+    const [isBookmarked, enquiryConfig, customServices, reviews] =
+      await Promise.all([
+        session?.user
+          ? hasBookmarkByUserId(
+              session.user.id,
+              "photographer",
+              photographer.id,
+            )
+          : false,
+        getProfileEnquiryConfig(photographer.id),
+        getPublicCustomServices(photographer.id),
+        getPublicReviews(photographer.id),
+      ]);
     const servicesBySpeciality = new Map<string, typeof customServices>();
     for (const service of customServices) {
       servicesBySpeciality.set(service.specialityId, [
@@ -276,6 +284,32 @@ export default async function PublicPhotographerPage({
           }
         : undefined,
       sameAs: instagramHref ? [instagramHref] : undefined,
+      aggregateRating:
+        reviews.count > 0
+          ? {
+              "@type": "AggregateRating",
+              ratingValue: reviews.average,
+              reviewCount: reviews.count,
+              bestRating: 5,
+              worstRating: 1,
+            }
+          : undefined,
+      review:
+        reviews.count > 0
+          ? reviews.reviews.slice(0, 5).map((review) => ({
+              "@type": "Review",
+              author: { "@type": "Person", name: review.name },
+              datePublished: new Date(review.submittedAt)
+                .toISOString()
+                .slice(0, 10),
+              reviewBody: review.text,
+              reviewRating: {
+                "@type": "Rating",
+                ratingValue: review.rating,
+                bestRating: 5,
+              },
+            }))
+          : undefined,
       priceRange:
         averageStartingPrice !== null
           ? `From Rs. ${averageStartingPrice}`
@@ -401,6 +435,18 @@ export default async function PublicPhotographerPage({
                         </div>
 
                         <div className="mt-3 flex items-center justify-center gap-6 lg:justify-start">
+                          {reviews.count > 0 ? (
+                            <div className="text-center lg:text-left">
+                              <p className="flex items-center justify-center gap-1 text-base font-semibold text-slate-950 lg:justify-start">
+                                <Star className="size-4 fill-amber-400 text-amber-400" />
+                                {reviews.average?.toFixed(1)}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {reviews.count} review
+                                {reviews.count === 1 ? "" : "s"}
+                              </p>
+                            </div>
+                          ) : null}
                           <div className="text-center lg:text-left">
                             <p className="text-base font-semibold text-slate-950">
                               {photographer.uploads.length}
@@ -565,6 +611,12 @@ export default async function PublicPhotographerPage({
                     >
                       About
                     </TabsTrigger>
+                    <TabsTrigger
+                      value="reviews"
+                      className="w-full rounded px-4 py-3.5 text-sm data-[state=active]:bg-primary data-[state=active]:text-white"
+                    >
+                      Reviews{reviews.count > 0 ? ` (${reviews.count})` : ""}
+                    </TabsTrigger>
                   </TabsList>
                 </div>
 
@@ -582,6 +634,13 @@ export default async function PublicPhotographerPage({
                         />
                       )}
                     </div>
+                  </TabsContent>
+
+                  <TabsContent value="reviews" className="mt-0">
+                    <PublicReviews
+                      data={reviews}
+                      photographerName={profileName}
+                    />
                   </TabsContent>
 
                   <TabsContent value="about" className="mt-0">

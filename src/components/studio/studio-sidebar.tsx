@@ -19,6 +19,7 @@ import {
   PlayCircle,
   ReceiptIndianRupee,
   Settings,
+  Star,
   Users,
   Wallet,
 } from "lucide-react";
@@ -98,6 +99,7 @@ function getProfileItems(listing: StudioListing): NavItem[] {
     { title: "Profile", url: "/studio/profile", icon: Camera, exact: true },
     { title: "Portfolio", url: "/studio/profile/portfolio", icon: Images },
     { title: "Profile insights", url: "/studio/profile/insights", icon: Eye },
+    { title: "Reviews", url: "/studio/reviews", icon: Star },
   ];
 }
 

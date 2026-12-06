@@ -11,6 +11,11 @@ import { photographerContactRouter } from "./photographer-contact";
 import { photographerEventRouter } from "./photographer-event";
 import { photographerUploadRouter } from "./photographer-upload";
 import { photographersRouter } from "./photographers";
+import {
+  adminReviewRouter,
+  reviewPublicRouter,
+  studioReviewRouter,
+} from "./reviews";
 import { siteAnalyticsRouter } from "./site-analytics";
 import { specialitiesRouter } from "./specialities";
 import { studioInviteRouter, studioRouter } from "./studio";
@@ -50,6 +55,9 @@ export const routes = new Hono()
   .route("/studio/landing-page", studioLandingRouter)
   .route("/studio/deliveries", studioDeliveryRouter)
   .route("/studio/invoices", studioInvoiceRouter)
+  .route("/studio/reviews", studioReviewRouter)
+  .route("/admin/reviews", adminReviewRouter)
+  .route("/studio-public/reviews", reviewPublicRouter)
   .route("/studio-public/invoices", invoicePublicRouter)
   .route("/studio-public/d", deliveryPublicRouter)
   .route("/studio-public", studioPublicRouter)

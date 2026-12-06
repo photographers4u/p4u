@@ -11,6 +11,7 @@ import {
   type PhotographerContactDoc,
   type PhotographerDoc,
   type PhotographerEventDoc,
+  type PhotographerReviewDoc,
   type PhotographerSpecialityDoc,
   type PhotographerUploadDoc,
   type SessionDoc,
@@ -164,6 +165,9 @@ export const collections = {
     COLLECTIONS.studioQuotation,
   ),
   studioInvoice: db.collection<StudioInvoiceDoc>(COLLECTIONS.studioInvoice),
+  photographerReview: db.collection<PhotographerReviewDoc>(
+    COLLECTIONS.photographerReview,
+  ),
   studioTask: db.collection<StudioTaskDoc>(COLLECTIONS.studioTask),
   studioClientRequest: db.collection<StudioClientRequestDoc>(
     COLLECTIONS.studioClientRequest,

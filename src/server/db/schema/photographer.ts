@@ -48,6 +48,11 @@ export type PhotographerDoc = PrimaryKeyFields &
     isPublished: boolean;
     status: (typeof photographerWorkflowStatusEnum)[number] | null;
     isFeatured: boolean;
+    /** Published client reviews (kept in step by the review service). */
+    ratingAvg?: number | null;
+    ratingCount?: number;
+    /** Nightly ranking score for "Recommended" search order (0-100). */
+    rankScore?: number;
     /** Row-lock counter (see `lockDocument`); stripped by `toRecord`. */
     _lock?: number;
   };

@@ -5,6 +5,7 @@ import { notification } from "./notification";
 import { photographer } from "./photographer";
 import { photographerContact } from "./photographer-contact";
 import { photographerEvent } from "./photographer-event";
+import { photographerReview } from "./photographer-review";
 import { photographerSpeciality } from "./photographer-speciality";
 import { photographerUpload } from "./photographer-upload";
 import { siteEvent, sitePageview, siteSession } from "./site-analytics";
@@ -32,6 +33,7 @@ export * from "./notification";
 export * from "./photographer";
 export * from "./photographer-contact";
 export * from "./photographer-event";
+export * from "./photographer-review";
 export * from "./photographer-speciality";
 export * from "./photographer-upload";
 export * from "./site-analytics";
@@ -67,6 +69,7 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   studioTransaction,
   studioQuotation,
   studioInvoice,
+  photographerReview,
   studioTask,
   studioClientRequest,
   studioDataRecord,
@@ -99,6 +102,7 @@ export const COLLECTIONS = {
   studioTransaction: studioTransaction.name,
   studioQuotation: studioQuotation.name,
   studioInvoice: studioInvoice.name,
+  photographerReview: photographerReview.name,
   studioTask: studioTask.name,
   studioClientRequest: studioClientRequest.name,
   studioDataRecord: studioDataRecord.name,
