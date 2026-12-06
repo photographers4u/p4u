@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { NotificationBell } from "@/components/notification-bell";
 import { StudioSidebar } from "@/components/studio/studio-sidebar";
 import {
   SidebarInset,
@@ -59,6 +60,7 @@ export default async function StudioWorkspaceLayout({
           <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur md:hidden">
             <SidebarTrigger />
             <span className="text-sm font-semibold">{STUDIO_NAME}</span>
+            <NotificationBell className="ml-auto size-9" />
           </header>
           <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
             {children}

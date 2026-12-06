@@ -205,10 +205,3 @@ gcloud scheduler jobs resume p4u-lead-nudges --location=$REGION
 
 Both jobs are safe to retry: a repeated run in the same period sends nothing
 twice.
-
-## 6. WhatsApp templates
-
-Create each template in `src/config/whatsapp-templates.ts` on WaBridge. Use
-category **Utility**, language **English**, and the exact `name` and body from
-that file. Until a template is approved, its messages are skipped and email
-and in-app alerts still go out.

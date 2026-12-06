@@ -161,7 +161,6 @@ export default async function StudioSettingsPage({
         <div className="mt-4">
           <NotificationSettings
             defaults={{
-              whatsapp: studio.notifyOn?.whatsapp !== false,
               email: studio.notifyOn?.email !== false,
             }}
           />

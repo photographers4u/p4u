@@ -18,7 +18,7 @@ function studioUrl(path: string) {
 }
 
 /**
- * Morning WhatsApp/email to each studio with follow-ups due today or
+ * Morning email to each studio with follow-ups due today or
  * overdue. Run once a day around 8:30 IST.
  */
 export async function runFollowUpDigest() {
@@ -78,10 +78,6 @@ export async function runFollowUpDigest() {
         link: "/studio/follow-ups",
       },
       {
-        whatsapp: {
-          template: "followUpDigest",
-          variables: [String(row.today), String(row.overdue)],
-        },
         email: {
           subject: `${total} follow-up${total === 1 ? "" : "s"} today`,
           preview: `${row.today} due today, ${row.overdue} overdue`,

@@ -24,6 +24,7 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NotificationBell } from "@/components/notification-bell";
 import {
   Sidebar,
   SidebarContent,
@@ -181,8 +182,8 @@ export function StudioSidebar({
 }) {
   return (
     <Sidebar collapsible="offcanvas">
-      <SidebarHeader className="border-b border-sidebar-border px-3 py-4">
-        <Link href="/studio" className="flex items-center gap-3">
+      <SidebarHeader className="flex-row items-center gap-2 border-b border-sidebar-border px-3 py-4">
+        <Link href="/studio" className="flex min-w-0 items-center gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-sm shadow-primary/30">
             P4U
           </span>
@@ -195,6 +196,10 @@ export function StudioSidebar({
             </span>
           </span>
         </Link>
+        <NotificationBell
+          align="start"
+          className="ml-auto hidden size-9 shrink-0 md:inline-flex"
+        />
       </SidebarHeader>
 
       <SidebarContent>

@@ -274,7 +274,7 @@ async function createLead(
 }
 
 /**
- * Tells the studio about a new lead (in-app, WhatsApp, email) and, for form
+ * Tells the studio about a new lead (in-app and email) and, for form
  * enquiries, confirms to the client that it arrived.
  */
 async function sendLeadAlerts(
@@ -305,10 +305,6 @@ async function sendLeadAlerts(
         link: "/studio/enquiries",
       },
       {
-        whatsapp: {
-          template: "newEnquiry",
-          variables: [input.name, shoot, date, input.phone],
-        },
         email: {
           subject: `New enquiry from ${input.name}`,
           preview: `${input.name} wants to book you for ${shoot}`,
@@ -335,25 +331,18 @@ async function sendLeadAlerts(
     ),
     channel === "p4u_call"
       ? null
-      : notifyClient(
-          { phone: input.phone, email: input.email },
-          {
-            whatsapp: {
-              template: "enquiryReceived",
-              variables: [input.name, studioName],
-            },
-            email: {
-              subject: `Your enquiry reached ${studioName}`,
-              preview: `${studioName} has your enquiry`,
-              heading: "Your enquiry is on its way",
-              lines: [
-                `Hi ${input.name},`,
-                `${studioName} has received your enquiry for ${shoot} on ${date}. They'll get back to you soon.`,
-              ],
-              footnote: "Sent by Photographers4U on behalf of the studio.",
-            },
+      : notifyClient(input.email, {
+          email: {
+            subject: `Your enquiry reached ${studioName}`,
+            preview: `${studioName} has your enquiry`,
+            heading: "Your enquiry is on its way",
+            lines: [
+              `Hi ${input.name},`,
+              `${studioName} has received your enquiry for ${shoot} on ${date}. They'll get back to you soon.`,
+            ],
+            footnote: "Sent by Photographers4U on behalf of the studio.",
           },
-        ),
+        }),
   ]);
 }
 

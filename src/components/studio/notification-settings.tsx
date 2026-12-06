@@ -5,15 +5,17 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
+import { useNotifications } from "@/lib/notifications-context";
 import { StudioCard } from "./studio-ui";
 
-type Prefs = { whatsapp: boolean; email: boolean };
+type Prefs = { email: boolean };
 
 /** Settings -> Workspace: where new-lead and client-activity alerts go. */
 export function NotificationSettings({ defaults }: { defaults: Prefs }) {
   const router = useRouter();
   const [prefs, setPrefs] = useState(defaults);
   const [saving, setSaving] = useState(false);
+  const { browserPermission, enableBrowserNotifications } = useNotifications();
 
   async function toggle(key: keyof Prefs, value: boolean) {
     const next = { ...prefs, [key]: value };
@@ -41,14 +43,9 @@ export function NotificationSettings({ defaults }: { defaults: Prefs }) {
 
   const options: { key: keyof Prefs; label: string; hint: string }[] = [
     {
-      key: "whatsapp",
-      label: "WhatsApp",
-      hint: "New enquiries and client activity, on your account's phone number.",
-    },
-    {
       key: "email",
       label: "Email",
-      hint: "The same alerts, with the full enquiry details.",
+      hint: "New enquiries and client activity, with the full details.",
     },
   ];
 
@@ -56,7 +53,8 @@ export function NotificationSettings({ defaults }: { defaults: Prefs }) {
     <StudioCard className="max-w-2xl p-6">
       <h2 className="font-semibold text-slate-950">Notifications</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        You always see alerts in Studio. Choose where else they reach you.
+        You always see alerts in Studio. Choose whether they're also emailed to
+        you.
       </p>
       <div className="mt-4 space-y-3">
         {options.map((option) => (
@@ -78,6 +76,30 @@ export function NotificationSettings({ defaults }: { defaults: Prefs }) {
             </span>
           </label>
         ))}
+        <div className="flex items-start gap-3 text-sm">
+          <span className="mt-0.5 size-4" aria-hidden />
+          <span className="flex-1">
+            <span className="font-medium text-slate-900">Desktop alerts</span>
+            <span className="block text-xs text-muted-foreground">
+              {browserPermission === "granted"
+                ? "On for this browser. New alerts pop up even when Studio is in a background tab."
+                : browserPermission === "denied"
+                  ? "Blocked in this browser. Allow notifications for this site in your browser settings."
+                  : browserPermission === "unsupported"
+                    ? "This browser doesn't support desktop alerts."
+                    : "A pop-up for new enquiries while Studio is open in a background tab."}
+            </span>
+          </span>
+          {browserPermission === "default" ? (
+            <button
+              type="button"
+              onClick={() => void enableBrowserNotifications()}
+              className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+            >
+              Turn on
+            </button>
+          ) : null}
+        </div>
       </div>
     </StudioCard>
   );

@@ -116,7 +116,7 @@ export type StudioDoc = PrimaryKeyFields &
     /** Secret for the private iCal feed of shoots; null = never shared. */
     calendarToken?: string | null;
     /** Channels for client-activity alerts; in-app is always on. */
-    notifyOn?: { whatsapp: boolean; email: boolean };
+    notifyOn?: { email: boolean };
     /** Last period each scheduled job ran for this studio (idempotency). */
     jobs?: { followUpDigest?: string };
   };
