@@ -184,7 +184,7 @@ export const cashfreeWebhookRouter = new Hono<ApiAuthEnv>().post(
     const raw = await c.req.text();
     const timestamp = c.req.header("x-webhook-timestamp");
     const signature = c.req.header("x-webhook-signature");
-    const mode = verifyWebhook(raw, timestamp, signature);
+    const mode = await verifyWebhook(raw, timestamp, signature);
     let body: {
       type?: string;
       data?: Record<string, unknown> & {

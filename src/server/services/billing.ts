@@ -410,7 +410,7 @@ export async function cancelPlan(userId: string, reason: string | null) {
   }
   if (current.gatewayId && !ENDED_GATEWAY.has(current.gatewayStatus ?? "")) {
     const status = await cancelUpiSubscription(
-      clientForMode(current.mode),
+      await clientForMode(current.mode),
       current.gatewayId,
     );
     await applyGatewayStatus(
@@ -552,7 +552,10 @@ async function supersedeOlderPlans(sub: StudioSubscriptionDoc) {
       !ENDED_GATEWAY.has(row.gatewayStatus ?? "")
     ) {
       try {
-        await cancelUpiSubscription(clientForMode(row.mode), row.gatewayId);
+        await cancelUpiSubscription(
+          await clientForMode(row.mode),
+          row.gatewayId,
+        );
       } catch (error) {
         console.warn("[billing] couldn't stop the old mandate", error);
       }
@@ -717,7 +720,7 @@ export async function handleSubscriptionEvent(
  */
 export async function reconcileSubscription(sub: StudioSubscriptionDoc) {
   if (!sub.gatewayId) return { verified: false, charges: 0, failed: null };
-  const c = clientForMode(sub.mode);
+  const c = await clientForMode(sub.mode);
   const record = await fetchSubscription(c, sub.gatewayId);
   const expectedPlan = cashfreePlanId(sub.plan.pricePaise, sub.plan.interval);
   const cfPlan = record?.plan_details?.plan_id;
@@ -1080,7 +1083,7 @@ export async function fetchCashfreeLedger() {
   const results = await mapLimit(rows, 5, async (row) => {
     const gatewayId = row.gatewayId as string;
     try {
-      const c = clientForMode(row.mode);
+      const c = await clientForMode(row.mode);
       const [record, payments] = await Promise.all([
         fetchSubscription(c, gatewayId),
         fetchSubscriptionPayments(c, gatewayId),

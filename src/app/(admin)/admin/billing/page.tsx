@@ -94,9 +94,11 @@ export default async function AdminBillingPage({
   const tab = (
     typeof params.tab === "string" && params.tab in TABS ? params.tab : "plans"
   ) as Tab;
-  const [overview, mode] = await Promise.all([
+  const [overview, mode, testKeys, liveKeys] = await Promise.all([
     getAdminBillingOverview(),
     cashfreeMode(),
+    cashfreeKeys("test"),
+    cashfreeKeys("live"),
   ]);
 
   return (
@@ -115,8 +117,8 @@ export default async function AdminBillingPage({
       <PaymentModeSwitch
         mode={mode}
         available={{
-          test: Boolean(cashfreeKeys("test")),
-          live: Boolean(cashfreeKeys("live")),
+          test: Boolean(testKeys),
+          live: Boolean(liveKeys),
         }}
       />
 

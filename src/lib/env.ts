@@ -28,6 +28,12 @@ export const env = createEnv({
     // Cashfree Subscriptions (UPI Autopay) for Plans & billing. Same
     // merchant account as SalonOS. "test" = sandbox keys, "live" = _LIVE.
     CASHFREE_ENV: z.enum(["test", "live"]).default("test"),
+    // GCP project whose Secret Manager holds the Cashfree keys (shared with
+    // SalonOS: same merchant account). Secret names are
+    // <CASHFREE_SECRET_PREFIX>CASHFREE_{CLIENT_ID,SECRET}_{TEST,LIVE}.
+    // The CASHFREE_CLIENT_ID/SECRET env vars below are only a fallback.
+    GCP_SECRETS_PROJECT: z.string().min(1).optional(),
+    CASHFREE_SECRET_PREFIX: z.string().default("salio-api-"),
     CASHFREE_CLIENT_ID: z.string().min(1).optional(),
     CASHFREE_SECRET: z.string().min(1).optional(),
     CASHFREE_CLIENT_ID_LIVE: z.string().min(1).optional(),
@@ -83,6 +89,8 @@ export const env = createEnv({
     MEDIA_WORKER_SECRET: process.env.MEDIA_WORKER_SECRET,
     MEDIA_WORKER_URL: process.env.MEDIA_WORKER_URL,
     CASHFREE_ENV: process.env.CASHFREE_ENV,
+    GCP_SECRETS_PROJECT: process.env.GCP_SECRETS_PROJECT,
+    CASHFREE_SECRET_PREFIX: process.env.CASHFREE_SECRET_PREFIX,
     CASHFREE_CLIENT_ID: process.env.CASHFREE_CLIENT_ID,
     CASHFREE_SECRET: process.env.CASHFREE_SECRET,
     CASHFREE_CLIENT_ID_LIVE: process.env.CASHFREE_CLIENT_ID_LIVE,

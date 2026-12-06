@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import type { PlanInterval } from "@/lib/plans";
 import { collections } from "@/server/db";
 import { BadRequestError } from "@/server/db/helpers/errors";
+import { getSecret } from "@/server/gcp/secrets";
 
 /**
  * Cashfree Subscriptions (UPI Autopay), ported from SalonOS. One PERIODIC
@@ -22,11 +23,23 @@ export type CashfreeClient = {
   secret: string;
 };
 
-export function cashfreeKeys(mode: CashfreeMode) {
+/**
+ * Keys for a mode: from GCP Secret Manager (GCP_SECRETS_PROJECT, shared with
+ * SalonOS), else the CASHFREE_* env vars as a fallback.
+ */
+export async function cashfreeKeys(mode: CashfreeMode) {
+  const suffix = mode === "live" ? "LIVE" : "TEST";
+  const prefix = env.CASHFREE_SECRET_PREFIX;
+  const [fromSmId, fromSmSecret] = await Promise.all([
+    getSecret(`${prefix}CASHFREE_CLIENT_ID_${suffix}`),
+    getSecret(`${prefix}CASHFREE_SECRET_${suffix}`),
+  ]);
   const clientId =
-    mode === "live" ? env.CASHFREE_CLIENT_ID_LIVE : env.CASHFREE_CLIENT_ID;
+    fromSmId ||
+    (mode === "live" ? env.CASHFREE_CLIENT_ID_LIVE : env.CASHFREE_CLIENT_ID);
   const secret =
-    mode === "live" ? env.CASHFREE_SECRET_LIVE : env.CASHFREE_SECRET;
+    fromSmSecret ||
+    (mode === "live" ? env.CASHFREE_SECRET_LIVE : env.CASHFREE_SECRET);
   return clientId && secret ? { clientId, secret } : null;
 }
 
@@ -64,7 +77,7 @@ export async function cashfreeMode(): Promise<CashfreeMode> {
 }
 
 export async function setCashfreeMode(mode: CashfreeMode, adminId: string) {
-  if (!cashfreeKeys(mode)) {
+  if (!(await cashfreeKeys(mode))) {
     throw new BadRequestError(
       `No ${mode} Cashfree keys are set on the server.`,
     );
@@ -79,7 +92,7 @@ export async function setCashfreeMode(mode: CashfreeMode, adminId: string) {
 
 /** Keys for the mode payments run in now. */
 export async function cashfreeClient(): Promise<CashfreeClient> {
-  return clientForMode(await cashfreeMode());
+  return await clientForMode(await cashfreeMode());
 }
 
 /**
@@ -87,7 +100,7 @@ export async function cashfreeClient(): Promise<CashfreeClient> {
  * exist answers 404 with good keys and 401 with bad ones.
  */
 export async function testCashfreeKeys(mode: CashfreeMode) {
-  const keys = cashfreeKeys(mode);
+  const keys = await cashfreeKeys(mode);
   if (!keys) return { ok: false, message: `No ${mode} keys on the server` };
   try {
     const res = await fetch(
@@ -114,9 +127,11 @@ export async function testCashfreeKeys(mode: CashfreeMode) {
 }
 
 /** Keys a mandate was created with (CASHFREE_ENV may have moved since). */
-export function clientForMode(mode: string | null | undefined): CashfreeClient {
+export async function clientForMode(
+  mode: string | null | undefined,
+): Promise<CashfreeClient> {
   const m: CashfreeMode = mode === "live" ? "live" : "test";
-  const keys = cashfreeKeys(m);
+  const keys = await cashfreeKeys(m);
   if (!keys) {
     throw new PaymentsUnavailableError(
       "Payments are not set up yet. Please try again later.",
@@ -126,7 +141,7 @@ export function clientForMode(mode: string | null | undefined): CashfreeClient {
 }
 
 export const cashfreeConfigured = async () =>
-  Boolean(cashfreeKeys(await cashfreeMode()));
+  Boolean(await cashfreeKeys(await cashfreeMode()));
 
 /** Checkout mode name for the Cashfree JS SDK. */
 export const sdkMode = (m: CashfreeMode) =>
@@ -338,14 +353,14 @@ const safeEqual = (a: string, b: string) => {
  * "timestamp + body" and "timestamp.body"; either is accepted, signed by
  * the test or live secret. Returns the signing mode, or null.
  */
-export function verifyWebhook(
+export async function verifyWebhook(
   rawBody: string,
   timestamp: string | undefined,
   signature: string | undefined,
-): CashfreeMode | null {
+): Promise<CashfreeMode | null> {
   if (!rawBody || !timestamp || !signature) return null;
   for (const mode of ["test", "live"] as const) {
-    const keys = cashfreeKeys(mode);
+    const keys = await cashfreeKeys(mode);
     if (!keys) continue;
     for (const message of [timestamp + rawBody, `${timestamp}.${rawBody}`]) {
       const expected = createHmac("sha256", keys.secret)
