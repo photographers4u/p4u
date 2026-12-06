@@ -9,6 +9,7 @@ import {
   studioSubscription,
 } from "./billing";
 import { bookmarks } from "./bookmark";
+import { studioSheet, studioSheetPhoto } from "./contact-sheet";
 import { notification } from "./notification";
 import { photographer } from "./photographer";
 import { photographerContact } from "./photographer-contact";
@@ -38,6 +39,7 @@ import { studioInvoice } from "./studio-invoice";
 export * from "./auth-schema";
 export * from "./billing";
 export * from "./bookmark";
+export * from "./contact-sheet";
 export * from "./notification";
 export * from "./photographer";
 export * from "./photographer-contact";
@@ -93,6 +95,8 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   billingEvent,
   platformCounter,
   platformSetting,
+  studioSheet,
+  studioSheetPhoto,
 ];
 
 export const COLLECTIONS = {
@@ -132,4 +136,6 @@ export const COLLECTIONS = {
   billingEvent: billingEvent.name,
   platformCounter: platformCounter.name,
   platformSetting: platformSetting.name,
+  studioSheet: studioSheet.name,
+  studioSheetPhoto: studioSheetPhoto.name,
 } as const;

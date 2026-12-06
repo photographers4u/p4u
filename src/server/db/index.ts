@@ -36,6 +36,8 @@ import {
   type StudioMemberDoc,
   type StudioProjectDoc,
   type StudioQuotationDoc,
+  type StudioSheetDoc,
+  type StudioSheetPhotoDoc,
   type StudioSubscriptionDoc,
   type StudioTaskDoc,
   type StudioTransactionDoc,
@@ -199,6 +201,10 @@ export const collections = {
   ),
   platformSetting: db.collection<PlatformSettingDoc>(
     COLLECTIONS.platformSetting,
+  ),
+  studioSheet: db.collection<StudioSheetDoc>(COLLECTIONS.studioSheet),
+  studioSheetPhoto: db.collection<StudioSheetPhotoDoc>(
+    COLLECTIONS.studioSheetPhoto,
   ),
 };
 

@@ -9,6 +9,11 @@ import {
   studioBillingRouter,
 } from "./billing";
 import { bookmarkRouter } from "./bookmark";
+import {
+  mediaCallbackRouter,
+  sheetPublicRouter,
+  studioSheetRouter,
+} from "./contact-sheet";
 import { internalRouter } from "./internal";
 import { notificationRouter } from "./notification";
 import { photographerRouter } from "./photographer";
@@ -64,15 +69,18 @@ export const routes = new Hono()
   .route("/studio/availability", studioAvailabilityRouter)
   .route("/studio/reviews", studioReviewRouter)
   .route("/studio/billing", studioBillingRouter)
+  .route("/studio/contact-sheets", studioSheetRouter)
   .route("/admin/billing", adminBillingRouter)
   .route("/webhooks/cashfree", cashfreeWebhookRouter)
   .route("/admin/reviews", adminReviewRouter)
   .route("/studio-public/reviews", reviewPublicRouter)
   .route("/studio-public/invoices", invoicePublicRouter)
   .route("/studio-public/d", deliveryPublicRouter)
+  .route("/studio-public/sheets", sheetPublicRouter)
   .route("/studio-public", studioPublicRouter)
   .route("/studio-invites", studioInviteRouter)
   .route("/verification", verificationRouter)
+  .route("/internal/media", mediaCallbackRouter)
   .route("/internal", internalRouter);
 
 export type RoutesType = typeof routes;

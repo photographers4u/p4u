@@ -15,8 +15,10 @@ import { processImage } from "./process-image.js";
  *
  * POST /events  Eventarc "object finalized" on the private bucket. For
  *               sheets/<sheetId>/originals/<name> it writes
- *               sheets/<sheetId>/previews/<name>.jpg and .../thumbs/<name>.jpg,
- *               then reports back to the app (HMAC-signed).
+ *               sheets/<sheetId>/previews/<name>.jpg and .../thumbs/<name>.jpg
+ *               (watermarked if the object's metadata says so). Edits in
+ *               .../edits/<name> get edit-previews/ and edit-thumbs/ (never
+ *               watermarked). Then it reports back to the app (HMAC-signed).
  * POST /zip     { entries: [{ key, name }], destKey } -> streams the files
  *               into one zip in the private bucket (stored, not recompressed:
  *               photos are already compressed).
@@ -28,7 +30,7 @@ const storage = new Storage();
 const PORT = Number(process.env.PORT ?? 8080);
 const CALLBACK_URL = process.env.APP_CALLBACK_URL;
 const SECRET = process.env.MEDIA_WORKER_SECRET;
-const ORIGINAL_KEY = /^sheets\/([^/]+)\/originals\/(.+)$/;
+const SHEET_KEY = /^sheets\/([^/]+)\/(originals|edits)\/(.+)$/;
 
 async function readJson<T>(req: IncomingMessage): Promise<T> {
   const chunks: Buffer[] = [];
@@ -71,32 +73,41 @@ async function callback(payload: Record<string, unknown>) {
   throw new Error("App callback failed");
 }
 
-function derivedKey(
-  sheetId: string,
-  folder: "previews" | "thumbs",
-  name: string,
-) {
+type DerivedFolder = "previews" | "thumbs" | "edit-previews" | "edit-thumbs";
+
+function derivedKey(sheetId: string, folder: DerivedFolder, name: string) {
   return `sheets/${sheetId}/${folder}/${name}.jpg`;
 }
 
 async function handleFinalized(bucketName: string, key: string) {
-  const match = ORIGINAL_KEY.exec(key);
+  const match = SHEET_KEY.exec(key);
   if (!match) return { skipped: true };
-  const [, sheetId, name] = match;
+  const [, sheetId, folder, name] = match;
+  const isEdit = folder === "edits";
 
   const bucket = storage.bucket(bucketName);
   const file = bucket.file(key);
   const [metadata] = await file.getMetadata();
-  const watermark =
-    (metadata.metadata?.watermark as string | undefined)?.trim() || null;
+  // Edits are the finished photos: never watermarked.
+  const watermark = isEdit
+    ? null
+    : (metadata.metadata?.watermark as string | undefined)?.trim() || null;
 
   const dir = await mkdtemp(join(tmpdir(), "media-"));
   const local = join(dir, basename(name));
   try {
     await file.download({ destination: local });
     const result = await processImage(local, name, { watermark });
-    const previewKey = derivedKey(sheetId, "previews", name);
-    const thumbKey = derivedKey(sheetId, "thumbs", name);
+    const previewKey = derivedKey(
+      sheetId,
+      isEdit ? "edit-previews" : "previews",
+      name,
+    );
+    const thumbKey = derivedKey(
+      sheetId,
+      isEdit ? "edit-thumbs" : "thumbs",
+      name,
+    );
     const save = {
       resumable: false,
       contentType: "image/jpeg",

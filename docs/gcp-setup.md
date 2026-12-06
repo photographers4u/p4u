@@ -42,7 +42,7 @@ Browsers upload large files straight into the private bucket, so it needs CORS:
 ```bash
 cat > cors.json <<EOF
 [{"origin": ["$APP"], "method": ["PUT", "POST", "GET"],
-  "responseHeader": ["Content-Type", "Content-Range", "x-goog-resumable"],
+  "responseHeader": ["Content-Type", "Content-Range", "Range", "x-goog-resumable"],
   "maxAgeSeconds": 3600}]
 EOF
 gcloud storage buckets update gs://p4u-media-private --cors-file=cors.json
@@ -240,3 +240,24 @@ gcloud scheduler jobs create http p4u-billing-reconcile --location=$REGION \
   --uri=$APP/api/internal/cron/billing-reconcile --http-method=POST \
   --headers=x-cron-secret=$SECRET
 ```
+
+## Contact Sheet (Milestone F)
+
+Contact Sheet uses the private bucket, the media worker and the zip
+endpoint set up above. After deploying F:
+
+1. **Redeploy the media worker.** It now also makes previews for edits
+   (`sheets/<id>/edits/` → `edit-previews/`, `edit-thumbs/`, never
+   watermarked). Run the same `gcloud run deploy p4u-media ...` command.
+2. **Re-apply the private bucket CORS** above. `Range` is now exposed, so an
+   interrupted browser upload resumes where it stopped instead of from 0.
+3. **App env:** `MEDIA_WORKER_URL=https://p4u-media-947929980812.asia-south1.run.app`
+   (the app calls `/zip` with its service account's ID token).
+4. Run `pnpm db:indexes` (new `studio_sheet` / `studio_sheet_photo`
+   collections and the `sheet_submitted` notification type).
+
+Zips are built by the worker while the app waits in the background; the
+sheet records `building` / `ready` / `failed` and the page polls. A server
+restart mid-build leaves a stale row that expires after 65 minutes. If zips
+get large or restarts frequent, move this to **Cloud Tasks** (retries,
+survives restarts) or a **Cloud Run Job** per zip.

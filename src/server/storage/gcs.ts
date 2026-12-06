@@ -95,7 +95,16 @@ export async function deleteObjects(kind: BucketKind, keys: string[]) {
 export async function createResumableUpload(
   kind: BucketKind,
   key: string,
-  { contentType, origin }: { contentType: string; origin: string },
+  {
+    contentType,
+    origin,
+    customMetadata,
+  }: {
+    contentType: string;
+    origin: string;
+    /** x-goog-meta-* values, e.g. the media worker's `watermark`. */
+    customMetadata?: Record<string, string>;
+  },
 ) {
   const [url] = await bucket(kind)
     .file(key)
@@ -104,9 +113,38 @@ export async function createResumableUpload(
       metadata: {
         contentType,
         cacheControl: kind === "public" ? IMMUTABLE_CACHE : "private, no-store",
+        ...(customMetadata ? { metadata: customMetadata } : {}),
       },
     });
   return url;
+}
+
+/** Deletes every object under a folder, e.g. `sheets/<id>/`. */
+export async function deletePrefix(kind: BucketKind, prefix: string) {
+  if (!prefix.endsWith("/") || prefix.length < 4) {
+    throw new Error(`Refusing to delete prefix "${prefix}"`);
+  }
+  await bucket(kind).deleteFiles({ prefix, force: true });
+}
+
+/**
+ * POSTs JSON to the Cloud Run media worker, authenticated with a Google ID
+ * token for the app's service account (the worker only allows run.invoker).
+ */
+export async function callMediaWorker<T>(path: string, body: unknown) {
+  if (!env.MEDIA_WORKER_URL) {
+    throw new StorageNotConfiguredError("MEDIA_WORKER_URL");
+  }
+  const auth = client().authClient;
+  const idClient = await auth.getIdTokenClient(env.MEDIA_WORKER_URL);
+  const response = await idClient.request<T>({
+    url: `${env.MEDIA_WORKER_URL}${path}`,
+    method: "POST",
+    data: body,
+    // The worker's own limit (--timeout=3600): big zips take minutes.
+    timeout: 3_600_000,
+  });
+  return response.data;
 }
 
 /** Size and type of an uploaded object, or null if it doesn't exist. */
@@ -125,9 +163,12 @@ export async function signedReadUrl(
   key: string,
   {
     expiresInSeconds = 15 * 60,
+    expiresAt,
     downloadName,
   }: {
     expiresInSeconds?: number;
+    /** Fixed expiry, so repeat page loads get the same (cacheable) URL. */
+    expiresAt?: Date;
     downloadName?: string;
   } = {},
 ) {
@@ -136,7 +177,7 @@ export async function signedReadUrl(
     .getSignedUrl({
       version: "v4",
       action: "read",
-      expires: Date.now() + expiresInSeconds * 1000,
+      expires: expiresAt ?? Date.now() + expiresInSeconds * 1000,
       ...(downloadName
         ? {
             responseDisposition: `attachment; filename="${downloadName.replace(/"/g, "")}"`,

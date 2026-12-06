@@ -107,6 +107,12 @@ const workItems: NavItem[] = [
     permission: "production.manage",
   },
   {
+    title: "Contact Sheets",
+    url: "/studio/contact-sheets",
+    icon: Images,
+    permission: "production.manage",
+  },
+  {
     title: "Client requests",
     url: "/studio/requests",
     icon: MessagesSquare,

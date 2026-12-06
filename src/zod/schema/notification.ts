@@ -26,6 +26,7 @@ export const notificationTypeValues = [
   "plan_activated",
   "plan_renewed",
   "plan_payment_failed",
+  "sheet_submitted",
 ] as const;
 export const notificationTypeSchema = z.enum(notificationTypeValues);
 

@@ -23,6 +23,8 @@ export const env = createEnv({
     CRON_SECRET: z.string().min(24).optional(),
     // HMAC key the Cloud Run media worker signs its callbacks with.
     MEDIA_WORKER_SECRET: z.string().min(24).optional(),
+    // Cloud Run media worker base URL (Contact Sheet zips).
+    MEDIA_WORKER_URL: z.string().url().optional(),
     // Cashfree Subscriptions (UPI Autopay) for Plans & billing. Same
     // merchant account as SalonOS. "test" = sandbox keys, "live" = _LIVE.
     CASHFREE_ENV: z.enum(["test", "live"]).default("test"),
@@ -79,6 +81,7 @@ export const env = createEnv({
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     CRON_SECRET: process.env.CRON_SECRET,
     MEDIA_WORKER_SECRET: process.env.MEDIA_WORKER_SECRET,
+    MEDIA_WORKER_URL: process.env.MEDIA_WORKER_URL,
     CASHFREE_ENV: process.env.CASHFREE_ENV,
     CASHFREE_CLIENT_ID: process.env.CASHFREE_CLIENT_ID,
     CASHFREE_SECRET: process.env.CASHFREE_SECRET,

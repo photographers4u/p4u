@@ -22,6 +22,7 @@ const HIDDEN_PREFIXES = [
   "/q/",
   "/i/",
   "/review/",
+  "/s/",
 ];
 
 export function WhatsAppFloatButton() {
