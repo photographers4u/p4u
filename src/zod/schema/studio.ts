@@ -88,7 +88,7 @@ const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Optional free text: blank and missing both become `null`. */
-function optionalText(max = 500) {
+export function optionalText(max = 500) {
   return z
     .string()
     .trim()
@@ -967,11 +967,42 @@ export const invoiceSettingsInputSchema = z.object({
   bankDetails: optionalText(500),
   notes: optionalText(500),
   showAmountInWords: z.boolean(),
+  /** UPI ID shown as a pay-by-QR on invoices (e.g. studio@okhdfcbank). */
+  upiId: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .regex(
+          /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/,
+          "Enter a valid UPI ID, e.g. name@okhdfcbank",
+        ),
+    ])
+    .nullish()
+    .transform((v) => v || null),
+  /** Name the client's UPI app shows when paying. */
+  upiName: optionalText(80),
+  /** Their own uploaded UPI QR; replaces the generated one on invoices. */
+  upiQrUrl: z
+    .union([z.literal(""), z.url().startsWith("https://")])
+    .nullish()
+    .transform((v) => v || null),
 });
 
 export type SplitTemplate = z.infer<typeof splitTemplateSchema>;
 export type PaymentSettingsInput = z.infer<typeof paymentSettingsInputSchema>;
 export type InvoiceSettings = z.infer<typeof invoiceSettingsInputSchema>;
+
+/** Just how clients pay: asked for before the first invoice. */
+export const paymentDetailsInputSchema = invoiceSettingsInputSchema
+  .pick({ upiId: true, upiName: true, upiQrUrl: true, bankDetails: true })
+  .refine(
+    (value) => Boolean(value.upiId || value.upiQrUrl || value.bankDetails),
+    "Add a UPI ID, a QR code or bank details so clients can pay you.",
+  );
+
+export type PaymentDetailsInput = z.infer<typeof paymentDetailsInputSchema>;
 
 // ---------------------------------------------------------------------------
 // Contract template (Settings -> Contract)

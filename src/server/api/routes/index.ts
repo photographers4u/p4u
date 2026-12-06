@@ -15,6 +15,7 @@ import { siteAnalyticsRouter } from "./site-analytics";
 import { specialitiesRouter } from "./specialities";
 import { studioInviteRouter, studioRouter } from "./studio";
 import { deliveryPublicRouter, studioDeliveryRouter } from "./studio-delivery";
+import { invoicePublicRouter, studioInvoiceRouter } from "./studio-invoices";
 import {
   studioDataRouter,
   studioFinanceRouter,
@@ -48,6 +49,8 @@ export const routes = new Hono()
   .route("/studio/data", studioDataRouter)
   .route("/studio/landing-page", studioLandingRouter)
   .route("/studio/deliveries", studioDeliveryRouter)
+  .route("/studio/invoices", studioInvoiceRouter)
+  .route("/studio-public/invoices", invoicePublicRouter)
   .route("/studio-public/d", deliveryPublicRouter)
   .route("/studio-public", studioPublicRouter)
   .route("/studio-invites", studioInviteRouter)

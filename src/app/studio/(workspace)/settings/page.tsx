@@ -135,6 +135,7 @@ export default async function StudioSettingsPage({
           splits={studio.paymentSettings?.splits ?? DEFAULT_SPLIT_TEMPLATE}
           modes={studio.paymentSettings?.modes ?? DEFAULT_PAYMENT_MODES}
           invoice={studio.invoiceSettings ?? DEFAULT_INVOICE_SETTINGS}
+          studioName={studio.name}
           quoteDefaults={
             <QuoteSettingsForm settings={getQuoteSettings(studio)} />
           }

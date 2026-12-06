@@ -24,6 +24,7 @@ import {
   invoiceDueLabels,
   paymentModeLabels,
 } from "@/lib/studio";
+import { hasPaymentDetails } from "@/lib/studio-invoice";
 import { cn } from "@/lib/utils";
 import {
   type InvoiceDue,
@@ -34,6 +35,7 @@ import {
   type SplitDue,
   type SplitTemplate,
 } from "@/zod/schema/studio";
+import { PaymentDetailsForm } from "./payment-details-form";
 
 const selectClass =
   "h-9 w-full rounded-md border border-input bg-white px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -65,16 +67,42 @@ export function PaymentInvoiceSettings({
   splits: savedSplits,
   modes: savedModes,
   invoice: savedInvoice,
+  studioName,
   quoteDefaults,
 }: {
   splits: SplitTemplate[];
   modes: PaymentMode[];
   invoice: InvoiceSettings;
+  studioName: string;
   /** Existing quotation defaults form, kept as its own section. */
   quoteDefaults: React.ReactNode;
 }) {
+  const router = useRouter();
+  const paymentReady = hasPaymentDetails(savedInvoice);
   return (
     <div className="max-w-3xl space-y-3">
+      <div id="get-paid" className="scroll-mt-20">
+        <Section
+          title={paymentReady ? "Get paid" : "Get paid · set this up first"}
+          description={
+            paymentReady
+              ? "Your UPI ID, QR and bank details, shown on every invoice."
+              : "Add your UPI ID, QR or bank details so clients can pay your invoices."
+          }
+          defaultOpen={!paymentReady}
+        >
+          <PaymentDetailsForm
+            studioName={studioName}
+            defaults={{
+              upiId: savedInvoice.upiId ?? null,
+              upiName: savedInvoice.upiName ?? null,
+              upiQrUrl: savedInvoice.upiQrUrl ?? null,
+              bankDetails: savedInvoice.bankDetails ?? null,
+            }}
+            onSaved={() => router.refresh()}
+          />
+        </Section>
+      </div>
       <Section
         title="Payment split"
         description="Default instalments used to create a project's payment schedule."
@@ -90,7 +118,7 @@ export function PaymentInvoiceSettings({
       </Section>
       <Section
         title="Invoice settings"
-        description="Numbering, GST and bank details shown on invoices and receipts."
+        description="Numbering, GST, due dates and notes on invoices and receipts."
       >
         <InvoiceEditor invoice={savedInvoice} splits={savedSplits} />
       </Section>
@@ -439,7 +467,6 @@ function InvoiceEditor({
     terms: useId(),
     due: useId(),
     gst: useId(),
-    bank: useId(),
     notes: useId(),
   };
   const [editing, setEditing] = useState(false);
@@ -489,11 +516,6 @@ function InvoiceEditor({
           <Item label="Terms">{saved.terms ?? "—"}</Item>
           <Item label="Due in">{invoiceDueLabels[saved.dueIn]}</Item>
           <Item label="GST number">{saved.gstNumber ?? "Not registered"}</Item>
-          <Item label="Bank details">
-            <span className="whitespace-pre-line">
-              {saved.bankDetails ?? "—"}
-            </span>
-          </Item>
           <Item label="Notes" className="sm:col-span-2">
             <span className="whitespace-pre-line">{saved.notes ?? "—"}</span>
           </Item>
@@ -597,17 +619,6 @@ function InvoiceEditor({
             }
             placeholder="27ABCDE1234F1Z5"
             className="h-9 font-mono"
-          />
-        </Field>
-        <Field label="Bank details" id={ids.bank}>
-          <Textarea
-            id={ids.bank}
-            value={draft.bankDetails ?? ""}
-            onChange={(e) =>
-              set("bankDetails", e.target.value.slice(0, 500) || null)
-            }
-            rows={3}
-            placeholder={"Bank name\nAccount number\nIFSC"}
           />
         </Field>
         <Field label="Notes" id={ids.notes} className="sm:col-span-2">

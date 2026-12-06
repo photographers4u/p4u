@@ -25,6 +25,7 @@ import {
   type StudioDeliveryDoc,
   type StudioDoc,
   type StudioEnquiryDoc,
+  type StudioInvoiceDoc,
   type StudioLandingVisitDoc,
   type StudioMemberDoc,
   type StudioProjectDoc,
@@ -162,6 +163,7 @@ export const collections = {
   studioQuotation: db.collection<StudioQuotationDoc>(
     COLLECTIONS.studioQuotation,
   ),
+  studioInvoice: db.collection<StudioInvoiceDoc>(COLLECTIONS.studioInvoice),
   studioTask: db.collection<StudioTaskDoc>(COLLECTIONS.studioTask),
   studioClientRequest: db.collection<StudioClientRequestDoc>(
     COLLECTIONS.studioClientRequest,

@@ -17,6 +17,7 @@ import {
   MessagesSquare,
   PackageCheck,
   PlayCircle,
+  ReceiptIndianRupee,
   Settings,
   Users,
   Wallet,
@@ -73,6 +74,7 @@ const workItems: NavItem[] = [
     badgeKey: "requests",
   },
   { title: "Data backup", url: "/studio/data", icon: Database },
+  { title: "Invoices", url: "/studio/invoices", icon: ReceiptIndianRupee },
   { title: "Finances", url: "/studio/finances", icon: Wallet },
 ];
 

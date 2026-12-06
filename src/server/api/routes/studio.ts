@@ -57,6 +57,7 @@ import {
   saveContractTemplate,
   saveInvoiceSettings,
   saveNotifySettings,
+  savePaymentDetails,
   savePaymentSettings,
   saveStudioPackages,
   saveStudioServices,
@@ -75,6 +76,7 @@ import {
   memberInviteResponseSchema,
   notifySettingsInputSchema,
   p4uPhotographerSearchSchema,
+  paymentDetailsInputSchema,
   paymentSettingsInputSchema,
   projectContractInputSchema,
   projectDeliverablesInputSchema,
@@ -167,6 +169,14 @@ export const studioRouter = new Hono<ApiAuthEnv>()
   .put("/contract-template", json(contractTemplateInputSchema), async (c) => {
     try {
       await saveContractTemplate(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/payment-details", json(paymentDetailsInputSchema), async (c) => {
+    try {
+      await savePaymentDetails(getRequiredUser(c).id, c.req.valid("json"));
       return c.json({ ok: true }, 200);
     } catch (error) {
       return c.json(...fail(error));

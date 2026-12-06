@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  FileText,
   Loader2,
   Pencil,
   Plus,
@@ -15,7 +16,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type * as React from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,7 @@ import type {
   SplitTemplate,
 } from "@/zod/schema/studio";
 import { DeleteTransactionButton } from "./delete-transaction-button";
+import { type InvoiceSplitOption, ProjectInvoices } from "./project-invoices";
 import { useStudioAction } from "./studio-form";
 import { StudioCard } from "./studio-ui";
 import { TransactionSheet } from "./transaction-sheet";
@@ -106,6 +108,7 @@ export function ProjectPaymentsTab({
   projectOption,
   memberOptions,
   nextHref,
+  invoicing,
 }: {
   projectId: string;
   totalValue: number | null;
@@ -121,6 +124,15 @@ export function ProjectPaymentsTab({
   projectOption: Option[];
   memberOptions: Option[];
   nextHref: string;
+  invoicing: Omit<
+    React.ComponentProps<typeof ProjectInvoices>,
+    | "projectId"
+    | "splits"
+    | "taxPercent"
+    | "paymentModes"
+    | "createFor"
+    | "onCreateForHandled"
+  >;
 }) {
   const router = useRouter();
   const totalId = useId();
@@ -133,6 +145,8 @@ export function ProjectPaymentsTab({
   const [visible, setVisible] = useState(savedVisible);
   const [editingPlan, setEditingPlan] = useState(false);
   const [receivingId, setReceivingId] = useState<string | null>(null);
+  const [invoiceFor, setInvoiceFor] = useState<string | "custom" | null>(null);
+  const clearInvoiceFor = useCallback(() => setInvoiceFor(null), []);
   const [state, setState] = useState<SaveState>("idle");
 
   const pending = useRef<ProjectPaymentsInput>({});
@@ -463,6 +477,16 @@ export function ProjectPaymentsTab({
                   {split.status !== "paid" && receivingId !== split.id && (
                     <Button
                       size="sm"
+                      variant="ghost"
+                      onClick={() => setInvoiceFor(split.id)}
+                    >
+                      <FileText />
+                      Invoice
+                    </Button>
+                  )}
+                  {split.status !== "paid" && receivingId !== split.id && (
+                    <Button
+                      size="sm"
                       variant="outline"
                       className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
                       onClick={() => setReceivingId(split.id)}
@@ -512,7 +536,27 @@ export function ProjectPaymentsTab({
         </p>
       )}
 
-      {/* 3. What actually came in. */}
+      {/* 3. Invoices the client can pay by UPI. */}
+      <div className="mt-7">
+        <ProjectInvoices
+          {...invoicing}
+          projectId={projectId}
+          splits={allocated.map(
+            (split): InvoiceSplitOption => ({
+              id: split.id,
+              label: split.label,
+              remaining: Math.max(0, split.amount - split.covered),
+              dueDate: split.dueDate,
+            }),
+          )}
+          taxPercent={taxRate}
+          paymentModes={paymentModes}
+          createFor={invoiceFor}
+          onCreateForHandled={clearInvoiceFor}
+        />
+      </div>
+
+      {/* 4. What actually came in. */}
       <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-slate-900">
           Received{payments.length ? ` (${payments.length})` : ""}

@@ -3,6 +3,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { dateKeyToDate, todayKey } from "@/lib/studio";
 import { collections } from "@/server/db";
+import { runInvoiceReminders } from "@/server/services/studio-invoices";
 import { notifyStudioOwner } from "@/server/services/studio-notify";
 
 /**
@@ -162,6 +163,7 @@ export async function runUnansweredLeadNudges() {
 export const CRON_JOBS = {
   "followup-digest": runFollowUpDigest,
   "lead-nudges": runUnansweredLeadNudges,
+  "invoice-reminders": runInvoiceReminders,
 } as const;
 
 export type CronJob = keyof typeof CRON_JOBS;

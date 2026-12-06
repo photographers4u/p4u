@@ -24,6 +24,7 @@ import {
   studioTask,
   studioTransaction,
 } from "./studio";
+import { studioInvoice } from "./studio-invoice";
 
 export * from "./auth-schema";
 export * from "./bookmark";
@@ -38,6 +39,7 @@ export * from "./speciality";
 export * from "./staff-activity";
 export * from "./staff-note";
 export * from "./studio";
+export * from "./studio-invoice";
 
 /**
  * Every collection, in parent -> child order (the order the old foreign keys
@@ -64,6 +66,7 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   studioProject,
   studioTransaction,
   studioQuotation,
+  studioInvoice,
   studioTask,
   studioClientRequest,
   studioDataRecord,
@@ -95,6 +98,7 @@ export const COLLECTIONS = {
   studioProject: studioProject.name,
   studioTransaction: studioTransaction.name,
   studioQuotation: studioQuotation.name,
+  studioInvoice: studioInvoice.name,
   studioTask: studioTask.name,
   studioClientRequest: studioClientRequest.name,
   studioDataRecord: studioDataRecord.name,

@@ -39,6 +39,7 @@ import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioQuoteSettings } from "@/server/db/schema";
 import { requireStudio } from "@/server/services/studio";
 import { getLiveDeliveryForProject } from "@/server/services/studio-delivery";
+import { detachTransactionFromInvoice } from "@/server/services/studio-invoices";
 import { notifyStudioOwner } from "@/server/services/studio-notify";
 import {
   hasPortalAccess,
@@ -108,6 +109,10 @@ export async function deleteTransaction(userId: string, id: string) {
   const transaction = await studioTransactionDal.delete(studio.id, id);
 
   if (!transaction) throw new NotFoundError("Transaction not found.");
+  // A payment recorded from an invoice comes off that invoice too.
+  if (transaction.kind === "payment") {
+    await detachTransactionFromInvoice(studio.id, transaction.id);
+  }
   return transaction;
 }
 

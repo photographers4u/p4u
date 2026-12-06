@@ -767,6 +767,9 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
   bankDetails: null,
   notes: null,
   showAmountInWords: true,
+  upiId: null,
+  upiName: null,
+  upiQrUrl: null,
 };
 
 export const invoiceDueLabels: Record<InvoiceDue, string> = {

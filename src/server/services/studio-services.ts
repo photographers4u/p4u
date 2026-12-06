@@ -1,6 +1,7 @@
 import "server-only";
 
 import { isApprovedPhotographer } from "@/lib/photographer-status";
+import { DEFAULT_INVOICE_SETTINGS } from "@/lib/studio";
 import {
   API_CACHE_NAMESPACES,
   invalidateApiCacheNamespaces,
@@ -15,6 +16,7 @@ import type {
   CustomService,
   InvoiceSettings,
   NotifySettingsInput,
+  PaymentDetailsInput,
   PaymentSettingsInput,
   StudioPackage,
   StudioServicesInput,
@@ -272,6 +274,32 @@ export async function saveInvoiceSettings(
     { _id: studio.id },
     { $set: { invoiceSettings: input, updatedAt: new Date() } },
   );
+}
+
+/**
+ * Saves only how clients pay (UPI, QR, bank). Studios that never saved
+ * invoice settings get the defaults merged in, so invoiceSettings is always
+ * complete.
+ */
+export async function savePaymentDetails(
+  userId: string,
+  input: PaymentDetailsInput,
+) {
+  const studio = await requireStudio(userId);
+  await collections.studio.updateOne({ _id: studio.id }, [
+    {
+      $set: {
+        invoiceSettings: {
+          $mergeObjects: [
+            { $literal: DEFAULT_INVOICE_SETTINGS },
+            { $ifNull: ["$invoiceSettings", {}] },
+            { $literal: input },
+          ],
+        },
+        updatedAt: "$$NOW",
+      },
+    },
+  ]);
 }
 
 /** Custom services shown on a photographer's public profile. */
