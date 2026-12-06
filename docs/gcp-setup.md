@@ -11,7 +11,7 @@ the setup can be repeated or audited.
 | Service accounts | `p4u-app` (the app), `p4u-media` (worker), `p4u-eventarc` |
 | Media worker | Cloud Run `p4u-media`, https://p4u-media-947929980812.asia-south1.run.app |
 | Upload trigger | Eventarc `p4u-media-finalized` |
-| Scheduled jobs | `p4u-followup-digest`, `p4u-lead-nudges` (paused until the app is deployed) |
+| Scheduled jobs | `p4u-followup-digest`, `p4u-lead-nudges`, `p4u-invoice-reminders`, `p4u-review-requests`, `p4u-rank-scores` (paused until the app is deployed) |
 
 ```bash
 PROJECT=photographers4u
@@ -193,6 +193,13 @@ gcloud scheduler jobs create http p4u-lead-nudges --location=$REGION \
   --schedule="0 * * * *" --time-zone="Asia/Kolkata" \
   --uri=$APP/api/internal/cron/lead-nudges --http-method=POST \
   --headers=x-cron-secret=$SECRET
+# Daily at midnight IST: invoice reminders, review requests, search ranking.
+for job in invoice-reminders review-requests rank-scores; do
+  gcloud scheduler jobs create http p4u-$job --location=$REGION \
+    --schedule="0 0 * * *" --time-zone="Asia/Kolkata" \
+    --uri=$APP/api/internal/cron/$job --http-method=POST \
+    --headers=x-cron-secret=$SECRET
+done
 ```
 
 The jobs were created paused, because the cron endpoints only exist once this
@@ -201,6 +208,11 @@ branch is deployed. After deploying, turn them on:
 ```bash
 gcloud scheduler jobs resume p4u-followup-digest --location=$REGION
 gcloud scheduler jobs resume p4u-lead-nudges --location=$REGION
+for job in invoice-reminders review-requests rank-scores; do
+  gcloud scheduler jobs resume p4u-$job --location=$REGION
+done
+# Score profiles right away instead of waiting for midnight:
+gcloud scheduler jobs run p4u-rank-scores --location=$REGION
 ```
 
 Both jobs are safe to retry: a repeated run in the same period sends nothing
