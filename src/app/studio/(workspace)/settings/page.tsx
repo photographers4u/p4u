@@ -28,14 +28,13 @@ import {
   DEFAULT_SPLIT_TEMPLATE,
   deliverableTypeLabels,
   eventServiceLabels,
-  memberRoleLabels,
 } from "@/lib/studio";
 import { getAccountNotice } from "@/server/account/account-notice";
-import { studioMemberDal } from "@/server/db/dal/studio";
 import { getAccountOverview } from "@/server/services/account";
 import { getStudioPageContext } from "@/server/services/studio";
 import { getQuoteSettings } from "@/server/services/studio-ops";
 import { getStudioServices } from "@/server/services/studio-services";
+import { getTeamAccessRows } from "@/server/services/studio-views";
 import {
   crewSlotValues,
   deliverableTypeValues,
@@ -305,20 +304,7 @@ async function TeamAccessTab({
   studioId: string;
   studioName: string;
 }) {
-  const members = await studioMemberDal.list(studioId);
-  const rows = members
-    .filter((member) => !member.isOwner && member.inviteStatus !== "declined")
-    .map((member) => ({
-      id: member.id,
-      name: member.name,
-      jobLabel: memberRoleLabels[member.role] ?? member.role,
-      phone: member.phone || null,
-      accessLevel: member.accessLevel ?? "none",
-      linked: !!member.p4uUserId,
-      pendingInvite:
-        !!member.inviteStatus && member.inviteStatus !== "accepted",
-      fromP4uInvite: !!member.inviteStatus,
-    }));
+  const rows = await getTeamAccessRows(studioId);
   return (
     <TeamAccessSettings
       rows={rows}

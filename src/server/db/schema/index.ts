@@ -35,6 +35,7 @@ import {
   studioTransaction,
 } from "./studio";
 import { studioInvoice } from "./studio-invoice";
+import { userDevice } from "./user-device";
 
 export * from "./auth-schema";
 export * from "./billing";
@@ -53,6 +54,7 @@ export * from "./staff-activity";
 export * from "./staff-note";
 export * from "./studio";
 export * from "./studio-invoice";
+export * from "./user-device";
 
 /**
  * Every collection, in parent -> child order (the order the old foreign keys
@@ -97,6 +99,7 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   platformSetting,
   studioSheet,
   studioSheetPhoto,
+  userDevice,
 ];
 
 export const COLLECTIONS = {
@@ -138,4 +141,5 @@ export const COLLECTIONS = {
   platformSetting: platformSetting.name,
   studioSheet: studioSheet.name,
   studioSheetPhoto: studioSheetPhoto.name,
+  userDevice: userDevice.name,
 } as const;

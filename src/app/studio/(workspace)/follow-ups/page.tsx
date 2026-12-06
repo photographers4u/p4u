@@ -17,23 +17,15 @@ import {
 import { StudioPageHeader } from "@/components/studio/studio-ui";
 import { Button } from "@/components/ui/button";
 import type { SearchParamsRecord } from "@/lib/search-params";
-import {
-  addDays,
-  addMonths,
-  enquiryStatusLabels,
-  formatDay,
-  monthOf,
-  shootTypeLabels,
-  todayKey,
-} from "@/lib/studio";
+import { addDays, addMonths, formatDay, monthOf, todayKey } from "@/lib/studio";
 import { cn } from "@/lib/utils";
-import { studioEnquiryDal } from "@/server/db/dal/studio";
 import { getStudioPageContext } from "@/server/services/studio";
 import {
   countDueFollowUps,
   countFollowUpStates,
   getFollowUpsInRange,
 } from "@/server/services/studio-pipeline";
+import { getFollowUpClients } from "@/server/services/studio-views";
 
 export const metadata: Metadata = { title: "Follow-ups" };
 
@@ -75,25 +67,10 @@ export default async function FollowUpsPage({
   const monthFrom = `${month}-01`;
   const monthTo = `${addMonths(month, 1)}-01`;
 
-  const [due, openLeads] = await Promise.all([
+  const [due, clients] = await Promise.all([
     countDueFollowUps(studio.id),
-    studioEnquiryDal.listOpen(studio.id),
+    getFollowUpClients(studio.id),
   ]);
-  const clients = openLeads
-    .filter((lead) => !lead.projectId)
-    .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())
-    .map((lead) => ({
-      id: lead.id,
-      name: lead.name,
-      contact: lead.contact,
-      detail: [
-        lead.shootType && shootTypeLabels[lead.shootType],
-        lead.eventDate && formatDay(lead.eventDate, "short"),
-        enquiryStatusLabels[lead.status],
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    }));
 
   // Each view loads only the range it shows.
   let body: React.ReactNode;

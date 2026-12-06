@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EnquiryAvailabilityToggle } from "@/components/studio/enquiry-availability-toggle";
-import type { EnquiryQuoteSummary } from "@/components/studio/enquiry-row-actions";
 import { EnquirySheet } from "@/components/studio/enquiry-sheet";
 import { EnquiryTableRow } from "@/components/studio/enquiry-table-row";
 import { LandingPageEditor } from "@/components/studio/landing-page-editor";
@@ -24,12 +23,10 @@ import {
   enquirySourceLabels,
   enquiryStatusLabels,
   enquiryStatusStyles,
-  quotationTotals,
   toOptions,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import { studioEnquiryDal } from "@/server/db/dal/studio";
-import { studioQuotationDal } from "@/server/db/dal/studio-ops";
 import {
   getStudioPageContext,
   listEnquiries,
@@ -42,6 +39,7 @@ import {
   isAcceptingEnquiries,
 } from "@/server/services/studio-leads";
 import { getQuoteSettings } from "@/server/services/studio-ops";
+import { getEnquiryQuoteSummaries } from "@/server/services/studio-views";
 import { enquirySourceValues, enquiryStatusValues } from "@/zod/schema/studio";
 
 export const metadata: Metadata = { title: "Enquiries" };
@@ -166,32 +164,10 @@ export default async function StudioEnquiriesPage({
   const quoteTemplates = studio.quoteTemplates ?? [];
 
   // Every quotation per enquiry, newest first.
-  const quotes = new Map<string, EnquiryQuoteSummary[]>();
-  for (const quote of await studioQuotationDal.listForEnquiries(
+  const quotes = await getEnquiryQuoteSummaries(
     studio.id,
     enquiries.map((enquiry) => enquiry.id),
-  )) {
-    if (!quote.enquiryId) continue;
-    quotes.set(quote.enquiryId, [
-      ...(quotes.get(quote.enquiryId) ?? []),
-      {
-        id: quote.id,
-        token: quote.token,
-        number: quote.number,
-        total: quotationTotals(quote).total,
-        status: quote.status,
-        revision: quote.revision ?? 1,
-        createdAt: quote.createdAt,
-        items: quote.items.map(({ description, quantity, unitPrice }) => ({
-          description,
-          quantity,
-          unitPrice,
-        })),
-        discount: quote.discount,
-        taxPercent: quote.taxPercent,
-      },
-    ]);
-  }
+  );
   const memberNames = new Map(members.map((m) => [m.id, m.name]));
 
   const counts = Object.fromEntries(

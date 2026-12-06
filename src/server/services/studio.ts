@@ -114,10 +114,15 @@ export type StudioAccess = {
   isOwnStudio: boolean;
 };
 
+/** Header the Android app sends instead of the active-studio cookie. */
+export const ACTIVE_STUDIO_HEADER = "x-p4u-studio";
+
 async function activeStudioCookie() {
   try {
-    const { cookies } = await import("next/headers");
-    return (await cookies()).get(ACTIVE_STUDIO_COOKIE)?.value ?? null;
+    const { cookies, headers } = await import("next/headers");
+    const fromCookie = (await cookies()).get(ACTIVE_STUDIO_COOKIE)?.value;
+    if (fromCookie) return fromCookie;
+    return (await headers()).get(ACTIVE_STUDIO_HEADER)?.trim() || null;
   } catch {
     // Outside a request (scripts, tests): no active-studio choice.
     return null;

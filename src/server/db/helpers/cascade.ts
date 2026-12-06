@@ -72,6 +72,7 @@ export async function deleteUserCascade(userId: string, session?: DBClient) {
   await collections.account.deleteMany({ userId }, { session });
   await collections.bookmark.deleteMany({ userId }, { session });
   await collections.notification.deleteMany({ userId }, { session });
+  await collections.userDevice.deleteMany({ userId }, { session });
   await collections.photographerEvent.updateMany(
     { viewerUserId: userId },
     { $set: { viewerUserId: null } },

@@ -3,6 +3,7 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
+  bearer,
   emailOTP,
   magicLink,
   openAPI,
@@ -65,6 +66,9 @@ export const auth = betterAuth({
   plugins: [
     nextCookies(),
     openAPI(),
+    // The Android app sends `Authorization: Bearer <session token>` (from the
+    // `set-auth-token` header after sign-in) instead of the session cookie.
+    bearer(),
     admin({
       // Only full admins may "log in as" a user (sales staff can't), and
       // admins can't impersonate other admins (no impersonate-admins grant).
@@ -142,6 +146,10 @@ export const auth = betterAuth({
   },
   session: {
     modelName: COLLECTIONS.session,
+    // 30 days, renewed at most once a day while used, so a photographer who
+    // opens the app weekly stays signed in.
+    expiresIn: 60 * 60 * 24 * 30,
+    updateAge: 60 * 60 * 24,
   },
   account: {
     modelName: COLLECTIONS.account,

@@ -16,9 +16,9 @@ import {
   sheetStatusLabels,
 } from "@/lib/contact-sheet";
 import { formatPhoneNumber } from "@/lib/phone";
-import { collections } from "@/server/db";
 import { listSheets } from "@/server/services/contact-sheet";
 import { getStudioPageContext } from "@/server/services/studio";
+import { getProjectPicker } from "@/server/services/studio-views";
 
 export const metadata: Metadata = { title: "Contact Sheets" };
 
@@ -41,11 +41,7 @@ export default async function ContactSheetsPage() {
     "production.manage",
   );
   const { sheets, entitlements, usage } = await listSheets(user.id);
-  const projects = await collections.studioProject
-    .find({ studioId: studio.id }, { projection: { name: 1, clientName: 1 } })
-    .sort({ createdAt: -1 })
-    .limit(200)
-    .toArray();
+  const projects = await getProjectPicker(studio.id);
 
   const atLimit =
     entitlements.maxActiveSheets > 0 &&
@@ -129,14 +125,7 @@ export default async function ContactSheetsPage() {
         subtitle="Clients heart their favourites on one private link; you download the originals and deliver edits back to the same link."
         actions={
           entitlements.contactSheet ? (
-            <NewSheetButton
-              disabled={atLimit}
-              projects={projects.map((p) => ({
-                id: p._id,
-                name: p.name,
-                clientName: p.clientName,
-              }))}
-            />
+            <NewSheetButton disabled={atLimit} projects={projects} />
           ) : null
         }
       />

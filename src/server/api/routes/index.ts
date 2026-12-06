@@ -15,6 +15,7 @@ import {
   studioSheetRouter,
 } from "./contact-sheet";
 import { internalRouter } from "./internal";
+import { mobileRouter } from "./mobile";
 import { notificationRouter } from "./notification";
 import { photographerRouter } from "./photographer";
 import { photographerContactRouter } from "./photographer-contact";
@@ -49,6 +50,7 @@ export const routes = new Hono()
   .route("/admin/staff", adminStaffRouter)
   .route("/admin/search", adminSearchRouter)
   .route("/bookmark", bookmarkRouter)
+  .route("/mobile", mobileRouter)
   .route("/notification", notificationRouter)
   .route("/photographer/contact", photographerContactRouter)
   .route("/photographer/event", photographerEventRouter)

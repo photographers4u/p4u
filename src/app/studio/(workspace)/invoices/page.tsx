@@ -18,12 +18,12 @@ import {
   formatInr,
 } from "@/lib/studio";
 import { hasPaymentDetails } from "@/lib/studio-invoice";
-import { collections } from "@/server/db";
 import { getStudioPageContext } from "@/server/services/studio";
 import {
   getInvoiceSummary,
   listInvoices,
 } from "@/server/services/studio-invoices";
+import { getProjectNames } from "@/server/services/studio-views";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -54,16 +54,10 @@ export default async function StudioInvoicesPage({
     }),
     getInvoiceSummary(studio.id),
   ]);
-  const projectIds = [...new Set(invoices.map((row) => row.projectId))];
-  const projects = projectIds.length
-    ? await collections.studioProject
-        .find(
-          { _id: { $in: projectIds }, studioId: studio.id },
-          { projection: { name: 1 } },
-        )
-        .toArray()
-    : [];
-  const projectNames = Object.fromEntries(projects.map((p) => [p._id, p.name]));
+  const projectNames = await getProjectNames(
+    studio.id,
+    invoices.map((row) => row.projectId),
+  );
   const settings = studio.invoiceSettings ?? DEFAULT_INVOICE_SETTINGS;
 
   return (

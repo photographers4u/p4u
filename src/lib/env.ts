@@ -25,6 +25,13 @@ export const env = createEnv({
     MEDIA_WORKER_SECRET: z.string().min(24).optional(),
     // Cloud Run media worker base URL (Contact Sheet zips).
     MEDIA_WORKER_URL: z.string().url().optional(),
+    // Push notifications through Firebase Cloud Messaging, sent with the
+    // GCP_SA_KEY_B64 service account (needs "Firebase Cloud Messaging API
+    // Admin"). Off until Firebase is set up for the project.
+    FIREBASE_PUSH_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     // Cashfree Subscriptions (UPI Autopay) for Plans & billing. Same
     // merchant account as SalonOS. "test" = sandbox keys, "live" = _LIVE.
     CASHFREE_ENV: z.enum(["test", "live"]).default("test"),
@@ -89,6 +96,7 @@ export const env = createEnv({
     CRON_SECRET: process.env.CRON_SECRET,
     MEDIA_WORKER_SECRET: process.env.MEDIA_WORKER_SECRET,
     MEDIA_WORKER_URL: process.env.MEDIA_WORKER_URL,
+    FIREBASE_PUSH_ENABLED: process.env.FIREBASE_PUSH_ENABLED,
     CASHFREE_ENV: process.env.CASHFREE_ENV,
     GCP_SECRETS_PROJECT: process.env.GCP_SECRETS_PROJECT,
     CASHFREE_SECRET_PREFIX: process.env.CASHFREE_SECRET_PREFIX,

@@ -14,25 +14,23 @@ import {
 } from "@/components/studio/studio-ui";
 import { Button } from "@/components/ui/button";
 import { formatDay, shootTypeLabels } from "@/lib/studio";
-import { collections } from "@/server/db";
 import { listStudioReviews } from "@/server/services/reviews";
 import { getStudioPageContext } from "@/server/services/studio";
+import { getStudioRating } from "@/server/services/studio-views";
 
 export const metadata: Metadata = { title: "Reviews" };
 
 export default async function StudioReviewsPage() {
   const { studio } = await getStudioPageContext(await headers());
-  const [reviews, photographer] = await Promise.all([
+  const [reviews, rating] = await Promise.all([
     listStudioReviews(studio.id),
-    collections.photographer.findOne(
-      { userId: studio.ownerId },
-      { projection: { slug: 1, isPublished: 1, ratingAvg: 1, ratingCount: 1 } },
-    ),
+    getStudioRating(studio),
   ]);
+
   const published = reviews.filter((r) => r.status === "published");
   const hidden = reviews.filter((r) => r.status === "hidden");
   const waiting = reviews.filter((r) => r.status === "requested");
-  const average = photographer?.ratingAvg ?? null;
+  const average = rating.average;
 
   return (
     <>
@@ -40,9 +38,9 @@ export default async function StudioReviewsPage() {
         title="Reviews"
         subtitle="Verified reviews from your clients, shown on your public profile."
         actions={
-          photographer?.isPublished ? (
+          rating.isPublished && rating.slug ? (
             <Button asChild variant="outline" size="sm">
-              <Link href={`/p/${photographer.slug}`}>View profile</Link>
+              <Link href={`/p/${rating.slug}`}>View profile</Link>
             </Button>
           ) : null
         }
@@ -68,7 +66,7 @@ export default async function StudioReviewsPage() {
         />
       </div>
 
-      {!photographer?.isPublished && (
+      {!rating.isPublished && (
         <StudioCard className="border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           Reviews show on your Photographers4U profile. Publish your profile so
           clients can leave one.

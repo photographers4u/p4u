@@ -5,6 +5,7 @@ import {
 } from "@/server/db/helpers/base-column";
 import { type RecordOf, toRecord } from "@/server/db/helpers/mongo";
 import type { NotificationDoc } from "@/server/db/schema";
+import { queuePush } from "@/server/notify/push";
 import type { CreateNotificationInput } from "@/zod/schema/notification";
 
 export type NotificationRecord = RecordOf<NotificationDoc>;
@@ -28,6 +29,15 @@ export const notificationDal = {
     };
 
     await collections.notification.insertOne(doc, { session });
+
+    // Every in-app notification also goes to the user's phone and browsers.
+    queuePush(doc.userId, {
+      title: doc.title,
+      body: doc.body,
+      link: doc.link,
+      type: doc.type,
+      notificationId: doc._id,
+    });
 
     return toRecord(doc);
   },

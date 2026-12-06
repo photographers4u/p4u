@@ -8,14 +8,8 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { STUDIO_NAME } from "@/lib/studio";
-import { studioCan } from "@/lib/studio-permissions";
-import { collections } from "@/server/db";
-import {
-  getStudioByOwner,
-  getStudioPageContext,
-  listStudioMemberships,
-} from "@/server/services/studio";
-import { countDueFollowUps } from "@/server/services/studio-pipeline";
+import { getStudioPageContext } from "@/server/services/studio";
+import { getStudioShell } from "@/server/services/studio-views";
 
 export default async function StudioWorkspaceLayout({
   children,
@@ -26,44 +20,7 @@ export default async function StudioWorkspaceLayout({
     await headers(),
     "schedule.view",
   );
-  const runsBusiness = studioCan(access.role, "studio.manage");
-  const [openRequests, photographer, dueFollowUps, own, memberships] =
-    await Promise.all([
-      runsBusiness
-        ? collections.studioClientRequest.countDocuments({
-            studioId: studio.id,
-            status: "open",
-          })
-        : 0,
-      collections.photographer.findOne(
-        { userId: user.id },
-        { projection: { status: 1, isPublished: 1, slug: 1 } },
-      ),
-      runsBusiness ? countDueFollowUps(studio.id) : 0,
-      getStudioByOwner(user.id),
-      listStudioMemberships(user.id),
-    ]);
-  const studios = [
-    ...(own
-      ? [
-          {
-            id: own.id,
-            name: own.name,
-            role: "owner" as const,
-            isOwnStudio: true,
-          },
-        ]
-      : []),
-    ...memberships.map((m) => ({
-      id: m.studio.id,
-      name: m.studio.name,
-      role: m.role,
-      isOwnStudio: false,
-    })),
-  ];
-  const approved =
-    !!photographer &&
-    (photographer.status === "approved" || photographer.isPublished);
+  const { badges, studios, listing } = await getStudioShell(user.id, access);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -79,17 +36,9 @@ export default async function StudioWorkspaceLayout({
           studioKind={studio.kind}
           userName={user.name}
           userImage={user.image}
-          badges={{ requests: openRequests, followUps: dueFollowUps }}
+          badges={badges}
           listing={
-            photographer
-              ? {
-                  approved,
-                  slug:
-                    approved && photographer.isPublished
-                      ? photographer.slug
-                      : null,
-                }
-              : null
+            listing ? { approved: listing.approved, slug: listing.slug } : null
           }
         />
         <SidebarInset data-studio className="bg-white">

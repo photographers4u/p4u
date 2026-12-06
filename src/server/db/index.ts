@@ -41,6 +41,7 @@ import {
   type StudioSubscriptionDoc,
   type StudioTaskDoc,
   type StudioTransactionDoc,
+  type UserDeviceDoc,
   type UserDoc,
   type VerificationDoc,
 } from "@/server/db/schema";
@@ -206,6 +207,7 @@ export const collections = {
   studioSheetPhoto: db.collection<StudioSheetPhotoDoc>(
     COLLECTIONS.studioSheetPhoto,
   ),
+  userDevice: db.collection<UserDeviceDoc>(COLLECTIONS.userDevice),
 };
 
 /**
