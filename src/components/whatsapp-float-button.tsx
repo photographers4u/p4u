@@ -21,6 +21,7 @@ const HIDDEN_PREFIXES = [
   "/portal/",
   "/q/",
   "/i/",
+  "/review/",
 ];
 
 export function WhatsAppFloatButton() {

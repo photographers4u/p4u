@@ -617,7 +617,7 @@ export default async function PublicPhotographerPage({
             </section>
 
             {availability ? (
-              <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
+              <section className="mx-auto max-w-6xl px-4 pt-6 pb-4 sm:px-6 lg:px-8">
                 <AvailabilityChecker
                   busy={availability.busy}
                   from={availability.from}
