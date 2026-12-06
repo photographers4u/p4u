@@ -1,11 +1,14 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
+import z from "zod";
+import { formatQuoteNumber } from "@/lib/studio";
 import {
   type ApiAuthEnv,
   getRequiredUser,
   requireAuth,
 } from "@/server/api/lib/require-auth-middleware";
+import { renderQuotePdf } from "@/server/pdf/quote-pdf";
 import { buildCalendarFeed } from "@/server/services/studio-calendar";
 import {
   recordLandingVisit,
@@ -25,6 +28,7 @@ import {
   deleteTask,
   deleteTransaction,
   ensurePortalToken,
+  getPublicQuotation,
   respondToQuotation,
   saveDataRecord,
   setQuotationStatus,
@@ -293,6 +297,12 @@ const quoteResponseLimit = rateLimit({
   windowSeconds: 600,
   byIp: true,
 });
+const quotePdfLimit = rateLimit({
+  name: "quote-pdf",
+  limit: 30,
+  windowSeconds: 600,
+  byIp: true,
+});
 const portalUnlockLimit = rateLimit({
   name: "portal-unlock",
   limit: 10,
@@ -381,6 +391,23 @@ export const studioPublicRouter = new Hono<ApiAuthEnv>()
       } catch (error) {
         return c.json(...fail(error));
       }
+    },
+  )
+  .get(
+    "/quotes/:token/pdf",
+    quotePdfLimit,
+    tokenParam,
+    zValidator("query", z.object({ download: z.literal("1").optional() })),
+    async (c) => {
+      const data = await getPublicQuotation(c.req.valid("param").token);
+      if (!data) return c.text("Not found", 404);
+      const pdf = await renderQuotePdf(data);
+      const fileName = `Quotation-${formatQuoteNumber(data.quotation.number)}.pdf`;
+      return c.body(new Uint8Array(pdf), 200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `${c.req.valid("query").download ? "attachment" : "inline"}; filename="${fileName}"`,
+        "Cache-Control": "private, no-store",
+      });
     },
   )
   .post(

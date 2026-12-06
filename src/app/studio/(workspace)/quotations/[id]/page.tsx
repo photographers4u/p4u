@@ -1,4 +1,4 @@
-import { ArrowLeft, MessageSquareQuote } from "lucide-react";
+import { ArrowLeft, Download, MessageSquareQuote } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -11,6 +11,7 @@ import {
   StudioCard,
   StudioPageHeader,
 } from "@/components/studio/studio-ui";
+import { Button } from "@/components/ui/button";
 import {
   formatQuoteNumber,
   quotationStatusLabels,
@@ -51,6 +52,18 @@ export default async function QuotationPage({
             </Pill>
             For {quotation.clientName}
           </span>
+        }
+        actions={
+          quotation.status === "draft" ? null : (
+            <Button asChild variant="outline" size="sm">
+              <a
+                href={`/api/studio-public/quotes/${quotation.token}/pdf?download=1`}
+              >
+                <Download />
+                Download PDF
+              </a>
+            </Button>
+          )
         }
       />
 

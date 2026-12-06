@@ -509,7 +509,7 @@ export async function getPublicQuotation(token: string) {
 
   const studio = await collections.studio.findOne(
     { _id: quotation.studioId },
-    { projection: { name: 1, phone: 1, city: 1 } },
+    { projection: { name: 1, phone: 1, city: 1, invoiceSettings: 1 } },
   );
 
   return {
@@ -518,9 +518,14 @@ export async function getPublicQuotation(token: string) {
       name: studio?.name ?? "Your photographer",
       phone: studio?.phone ?? null,
       city: studio?.city ?? null,
+      gstNumber: studio?.invoiceSettings?.gstNumber ?? null,
     },
   };
 }
+
+export type PublicQuotation = NonNullable<
+  Awaited<ReturnType<typeof getPublicQuotation>>
+>;
 
 /** Strips internal ids before the quote reaches the client page. */
 function toPublicQuotation(quotation: StudioQuotationRecord) {
