@@ -71,7 +71,7 @@ export type PublicPhotographerExplorePageQuery =
   PublicPhotographerExploreListFilters & {
     limit: number;
     offset: number;
-    /** Search relevance order; replaces the default "newest" sort. */
+    /** Search relevance order; replaces the default "recommended" sort. */
     orderByIds?: string[];
   };
 export type AdminPhotographerListRow = {
@@ -237,6 +237,9 @@ function buildPublicPhotographerExploreFilter({
 
 function getPublicExploreSort(sort: PublicPhotographerExploreSort): Document {
   switch (sort) {
+    case "recommended":
+      // rankScore is recomputed nightly; unscored profiles fall back to newest.
+      return { rankScore: -1, createdAt: -1, _id: -1 };
     case "oldest":
       return { createdAt: 1, updatedAt: 1, _id: 1 };
     case "name_asc":

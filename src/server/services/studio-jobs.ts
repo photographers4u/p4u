@@ -3,6 +3,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { dateKeyToDate, todayKey } from "@/lib/studio";
 import { collections } from "@/server/db";
+import { runRankScores } from "@/server/services/photographer-ranking";
 import { runReviewRequests } from "@/server/services/reviews";
 import { runInvoiceReminders } from "@/server/services/studio-invoices";
 import { notifyStudioOwner } from "@/server/services/studio-notify";
@@ -166,6 +167,7 @@ export const CRON_JOBS = {
   "lead-nudges": runUnansweredLeadNudges,
   "invoice-reminders": runInvoiceReminders,
   "review-requests": runReviewRequests,
+  "rank-scores": runRankScores,
 } as const;
 
 export type CronJob = keyof typeof CRON_JOBS;

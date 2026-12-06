@@ -1385,7 +1385,7 @@ export const photographerController = {
       }
       filteredPhotographerIds = ranked;
       // Best match first unless the visitor picked another order.
-      if (filters.sort === "newest") orderByIds = ranked;
+      if (filters.sort === "recommended") orderByIds = ranked;
     }
 
     const totalCount = await photographerDal.countPublishedExploreList({

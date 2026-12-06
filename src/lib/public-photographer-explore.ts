@@ -15,6 +15,7 @@ import {
 import { CITIES, EXPERIENCE_YEARS, NAME_MAX_LENGTH } from "@/zod/helpers";
 
 export const PUBLIC_PHOTOGRAPHER_EXPLORE_SORTS = [
+  "recommended",
   "newest",
   "oldest",
   "name_asc",
@@ -70,7 +71,7 @@ export const publicPhotographerExploreQuerySchema = z.object({
 });
 
 export const DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT: PublicPhotographerExploreSort =
-  "newest";
+  "recommended";
 
 export const publicPhotographerExploreQueryStateParsers = {
   budget: parseAsStringLiteral(PUBLIC_PHOTOGRAPHER_BUDGETS),
@@ -298,8 +299,10 @@ export function getPublicPhotographerExploreSortLabel(
       return "Name A-Z";
     case "name_desc":
       return "Name Z-A";
-    default:
+    case "newest":
       return "Newest";
+    default:
+      return "Recommended";
   }
 }
 
