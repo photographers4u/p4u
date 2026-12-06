@@ -36,6 +36,21 @@ function nameFromEmail(address: string) {
   );
 }
 
+/**
+ * The site answers on both the bare domain and www (no redirect), so
+ * better-auth must trust both or sign-out/sign-in from the other one fails
+ * with INVALID_ORIGIN.
+ */
+function trustedOrigins(baseUrl: string) {
+  try {
+    const url = new URL(baseUrl);
+    const host = url.host.replace(/^www\./, "");
+    return [`${url.protocol}//${host}`, `${url.protocol}//www.${host}`];
+  } catch {
+    return [];
+  }
+}
+
 export const auth = betterAuth({
   advanced: {
     database: {
@@ -96,6 +111,7 @@ export const auth = betterAuth({
   ],
   basePath: "/api/auth",
   baseURL: env.NEXT_PUBLIC_BASE_URL,
+  trustedOrigins: trustedOrigins(env.NEXT_PUBLIC_BASE_URL),
   secret: env.BETTER_AUTH_SECRET,
   // Passing `client` enables better-auth's multi-document transactions.
   database: mongodbAdapter(db, { client }),
