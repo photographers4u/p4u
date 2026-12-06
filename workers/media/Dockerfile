@@ -8,9 +8,12 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim
-# exiftool-vendored runs the Perl ExifTool on Linux.
+# exiftool-vendored runs the Perl ExifTool on Linux. The slim image has no
+# fonts, so the SVG watermark text would render as empty boxes without
+# DejaVu + fontconfig.
 RUN apt-get update && apt-get install -y --no-install-recommends perl \
-  && rm -rf /var/lib/apt/lists/*
+  fontconfig fonts-dejavu-core \
+  && fc-cache -f && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules

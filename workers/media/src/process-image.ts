@@ -62,7 +62,7 @@ function watermarkSvg(text: string, width: number, height: number) {
   return Buffer.from(
     `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
       <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle"
-        font-family="sans-serif" font-weight="700" font-size="${size}"
+        font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-weight="700" font-size="${size}"
         fill="white" fill-opacity="0.35" stroke="black" stroke-opacity="0.15"
         transform="rotate(-30 ${width / 2} ${height / 2})">${safe}</text>
     </svg>`,
