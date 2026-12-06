@@ -11,6 +11,7 @@ import {
   CancelPlanButton,
   CheckoutButton,
   CheckoutReturn,
+  PendingCheckoutWatcher,
 } from "@/components/studio/billing-actions";
 import {
   EmptyState,
@@ -86,11 +87,13 @@ export default async function StudioBillingPage({
         </div>
       ) : null}
 
-      {!returning && pending && !current ? (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800">
-          Your UPI Autopay approval for {pending.plan.name} is waiting on the
-          bank. This page updates once it's approved.
-        </div>
+      {!returning && pending && !current && pending.gatewayId ? (
+        <PendingCheckoutWatcher gatewayId={pending.gatewayId}>
+          <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-800">
+            Your UPI Autopay approval for {pending.plan.name} is waiting on the
+            bank. This page updates once it's approved.
+          </div>
+        </PendingCheckoutWatcher>
       ) : null}
 
       <StudioCard className="max-w-3xl p-6">

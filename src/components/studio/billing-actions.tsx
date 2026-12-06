@@ -111,6 +111,53 @@ export function CheckoutButton({
  * while the bank approves. INITIALIZED after the redirect means the person
  * closed or cancelled the approval.
  */
+/**
+ * A checkout still waiting on approval: re-checks Cashfree every few seconds
+ * (the photographer may approve in their UPI app without coming back through
+ * the return link, and webhooks can lag), and switches the page over once
+ * the mandate is active.
+ */
+export function PendingCheckoutWatcher({
+  gatewayId,
+  children,
+}: {
+  gatewayId: string;
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  useEffect(() => {
+    let stopped = false;
+    let tries = 0;
+    async function check() {
+      tries += 1;
+      try {
+        const response = await apiClient.studio.billing.checkout[
+          ":gatewayId"
+        ].refresh.$post({ param: { gatewayId } });
+        const { payload } = await readApiResponse<{
+          status: string;
+          gatewayStatus: string | null;
+        }>(response);
+        if (stopped) return;
+        if (payload?.status === "trialing" || payload?.status === "active") {
+          toast.success("UPI Autopay is set up. Your plan is on!");
+          router.refresh();
+          return;
+        }
+      } catch {
+        // Network blip: try again on the next tick.
+      }
+      // Every 5 s for 10 minutes, then leave it to the webhook / daily check.
+      if (!stopped && tries < 120) setTimeout(() => void check(), 5000);
+    }
+    void check();
+    return () => {
+      stopped = true;
+    };
+  }, [gatewayId, router]);
+  return <>{children}</>;
+}
+
 export function CheckoutReturn({ gatewayId }: { gatewayId: string }) {
   const router = useRouter();
   const [state, setState] = useState<
