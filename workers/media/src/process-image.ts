@@ -89,7 +89,10 @@ export async function processImage(
   const source = isRaw(fileName)
     ? await rawPreview(path)
     : await readFile(path);
-  const base = sharp(source, { failOn: "none" }).rotate();
+  // PNGs may be transparent; JPEG has no alpha, so put them on white.
+  const base = sharp(source, { failOn: "none" })
+    .rotate()
+    .flatten({ background: "#ffffff" });
   const meta = await base.clone().metadata();
   const rotated = (meta.orientation ?? 1) >= 5;
   const width = (rotated ? meta.height : meta.width) ?? 0;
