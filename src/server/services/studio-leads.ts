@@ -77,7 +77,7 @@ export async function updateLandingPage(
   userId: string,
   input: LandingPageInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   const page: StudioLandingPage = {
     ...input,
     fields: [...new Set(input.fields)],
@@ -128,7 +128,7 @@ export async function setAcceptingEnquiries(
   userId: string,
   acceptingEnquiries: boolean,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { acceptingEnquiries, updatedAt: new Date() } },

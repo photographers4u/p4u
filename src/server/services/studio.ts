@@ -3,7 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ADMIN_PANEL_ROLES } from "@/lib/admin-role";
-import { getContactEmail } from "@/lib/phone";
+import { getContactEmail, normalizePhoneNumber } from "@/lib/phone";
 import {
   addDays,
   dateKeyToDate,
@@ -15,6 +15,14 @@ import {
   startOfWeek,
   todayKey,
 } from "@/lib/studio";
+import {
+  ACTIVE_STUDIO_COOKIE,
+  type StudioAccessLevel,
+  type StudioPermission,
+  type StudioRole,
+  studioCan,
+  studioHomeFor,
+} from "@/lib/studio-permissions";
 import { getAuthSession } from "@/server/auth/session";
 import { collections } from "@/server/db";
 import {
@@ -64,9 +72,10 @@ async function getMoneyForRange(
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
 } from "@/server/db/helpers/errors";
-import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
+import { isDuplicateKeyError, toRecord } from "@/server/db/helpers/mongo";
 import type { StudioProjectDoc, StudioProjectEvent } from "@/server/db/schema";
 import type {
   EnquiryInput,
@@ -97,41 +106,193 @@ export const getStudioByOwner = cache((ownerId: string) =>
   studioDal.getByOwner(ownerId),
 );
 
-export async function requireStudio(userId: string) {
-  // The cached lookup can hold a stale `null` when the studio was created
-  // earlier in this same request (getStudioPageContext →
-  // ensureStudioForPhotographer on a photographer's first visit), so re-check
-  // the database before giving up.
-  const studio =
-    (await getStudioByOwner(userId)) ?? (await studioDal.getByOwner(userId));
+export type StudioAccess = {
+  studio: StudioRecord;
+  role: StudioRole;
+  /** Their roster entry; null for the owner. */
+  member: StudioMemberRecord | null;
+  isOwnStudio: boolean;
+};
 
-  if (!studio) {
-    throw new NotFoundError("Set up your studio first.");
+async function activeStudioCookie() {
+  try {
+    const { cookies } = await import("next/headers");
+    return (await cookies()).get(ACTIVE_STUDIO_COOKIE)?.value ?? null;
+  } catch {
+    // Outside a request (scripts, tests): no active-studio choice.
+    return null;
   }
+}
 
-  return studio;
+const LOGIN_LEVELS = ["manager", "editor", "crew"] as const;
+
+/**
+ * Studios this account works in as a team member. Members the owner gave a
+ * login get linked here the first time the person signs in with the same
+ * verified phone or email.
+ */
+export const listStudioMemberships = cache(
+  async (userId: string): Promise<StudioAccess[]> => {
+    const user = await collections.user.findOne(
+      { _id: userId },
+      {
+        projection: {
+          email: 1,
+          emailVerified: 1,
+          phoneNumber: 1,
+          phoneNumberVerified: 1,
+        },
+      },
+    );
+    if (!user) return [];
+    const identities: Record<string, unknown>[] = [];
+    if (user.phoneNumber && user.phoneNumberVerified) {
+      identities.push({ loginPhone: user.phoneNumber });
+    }
+    if (user.email && user.emailVerified) {
+      identities.push({ loginEmail: user.email.toLowerCase() });
+    }
+    if (identities.length > 0) {
+      const unlinked = await collections.studioMember
+        .find(
+          {
+            isOwner: false,
+            accessLevel: { $in: [...LOGIN_LEVELS] },
+            p4uUserId: { $in: [null] },
+            $or: identities,
+          },
+          { projection: { _id: 1 } },
+        )
+        .toArray();
+      for (const { _id } of unlinked) {
+        try {
+          await collections.studioMember.updateOne(
+            { _id, p4uUserId: { $in: [null] } },
+            { $set: { p4uUserId: userId, updatedAt: new Date() } },
+          );
+        } catch (error) {
+          // Already linked to another roster entry in that studio (two rows
+          // with the same phone): keep the first, skip this one.
+          if ((error as { code?: number }).code !== 11000) throw error;
+        }
+      }
+    }
+    const members = await collections.studioMember
+      .find({
+        p4uUserId: userId,
+        isOwner: false,
+        accessLevel: { $in: [...LOGIN_LEVELS] },
+        // P4U invites must be accepted; hand-added members have no status.
+        $or: [
+          { inviteStatus: { $exists: false } },
+          { inviteStatus: "accepted" },
+        ],
+      })
+      .toArray();
+    if (members.length === 0) return [];
+    const studios = await collections.studio
+      .find({
+        _id: { $in: members.map((m) => m.studioId) },
+        ownerId: { $ne: userId },
+      })
+      .toArray();
+    const byId = new Map(studios.map((s) => [s._id, toRecord(s)]));
+    return members.flatMap((member) => {
+      const studio = byId.get(member.studioId);
+      if (!studio || !member.accessLevel || member.accessLevel === "none") {
+        return [];
+      }
+      return [
+        {
+          studio,
+          role: member.accessLevel,
+          member: toRecord(member),
+          isOwnStudio: false,
+        },
+      ];
+    });
+  },
+);
+
+/**
+ * The studio this account is working in right now: the one picked in the
+ * studio switcher if they still have access to it, else their own, else the
+ * first studio they're a member of.
+ */
+export async function resolveStudioAccess(
+  userId: string,
+): Promise<StudioAccess | null> {
+  const own =
+    (await getStudioByOwner(userId)) ?? (await studioDal.getByOwner(userId));
+  const wanted = await activeStudioCookie();
+  if (!own || (wanted && wanted !== own.id)) {
+    const memberships = await listStudioMemberships(userId);
+    const picked =
+      memberships.find((m) => m.studio.id === wanted) ??
+      (own ? null : memberships[0]);
+    if (picked) return picked;
+  }
+  return own
+    ? { studio: own, role: "owner", member: null, isOwnStudio: true }
+    : null;
 }
 
 /**
- * Page guard for every /studio screen: signed in and onboarded, otherwise
- * redirected to login or onboarding.
+ * Access to the active studio with one permission. Without a permission it
+ * asks for "studio.manage" (owner or manager), so anything not marked
+ * otherwise stays closed to editors and crew.
  */
-export async function getStudioPageContext(headers: Headers) {
+export async function requireStudioAccess(
+  userId: string,
+  permission: StudioPermission = "studio.manage",
+) {
+  const access = await resolveStudioAccess(userId);
+  if (!access) throw new NotFoundError("Set up your studio first.");
+  if (!studioCan(access.role, permission)) {
+    throw new ForbiddenError(
+      "You don't have access to this in this studio. Ask the owner.",
+    );
+  }
+  return access;
+}
+
+export async function requireStudio(
+  userId: string,
+  permission: StudioPermission = "studio.manage",
+) {
+  return (await requireStudioAccess(userId, permission)).studio;
+}
+
+export async function getStudioPageContext(
+  headers: Headers,
+  permission: StudioPermission = "studio.manage",
+) {
   const session = await getAuthSession({ headers });
 
   if (!session?.user) {
     redirect("/login?callbackUrl=/studio");
   }
 
-  const studio =
-    (await getStudioByOwner(session.user.id)) ??
-    (await ensureStudioForPhotographer(session.user.id));
-
-  if (!studio) {
+  let access = await resolveStudioAccess(session.user.id);
+  if (!access) {
+    const created = await ensureStudioForPhotographer(session.user.id);
+    if (created) {
+      access = {
+        studio: created,
+        role: "owner",
+        member: null,
+        isOwnStudio: true,
+      };
+    }
+  }
+  if (!access) {
     redirect("/studio/onboarding");
   }
+  if (!studioCan(access.role, permission)) {
+    redirect(studioHomeFor(access.role));
+  }
 
-  return { user: session.user, studio };
+  return { user: session.user, studio: access.studio, access };
 }
 
 /**
@@ -244,7 +405,7 @@ export async function createStudio(user: StudioUser, input: StudioInput) {
 }
 
 export async function updateStudio(userId: string, input: StudioInput) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   return studioDal.update(studio.id, input);
 }
 
@@ -253,12 +414,66 @@ export async function updateStudio(userId: string, input: StudioInput) {
 // ---------------------------------------------------------------------------
 
 export async function listMembers(userId: string) {
-  const studio = await requireStudio(userId);
-  return studioMemberDal.list(studio.id);
+  const { studio, role } = await requireStudioAccess(userId, "projects.view");
+  const members = await studioMemberDal.list(studio.id);
+  // Day rates are money: only the owner and managers see them.
+  return studioCan(role, "studio.manage")
+    ? members
+    : members.map((member) => ({ ...member, dayRate: null }));
+}
+
+/**
+ * Gives (or takes away) a team member's Studio login. They sign in with the
+ * phone or email on their roster entry, or their P4U account if they were
+ * invited from Photographers4U.
+ */
+export async function setMemberAccess(
+  userId: string,
+  memberId: string,
+  accessLevel: StudioAccessLevel,
+) {
+  const studio = await requireStudio(userId, "team.manage");
+  const member = await collections.studioMember.findOne({
+    _id: memberId,
+    studioId: studio.id,
+  });
+  if (!member) throw new NotFoundError("Team member not found.");
+  if (member.isOwner) {
+    throw new BadRequestError("You're the owner; you always have full access.");
+  }
+  if (member.inviteStatus && member.inviteStatus !== "accepted") {
+    throw new BadRequestError(
+      "They haven't accepted your invite yet. Give access once they do.",
+    );
+  }
+  const loginPhone = member.phone ? normalizePhoneNumber(member.phone) : null;
+  const loginEmail = member.email?.trim().toLowerCase() || null;
+  if (
+    accessLevel !== "none" &&
+    !loginPhone &&
+    !loginEmail &&
+    !member.p4uUserId
+  ) {
+    throw new BadRequestError(
+      "Add their mobile number or email first; that's what they log in with.",
+    );
+  }
+  await collections.studioMember.updateOne(
+    { _id: memberId, studioId: studio.id },
+    {
+      $set: {
+        accessLevel,
+        loginPhone,
+        loginEmail,
+        updatedAt: new Date(),
+      },
+    },
+  );
+  return { accessLevel, loginPhone, loginEmail };
 }
 
 export async function createMember(userId: string, input: MemberInput) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   return studioMemberDal.create(studio.id, { ...input, isOwner: false });
 }
 
@@ -267,15 +482,42 @@ export async function updateMember(
   memberId: string,
   input: MemberInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   const member = await studioMemberDal.update(studio.id, memberId, input);
 
   if (!member) throw new NotFoundError("Team member not found.");
+  await syncLoginIdentity(studio.id, member);
   return member;
 }
 
+/**
+ * A member with a login signs in with the phone/email on their roster
+ * entry. When the owner changes those, the login follows, and an account
+ * linked through the old phone/email loses access. P4U invites keep their
+ * link: that account was chosen explicitly.
+ */
+async function syncLoginIdentity(studioId: string, member: StudioMemberRecord) {
+  if (!member.accessLevel || member.accessLevel === "none") return;
+  const loginPhone = member.phone ? normalizePhoneNumber(member.phone) : null;
+  const loginEmail = member.email?.trim().toLowerCase() || null;
+  if (
+    loginPhone === (member.loginPhone ?? null) &&
+    loginEmail === (member.loginEmail ?? null)
+  ) {
+    return;
+  }
+  const invited = !!member.inviteStatus;
+  await collections.studioMember.updateOne(
+    { _id: member.id, studioId },
+    {
+      $set: { loginPhone, loginEmail, updatedAt: new Date() },
+      ...(invited ? {} : { $unset: { p4uUserId: "" } }),
+    },
+  );
+}
+
 export async function deleteMember(userId: string, memberId: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   const member = await studioMemberDal.delete(studio.id, memberId);
 
   if (!member) {
@@ -475,11 +717,22 @@ export async function listProjects(
   userId: string,
   filters: ProjectListFilters,
 ) {
-  const studio = await requireStudio(userId);
-  const [projects, counts] = await Promise.all([
+  const { studio, role } = await requireStudioAccess(userId, "projects.view");
+  const [rows, counts] = await Promise.all([
     studioProjectDal.list(studio.id, filters),
     studioProjectDal.countByStatus(studio.id),
   ]);
+  // Editors work on projects but don't see what the client pays.
+  const projects = studioCan(role, "studio.manage")
+    ? rows
+    : rows.map((project) => ({
+        ...project,
+        totalValue: null,
+        taxPercent: 0,
+        paymentSplits: [],
+        clientPhone: null,
+        clientEmail: null,
+      }));
 
   return { projects, counts };
 }
@@ -814,13 +1067,27 @@ export async function getScheduleData(
   fromKey: string,
   toKey: string,
 ) {
-  const studio = await requireStudio(userId);
+  const { studio, role, member } = await requireStudioAccess(
+    userId,
+    "schedule.view",
+  );
   const today = todayKey();
-  const [events, upcoming, members] = await Promise.all([
+  const [allEvents, allUpcoming, allMembers] = await Promise.all([
     getScheduledEvents(studio.id, fromKey, toKey),
     getScheduledEvents(studio.id, today, addDays(today, 180)),
     studioMemberDal.list(studio.id),
   ]);
+  // Crew see only the shoots they're on.
+  const mine = <T extends { crew: { memberId: string }[] }>(rows: T[]) =>
+    role === "crew"
+      ? rows.filter((row) => row.crew.some((c) => c.memberId === member?.id))
+      : rows;
+  const events = mine(allEvents);
+  const upcoming = role === "crew" ? [] : allUpcoming;
+  const members =
+    role === "crew"
+      ? allMembers.filter((m) => m.id === member?.id)
+      : allMembers;
 
   return {
     events,

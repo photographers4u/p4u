@@ -28,6 +28,7 @@ import {
   todayKey,
   toOptions,
 } from "@/lib/studio";
+import { studioCan } from "@/lib/studio-permissions";
 import { cn } from "@/lib/utils";
 import {
   getStudioPageContext,
@@ -52,7 +53,11 @@ export default async function StudioPostProductionPage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  const { user, studio } = await getStudioPageContext(await headers());
+  const { user, studio, access } = await getStudioPageContext(
+    await headers(),
+    "production.manage",
+  );
+  const canOpenProjects = studioCan(access.role, "studio.manage");
   const params = await searchParams;
   const view = (
     Object.keys(VIEWS).includes(String(params.view)) ? params.view : "active"
@@ -232,7 +237,11 @@ export default async function StudioPostProductionPage({
               <tr key={task.id} className="hover:bg-slate-50/60">
                 <Td>
                   <div className="font-medium text-slate-950">{task.title}</div>
-                  {task.projectId ? (
+                  {task.projectId && !canOpenProjects ? (
+                    <span className="text-xs text-muted-foreground">
+                      {projectName.get(task.projectId) ?? "—"}
+                    </span>
+                  ) : task.projectId ? (
                     <Link
                       href={`/studio/projects/${task.projectId}` as Route}
                       className="text-xs text-muted-foreground hover:text-primary"

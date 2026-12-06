@@ -34,11 +34,12 @@ import { newId } from "@/server/db/helpers/base-column";
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
 } from "@/server/db/helpers/errors";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioQuoteSettings } from "@/server/db/schema";
-import { requireStudio } from "@/server/services/studio";
+import { requireStudio, requireStudioAccess } from "@/server/services/studio";
 import { getLiveDeliveryForProject } from "@/server/services/studio-delivery";
 import { detachTransactionFromInvoice } from "@/server/services/studio-invoices";
 import {
@@ -238,7 +239,7 @@ export async function updateQuoteSettings(
   userId: string,
   input: QuoteSettingsInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   const quoteSettings: StudioQuoteSettings = {
     ...input,
     rateCard: input.rateCard.map((item) => ({ id: newId(), ...item })),
@@ -620,14 +621,14 @@ export async function listTasks(studioId: string, filters: TaskListFilters) {
 }
 
 export async function createTask(userId: string, input: TaskInput) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   await assertProject(studio.id, input.projectId);
   await assertMember(studio.id, input.assignedTo);
   return studioTaskDal.create(studio.id, toTaskFields(input));
 }
 
 export async function updateTask(userId: string, id: string, input: TaskInput) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   await assertProject(studio.id, input.projectId);
   await assertMember(studio.id, input.assignedTo);
   const existing = await studioTaskDal.get(studio.id, id);
@@ -647,7 +648,7 @@ export async function setTaskStatus(
   id: string,
   status: TaskStatus,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const task = await studioTaskDal.update(studio.id, id, {
     status,
     completedAt: status === "done" ? new Date() : null,
@@ -658,7 +659,7 @@ export async function setTaskStatus(
 }
 
 export async function deleteTask(userId: string, id: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const task = await studioTaskDal.delete(studio.id, id);
 
   if (!task) throw new NotFoundError("Task not found.");
@@ -1014,7 +1015,11 @@ export async function deleteClientRequest(userId: string, id: string) {
 // Data backup
 // ---------------------------------------------------------------------------
 
-export async function getDataOverview(studio: StudioRecord) {
+export async function getDataOverview(
+  studio: StudioRecord,
+  /** Editors and crew see only their own cards. */
+  onlyMemberId?: string | null,
+) {
   const [projects, records, members] = await Promise.all([
     studioProjectDal.list(studio.id),
     studioDataRecordDal.list(studio.id),
@@ -1036,20 +1041,25 @@ export async function getDataOverview(studio: StudioRecord) {
           id: event.id,
           name: event.name,
           dateKey: dateToKey(event.date),
-          crew: event.crew.map((crew) => {
-            const record = recordByKey.get(
-              `${project.id}:${event.id}:${crew.memberId}`,
-            );
-            return {
-              memberId: crew.memberId,
-              memberName: memberName.get(crew.memberId) ?? "Removed",
-              role: crew.role,
-              status: record?.status ?? "pending",
-              primaryLocation: record?.primaryLocation ?? null,
-              backupLocation: record?.backupLocation ?? null,
-              notes: record?.notes ?? null,
-            };
-          }),
+          crew: event.crew
+            .filter(
+              (crew) =>
+                onlyMemberId === undefined || crew.memberId === onlyMemberId,
+            )
+            .map((crew) => {
+              const record = recordByKey.get(
+                `${project.id}:${event.id}:${crew.memberId}`,
+              );
+              return {
+                memberId: crew.memberId,
+                memberName: memberName.get(crew.memberId) ?? "Removed",
+                role: crew.role,
+                status: record?.status ?? "pending",
+                primaryLocation: record?.primaryLocation ?? null,
+                backupLocation: record?.backupLocation ?? null,
+                notes: record?.notes ?? null,
+              };
+            }),
         }))
         .filter((event) => event.crew.length > 0);
 
@@ -1075,7 +1085,14 @@ export async function getDataOverview(studio: StudioRecord) {
 }
 
 export async function saveDataRecord(userId: string, input: DataRecordInput) {
-  const studio = await requireStudio(userId);
+  const { studio, role, member } = await requireStudioAccess(
+    userId,
+    "data.manage",
+  );
+  // Editors and crew log only their own cards.
+  if ((role === "editor" || role === "crew") && member?.id !== input.memberId) {
+    throw new ForbiddenError("You can only fill in your own data backup.");
+  }
   const project = await studioProjectDal.get(studio.id, input.projectId);
   const event = project?.events.find((e) => e.id === input.eventId);
 

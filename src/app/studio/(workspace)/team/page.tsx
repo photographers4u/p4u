@@ -45,7 +45,10 @@ export default async function StudioTeamPage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  const { user, studio } = await getStudioPageContext(await headers());
+  const { user, studio } = await getStudioPageContext(
+    await headers(),
+    "team.manage",
+  );
   const params = await searchParams;
   const type = memberTypeValues.find((value) => value === params.type);
   const today = todayKey();

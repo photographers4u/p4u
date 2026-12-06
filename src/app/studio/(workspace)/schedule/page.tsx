@@ -29,6 +29,7 @@ import {
   memberRoleLabels,
   todayKey,
 } from "@/lib/studio";
+import { studioCan } from "@/lib/studio-permissions";
 import { cn } from "@/lib/utils";
 import {
   getScheduleData,
@@ -121,15 +122,26 @@ function needsCrew(event: ScheduledEvent) {
   return event.openSlots > 0 || event.crew.length === 0;
 }
 
-function projectHref(event: ScheduledEvent) {
-  return `/studio/projects/${event.projectId}?tab=schedule` as Route;
+/** Members without project access open the day in the schedule instead. */
+function projectHref(event: ScheduledEvent, canOpenProject = true) {
+  return canOpenProject
+    ? (`/studio/projects/${event.projectId}?tab=schedule` as Route)
+    : href("day", event.dateKey);
 }
 
-function EventChip({ event, today }: { event: ScheduledEvent; today: string }) {
+function EventChip({
+  event,
+  today,
+  canOpenProject,
+}: {
+  event: ScheduledEvent;
+  today: string;
+  canOpenProject: boolean;
+}) {
   const time = shortTime(event.startTime);
   return (
     <Link
-      href={projectHref(event)}
+      href={projectHref(event, canOpenProject)}
       title={`${event.projectName} · ${event.name}${needsCrew(event) ? " · needs crew" : ""}`}
       className={cn(
         "flex items-center gap-1.5 truncate rounded px-1 py-0.5 text-[11px] leading-tight transition-colors hover:bg-slate-100",
@@ -189,7 +201,11 @@ export default async function StudioSchedulePage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  const { user, studio } = await getStudioPageContext(await headers());
+  const { user, studio, access } = await getStudioPageContext(
+    await headers(),
+    "schedule.view",
+  );
+  const canManage = studioCan(access.role, "studio.manage");
   const params = await searchParams;
   const today = todayKey();
   const view: View =
@@ -271,8 +287,10 @@ export default async function StudioSchedulePage({
                 </Button>
               )}
             </div>
-            <AvailabilityDialog availability={availability} today={today} />
-            <CalendarFeedDialog />
+            {studioCan(access.role, "settings.manage") ? (
+              <AvailabilityDialog availability={availability} today={today} />
+            ) : null}
+            {canManage ? <CalendarFeedDialog /> : null}
             <Button asChild variant="outline">
               <a href={exportHref} download>
                 <Download />
@@ -323,7 +341,12 @@ export default async function StudioSchedulePage({
                       </Link>
                     </div>
                     {dayEvents.slice(0, 3).map((event) => (
-                      <EventChip key={event.id} event={event} today={today} />
+                      <EventChip
+                        key={event.id}
+                        event={event}
+                        today={today}
+                        canOpenProject={canManage}
+                      />
                     ))}
                     {dayEvents.length > 3 && (
                       <Link
@@ -375,7 +398,7 @@ export default async function StudioSchedulePage({
                       {dayEvents.map((event) => (
                         <Link
                           key={event.id}
-                          href={projectHref(event)}
+                          href={projectHref(event, canManage)}
                           className={cn(
                             "block rounded-lg border-l-[3px] bg-white p-2 shadow-xs ring-1 ring-slate-200 transition-colors hover:bg-slate-50",
                             needsCrew(event)
@@ -457,8 +480,12 @@ export default async function StudioSchedulePage({
                   </div>
                 </div>
                 <Button asChild variant="outline" size="sm">
-                  <Link href={projectHref(event)}>
-                    {needsCrew(event) ? "Assign crew" : "Open project"}
+                  <Link href={projectHref(event, canManage)}>
+                    {!canManage
+                      ? "View day"
+                      : needsCrew(event)
+                        ? "Assign crew"
+                        : "Open project"}
                   </Link>
                 </Button>
               </StudioCard>
@@ -497,7 +524,7 @@ export default async function StudioSchedulePage({
                   </Td>
                   <Td>
                     <Link
-                      href={projectHref(event)}
+                      href={projectHref(event, canManage)}
                       className="font-medium text-slate-950 hover:text-primary"
                     >
                       {event.projectName}
@@ -620,7 +647,7 @@ export default async function StudioSchedulePage({
                   <tr key={event.id} className="group hover:bg-slate-50/60">
                     <Td className="font-medium text-slate-950">
                       <Link
-                        href={projectHref(event)}
+                        href={projectHref(event, canManage)}
                         className="hover:text-primary"
                       >
                         {event.projectName}

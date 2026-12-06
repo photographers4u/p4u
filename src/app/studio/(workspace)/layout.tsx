@@ -8,8 +8,13 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { STUDIO_NAME } from "@/lib/studio";
+import { studioCan } from "@/lib/studio-permissions";
 import { collections } from "@/server/db";
-import { getStudioPageContext } from "@/server/services/studio";
+import {
+  getStudioByOwner,
+  getStudioPageContext,
+  listStudioMemberships,
+} from "@/server/services/studio";
 import { countDueFollowUps } from "@/server/services/studio-pipeline";
 
 export default async function StudioWorkspaceLayout({
@@ -17,18 +22,45 @@ export default async function StudioWorkspaceLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, studio } = await getStudioPageContext(await headers());
-  const [openRequests, photographer, dueFollowUps] = await Promise.all([
-    collections.studioClientRequest.countDocuments({
-      studioId: studio.id,
-      status: "open",
-    }),
-    collections.photographer.findOne(
-      { userId: user.id },
-      { projection: { status: 1, isPublished: 1, slug: 1 } },
-    ),
-    countDueFollowUps(studio.id),
-  ]);
+  const { user, studio, access } = await getStudioPageContext(
+    await headers(),
+    "schedule.view",
+  );
+  const runsBusiness = studioCan(access.role, "studio.manage");
+  const [openRequests, photographer, dueFollowUps, own, memberships] =
+    await Promise.all([
+      runsBusiness
+        ? collections.studioClientRequest.countDocuments({
+            studioId: studio.id,
+            status: "open",
+          })
+        : 0,
+      collections.photographer.findOne(
+        { userId: user.id },
+        { projection: { status: 1, isPublished: 1, slug: 1 } },
+      ),
+      runsBusiness ? countDueFollowUps(studio.id) : 0,
+      getStudioByOwner(user.id),
+      listStudioMemberships(user.id),
+    ]);
+  const studios = [
+    ...(own
+      ? [
+          {
+            id: own.id,
+            name: own.name,
+            role: "owner" as const,
+            isOwnStudio: true,
+          },
+        ]
+      : []),
+    ...memberships.map((m) => ({
+      id: m.studio.id,
+      name: m.studio.name,
+      role: m.role,
+      isOwnStudio: false,
+    })),
+  ];
   const approved =
     !!photographer &&
     (photographer.status === "approved" || photographer.isPublished);
@@ -39,6 +71,10 @@ export default async function StudioWorkspaceLayout({
         style={{ "--sidebar-width": "16rem" } as React.CSSProperties}
       >
         <StudioSidebar
+          studioId={studio.id}
+          role={access.role}
+          isOwnStudio={access.isOwnStudio}
+          studios={studios}
           studioName={studio.name}
           studioKind={studio.kind}
           userName={user.name}

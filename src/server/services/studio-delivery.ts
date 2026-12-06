@@ -57,7 +57,7 @@ export async function listDeliveries(
   userId: string,
   filters: { q?: string; status?: DeliveryStatus; sort?: DeliverySort } = {},
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const query: Filter<StudioDeliveryDoc> = { studioId: studio.id };
   const q = filters.q?.trim();
 
@@ -106,7 +106,7 @@ export async function listDeliveries(
 
 /** Projects that don't have a deliverables page yet (for "New page"). */
 export async function listProjectsWithoutDelivery(userId: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const taken = await collections.studioDelivery.distinct("projectId", {
     studioId: studio.id,
   });
@@ -128,7 +128,7 @@ export async function listProjectsWithoutDelivery(userId: string) {
 }
 
 export async function getDelivery(userId: string, id: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const doc = await collections.studioDelivery.findOne({
     _id: id,
     studioId: studio.id,
@@ -155,7 +155,7 @@ export async function getDeliveryForProject(
  * page if the project already has one.
  */
 export async function createDelivery(userId: string, projectId: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const project = await studioProjectDal.get(studio.id, projectId);
 
   if (!project) throw new NotFoundError("Project not found.");
@@ -216,7 +216,7 @@ async function updateOwned(
   id: string,
   update: Partial<StudioDeliveryDoc>,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const doc = await collections.studioDelivery.findOneAndUpdate(
     { _id: id, studioId: studio.id },
     { $set: { ...update, updatedAt: new Date() } },

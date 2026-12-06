@@ -20,7 +20,7 @@ export default async function HowItWorksPage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  await getStudioPageContext(await headers());
+  await getStudioPageContext(await headers(), "schedule.view");
   const params = await searchParams;
   const index = Math.max(
     0,

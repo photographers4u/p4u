@@ -1,6 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getAuthSession } from "@/server/auth/session";
-import { isPhotographerAccount } from "@/server/services/studio";
+import {
+  isPhotographerAccount,
+  listStudioMemberships,
+} from "@/server/services/studio";
 
 /**
  * Photographers manage their account and work in P4U Studio. Redirecting
@@ -18,7 +21,16 @@ export async function proxy(request: NextRequest) {
   if (!destination) return NextResponse.next();
 
   const session = await getAuthSession({ headers: request.headers });
-  if (!session?.user || !(await isPhotographerAccount(session.user.id))) {
+  if (!session?.user) return NextResponse.next();
+  if (!(await isPhotographerAccount(session.user.id))) {
+    // Team members (editor, crew...) work in someone else's studio but keep
+    // their own client account pages.
+    if (
+      request.nextUrl.pathname === "/dashboard" &&
+      (await listStudioMemberships(session.user.id)).length > 0
+    ) {
+      return NextResponse.redirect(new URL("/studio", request.url));
+    }
     return NextResponse.next();
   }
 

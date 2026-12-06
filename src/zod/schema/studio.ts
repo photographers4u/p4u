@@ -1,5 +1,6 @@
 import z from "zod";
 import { normalizePhoneNumber } from "@/lib/phone";
+import { studioAccessLevelValues } from "@/lib/studio-permissions";
 import { idValueSchema, requiredTextSchema } from "@/zod/helpers";
 
 /**
@@ -1034,3 +1035,13 @@ export const notifySettingsInputSchema = z.object({
 });
 
 export type NotifySettingsInput = z.infer<typeof notifySettingsInputSchema>;
+
+/** Settings -> Team access: what one team member can open. */
+export const memberAccessInputSchema = z.object({
+  accessLevel: z.enum(studioAccessLevelValues),
+});
+
+export const activeStudioInputSchema = z.object({
+  /** null = back to your own studio. */
+  studioId: idValueSchema.nullable(),
+});

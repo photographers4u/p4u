@@ -54,7 +54,7 @@ async function getOwnPhotographer(userId: string) {
 }
 
 export async function getStudioServices(userId: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   const [photographer, specialities] = await Promise.all([
     getOwnPhotographer(userId),
     collections.speciality
@@ -130,7 +130,7 @@ export async function saveStudioServices(
   userId: string,
   input: StudioServicesInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
 
   const ids = new Set(input.customServices.map((s) => s.id));
   if (ids.size !== input.customServices.length) {
@@ -213,7 +213,7 @@ export async function saveStudioPackages(
   userId: string,
   packages: StudioPackage[],
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   if (new Set(packages.map((p) => p.id)).size !== packages.length) {
     throw new BadRequestError("Each package needs its own id.");
   }
@@ -250,7 +250,7 @@ export async function savePaymentSettings(
   userId: string,
   input: PaymentSettingsInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   if (new Set(input.splits.map((s) => s.id)).size !== input.splits.length) {
     throw new BadRequestError("Each split needs its own id.");
   }
@@ -276,7 +276,7 @@ export async function saveInvoiceSettings(
   userId: string,
   input: InvoiceSettings,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { invoiceSettings: input, updatedAt: new Date() } },
@@ -292,7 +292,7 @@ export async function savePaymentDetails(
   userId: string,
   input: PaymentDetailsInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne({ _id: studio.id }, [
     {
       $set: {
@@ -330,7 +330,7 @@ export async function saveContractTemplate(
   userId: string,
   input: ContractTemplateInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { contractTemplate: input.sections, updatedAt: new Date() } },
@@ -342,7 +342,7 @@ export async function saveNotifySettings(
   userId: string,
   input: NotifySettingsInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { notifyOn: input, updatedAt: new Date() } },

@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "List on Photographers4U" };
  */
 export default async function StudioProfileSetupPage() {
   const requestHeaders = await headers();
-  await getStudioPageContext(requestHeaders);
+  await getStudioPageContext(requestHeaders, "schedule.view");
 
   const [account, onboarding, availableSpecialities] = await Promise.all([
     getAccountOverview(requestHeaders),

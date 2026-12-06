@@ -1,3 +1,4 @@
+import type { StudioAccessLevel } from "@/lib/studio-permissions";
 import {
   type ContractStatus,
   type CrewSlot,
@@ -191,6 +192,13 @@ export type StudioMemberDoc = PrimaryKeyFields &
     inviteStatus?: MemberInviteStatus;
     invitedAt?: Date;
     respondedAt?: Date | null;
+    /** Studio login (Settings -> Team access). Absent = "none". */
+    accessLevel?: StudioAccessLevel;
+    /** E.164 / lowercased email they log in with; set when access is given. */
+    loginPhone?: string | null;
+    loginEmail?: string | null;
+    /** Last time they opened this studio. */
+    lastSeenAt?: Date | null;
   };
 
 /** One follow-up on an enquiry (call, WhatsApp, meeting...). */

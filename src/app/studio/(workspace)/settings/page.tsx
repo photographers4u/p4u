@@ -1,10 +1,4 @@
-import {
-  ChevronDown,
-  FolderOpen,
-  Globe,
-  type LucideIcon,
-  ShieldCheck,
-} from "lucide-react";
+import { ChevronDown, FolderOpen, Globe, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type * as React from "react";
@@ -24,6 +18,8 @@ import {
   StudioCard,
   StudioPageHeader,
 } from "@/components/studio/studio-ui";
+import { TeamAccessSettings } from "@/components/studio/team-access-settings";
+import { env } from "@/lib/env";
 import type { SearchParamsRecord } from "@/lib/search-params";
 import {
   crewSlotLabels,
@@ -32,8 +28,10 @@ import {
   DEFAULT_SPLIT_TEMPLATE,
   deliverableTypeLabels,
   eventServiceLabels,
+  memberRoleLabels,
 } from "@/lib/studio";
 import { getAccountNotice } from "@/server/account/account-notice";
+import { studioMemberDal } from "@/server/db/dal/studio";
 import { getAccountOverview } from "@/server/services/account";
 import { getStudioPageContext } from "@/server/services/studio";
 import { getQuoteSettings } from "@/server/services/studio-ops";
@@ -71,11 +69,6 @@ const COMING_SOON: Partial<
     description:
       "Keep reusable files like price lists and brochures in one place.",
   },
-  access: {
-    icon: ShieldCheck,
-    description:
-      "Give team members their own login with the right permissions.",
-  },
   domain: {
     icon: Globe,
     description: "Show client portals and enquiry pages on your own domain.",
@@ -88,7 +81,10 @@ export default async function StudioSettingsPage({
   searchParams: Promise<SearchParamsRecord>;
 }) {
   const requestHeaders = await headers();
-  const { user, studio } = await getStudioPageContext(requestHeaders);
+  const { user, studio } = await getStudioPageContext(
+    requestHeaders,
+    "settings.manage",
+  );
   const params = await searchParams;
   const tab = (
     typeof params.tab === "string" && params.tab in TABS
@@ -140,6 +136,10 @@ export default async function StudioSettingsPage({
             <QuoteSettingsForm settings={getQuoteSettings(studio)} />
           }
         />
+      )}
+
+      {tab === "access" && (
+        <TeamAccessTab studioId={studio.id} studioName={studio.name} />
       )}
 
       {tab === "contract" && (
@@ -295,5 +295,36 @@ async function ServicesTab({ userId }: { userId: string }) {
         your own is coming next.
       </p>
     </div>
+  );
+}
+
+async function TeamAccessTab({
+  studioId,
+  studioName,
+}: {
+  studioId: string;
+  studioName: string;
+}) {
+  const members = await studioMemberDal.list(studioId);
+  const rows = members
+    .filter((member) => !member.isOwner && member.inviteStatus !== "declined")
+    .map((member) => ({
+      id: member.id,
+      name: member.name,
+      jobLabel: memberRoleLabels[member.role] ?? member.role,
+      phone: member.phone || null,
+      email: member.email || null,
+      accessLevel: member.accessLevel ?? "none",
+      linked: !!member.p4uUserId,
+      pendingInvite:
+        !!member.inviteStatus && member.inviteStatus !== "accepted",
+      fromP4uInvite: !!member.inviteStatus,
+    }));
+  return (
+    <TeamAccessSettings
+      rows={rows}
+      studioName={studioName}
+      origin={env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}
+    />
   );
 }

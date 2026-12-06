@@ -40,7 +40,7 @@ export type StudioAvailability = Awaited<
 >;
 
 export async function setAvailabilityPublic(userId: string, value: boolean) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { "availability.public": value, updatedAt: new Date() } },
@@ -51,7 +51,7 @@ export async function addAvailabilityBlock(
   userId: string,
   input: AvailabilityBlockInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   const today = todayKey();
   if (input.date < today) {
     throw new BadRequestError("Pick today or a future date.");
@@ -90,7 +90,7 @@ export async function addAvailabilityBlock(
 }
 
 export async function removeAvailabilityBlock(userId: string, date: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     {

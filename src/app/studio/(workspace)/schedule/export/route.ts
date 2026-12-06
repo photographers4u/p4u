@@ -17,7 +17,7 @@ function cell(value: string | number | null | undefined) {
 }
 
 export async function GET(request: Request) {
-  const { user } = await getStudioPageContext(await headers());
+  const { user } = await getStudioPageContext(await headers(), "schedule.view");
   const url = new URL(request.url);
   const today = todayKey();
   let from = url.searchParams.get("from") ?? "";

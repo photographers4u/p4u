@@ -43,7 +43,7 @@ const REINVITE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
  * public profile already shows. Contact details are never returned here.
  */
 export async function searchP4uPhotographers(userId: string, q: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   const pattern = { $regex: escapeRegex(q.trim()), $options: "i" };
 
   const [rows, existing] = await Promise.all([
@@ -96,7 +96,7 @@ export async function inviteP4uPhotographer(
   userId: string,
   input: { photographerId: string; role: MemberRole; type: MemberType },
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   const photographer = await collections.photographer.findOne(
     {
       _id: input.photographerId,
