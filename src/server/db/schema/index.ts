@@ -1,5 +1,13 @@
 import type { CollectionDefinition } from "../helpers/mongo";
 import { account, session, user, verification } from "./auth-schema";
+import {
+  billingEvent,
+  billingPayment,
+  platformCounter,
+  platformPlan,
+  platformSetting,
+  studioSubscription,
+} from "./billing";
 import { bookmarks } from "./bookmark";
 import { notification } from "./notification";
 import { photographer } from "./photographer";
@@ -28,6 +36,7 @@ import {
 import { studioInvoice } from "./studio-invoice";
 
 export * from "./auth-schema";
+export * from "./billing";
 export * from "./bookmark";
 export * from "./notification";
 export * from "./photographer";
@@ -78,6 +87,12 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   siteSession,
   sitePageview,
   siteEvent,
+  platformPlan,
+  studioSubscription,
+  billingPayment,
+  billingEvent,
+  platformCounter,
+  platformSetting,
 ];
 
 export const COLLECTIONS = {
@@ -111,4 +126,10 @@ export const COLLECTIONS = {
   siteSession: siteSession.name,
   sitePageview: sitePageview.name,
   siteEvent: siteEvent.name,
+  platformPlan: platformPlan.name,
+  studioSubscription: studioSubscription.name,
+  billingPayment: billingPayment.name,
+  billingEvent: billingEvent.name,
+  platformCounter: platformCounter.name,
+  platformSetting: platformSetting.name,
 } as const;

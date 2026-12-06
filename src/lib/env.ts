@@ -23,6 +23,18 @@ export const env = createEnv({
     CRON_SECRET: z.string().min(24).optional(),
     // HMAC key the Cloud Run media worker signs its callbacks with.
     MEDIA_WORKER_SECRET: z.string().min(24).optional(),
+    // Cashfree Subscriptions (UPI Autopay) for Plans & billing. Same
+    // merchant account as SalonOS. "test" = sandbox keys, "live" = _LIVE.
+    CASHFREE_ENV: z.enum(["test", "live"]).default("test"),
+    CASHFREE_CLIENT_ID: z.string().min(1).optional(),
+    CASHFREE_SECRET: z.string().min(1).optional(),
+    CASHFREE_CLIENT_ID_LIVE: z.string().min(1).optional(),
+    CASHFREE_SECRET_LIVE: z.string().min(1).optional(),
+    // Seller details printed on P4U plan receipts. With a GSTIN set the
+    // receipt becomes a tax invoice (prices include 18% GST).
+    P4U_BILLING_NAME: z.string().min(1).default("Photographers4U"),
+    P4U_BILLING_ADDRESS: z.string().min(1).optional(),
+    P4U_GSTIN: z.string().min(15).max(15).optional(),
     MONGODB_URI: z.string().min(1),
     MONGODB_DB_NAME: z.string().min(1).optional(),
     UPSTASH_REDIS_CACHE_ENABLED: z
@@ -67,6 +79,14 @@ export const env = createEnv({
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     CRON_SECRET: process.env.CRON_SECRET,
     MEDIA_WORKER_SECRET: process.env.MEDIA_WORKER_SECRET,
+    CASHFREE_ENV: process.env.CASHFREE_ENV,
+    CASHFREE_CLIENT_ID: process.env.CASHFREE_CLIENT_ID,
+    CASHFREE_SECRET: process.env.CASHFREE_SECRET,
+    CASHFREE_CLIENT_ID_LIVE: process.env.CASHFREE_CLIENT_ID_LIVE,
+    CASHFREE_SECRET_LIVE: process.env.CASHFREE_SECRET_LIVE,
+    P4U_BILLING_NAME: process.env.P4U_BILLING_NAME,
+    P4U_BILLING_ADDRESS: process.env.P4U_BILLING_ADDRESS,
+    P4U_GSTIN: process.env.P4U_GSTIN,
     MONGODB_URI: process.env.MONGODB_URI,
     MONGODB_DB_NAME: process.env.MONGODB_DB_NAME,
     UPSTASH_REDIS_CACHE_ENABLED: process.env.UPSTASH_REDIS_CACHE_ENABLED,

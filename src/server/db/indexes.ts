@@ -46,9 +46,11 @@ export async function ensureCollectionsAndIndexes(db: Db) {
       }
     }
 
-    const indexes = await db
-      .collection(definition.name)
-      .createIndexes(definition.indexes);
+    // createIndexes refuses an empty list (e.g. platform_counter).
+    const indexes =
+      definition.indexes.length > 0
+        ? await db.collection(definition.name).createIndexes(definition.indexes)
+        : [];
 
     results.push({ collection: definition.name, indexes });
   }

@@ -1,3 +1,4 @@
+import { getSearchBoosts } from "@/server/services/billing";
 import "server-only";
 
 import { collections } from "@/server/db";
@@ -18,7 +19,7 @@ export const RANK_WEIGHTS = {
   rating: 0.25,
   responsiveness: 0.2,
   activity: 0.15,
-  /** Paid-plan boost (Milestone E); 0 until plans exist. */
+  /** Paid-plan boost: the plan's searchBoost entitlement (0–1). */
   boost: 0.05,
 } as const;
 
@@ -118,7 +119,7 @@ async function inputsFor(rows: HealthRow[]) {
     )
     .toArray();
   const studioByOwner = new Map(studios.map((s) => [s.ownerId, s]));
-  const [answered, ratings] = await Promise.all([
+  const [answered, ratings, boosts] = await Promise.all([
     answeredByStudio(studios.map((s) => s._id)),
     collections.photographer
       .find(
@@ -126,6 +127,7 @@ async function inputsFor(rows: HealthRow[]) {
         { projection: { ratingAvg: 1, ratingCount: 1 } },
       )
       .toArray(),
+    getSearchBoosts(studios.map((s) => s._id)),
   ]);
   const ratingById = new Map(ratings.map((r) => [r._id, r]));
   return rows.map((row) => {
@@ -141,7 +143,7 @@ async function inputsFor(rows: HealthRow[]) {
       ratingCount: rating?.ratingCount ?? 0,
       answered: studio ? (answered.get(studio._id) ?? null) : null,
       lastActiveAt: lastActive ?? null,
-      boost: 0,
+      boost: studio ? (boosts.get(studio._id) ?? 0) : 0,
     };
     return { row, checks, inputs };
   });

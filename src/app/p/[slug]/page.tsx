@@ -39,6 +39,7 @@ import { getYouTubeVideoEmbedUrl } from "@/lib/video-embeds";
 import { isBotUserAgent } from "@/server/analytics/device";
 import { getAuthSession } from "@/server/auth/session";
 import { NotFoundError } from "@/server/db/helpers/errors";
+import { hasProBadge } from "@/server/services/billing";
 import { hasBookmarkByUserId } from "@/server/services/bookmark";
 import {
   getCurrentPhotographer,
@@ -228,6 +229,7 @@ export default async function PublicPhotographerPage({
       reviews,
       availability,
       packages,
+      proBadge,
     ] = await Promise.all([
       session?.user
         ? hasBookmarkByUserId(session.user.id, "photographer", photographer.id)
@@ -237,6 +239,7 @@ export default async function PublicPhotographerPage({
       getPublicReviews(photographer.id),
       isPreview ? null : getPublicBusyDates(photographer.id),
       getPublicPackages(photographer.id),
+      hasProBadge(photographer.id),
     ]);
     const servicesBySpeciality = new Map<string, typeof customServices>();
     for (const service of customServices) {
@@ -453,6 +456,11 @@ export default async function PublicPhotographerPage({
                           <PhotographerVerificationBadge
                             status={photographer.status}
                           />
+                          {proBadge ? (
+                            <span className="rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-xs font-semibold text-white shadow-sm">
+                              Pro
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="mt-3 flex items-center justify-center gap-6 lg:justify-start">

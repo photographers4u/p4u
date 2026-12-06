@@ -19,6 +19,8 @@ export const ADMIN_PERMISSIONS = [
   "staff.manage",
   "staff.view_performance",
   "reviews.moderate",
+  /** Plans, subscribers, Cashfree transactions: admins only. */
+  "plans.manage",
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];

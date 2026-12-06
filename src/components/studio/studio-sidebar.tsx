@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   ChevronsUpDown,
+  CreditCard,
   Database,
   Eye,
   FileText,
@@ -156,6 +157,12 @@ const studioItems: NavItem[] = [
     url: "/studio/team",
     icon: Users,
     permission: "team.manage",
+  },
+  {
+    title: "Plans & billing",
+    url: "/studio/billing",
+    icon: CreditCard,
+    permission: "billing.manage",
   },
   {
     title: "Settings",

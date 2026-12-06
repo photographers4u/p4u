@@ -1,3 +1,4 @@
+import { runBillingReconcile } from "@/server/services/billing";
 import "server-only";
 
 import { env } from "@/lib/env";
@@ -168,6 +169,7 @@ export const CRON_JOBS = {
   "invoice-reminders": runInvoiceReminders,
   "review-requests": runReviewRequests,
   "rank-scores": runRankScores,
+  "billing-reconcile": runBillingReconcile,
 } as const;
 
 export type CronJob = keyof typeof CRON_JOBS;

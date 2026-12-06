@@ -5,6 +5,8 @@ import { type ClientSession, type Db, MongoClient } from "mongodb";
 import { getEnvVariable } from "@/lib/env";
 import {
   type AccountDoc,
+  type BillingEventDoc,
+  type BillingPaymentDoc,
   type BookmarkDoc,
   COLLECTIONS,
   type NotificationDoc,
@@ -14,6 +16,9 @@ import {
   type PhotographerReviewDoc,
   type PhotographerSpecialityDoc,
   type PhotographerUploadDoc,
+  type PlatformCounterDoc,
+  type PlatformPlanDoc,
+  type PlatformSettingDoc,
   type SessionDoc,
   type SiteEventDoc,
   type SitePageviewDoc,
@@ -31,6 +36,7 @@ import {
   type StudioMemberDoc,
   type StudioProjectDoc,
   type StudioQuotationDoc,
+  type StudioSubscriptionDoc,
   type StudioTaskDoc,
   type StudioTransactionDoc,
   type UserDoc,
@@ -182,6 +188,18 @@ export const collections = {
   siteSession: db.collection<SiteSessionDoc>(COLLECTIONS.siteSession),
   sitePageview: db.collection<SitePageviewDoc>(COLLECTIONS.sitePageview),
   siteEvent: db.collection<SiteEventDoc>(COLLECTIONS.siteEvent),
+  platformPlan: db.collection<PlatformPlanDoc>(COLLECTIONS.platformPlan),
+  studioSubscription: db.collection<StudioSubscriptionDoc>(
+    COLLECTIONS.studioSubscription,
+  ),
+  billingPayment: db.collection<BillingPaymentDoc>(COLLECTIONS.billingPayment),
+  billingEvent: db.collection<BillingEventDoc>(COLLECTIONS.billingEvent),
+  platformCounter: db.collection<PlatformCounterDoc>(
+    COLLECTIONS.platformCounter,
+  ),
+  platformSetting: db.collection<PlatformSettingDoc>(
+    COLLECTIONS.platformSetting,
+  ),
 };
 
 /**

@@ -3,6 +3,11 @@ import { accountRouter } from "./account";
 import { adminPhotographerRouter } from "./admin-photographer";
 import { adminSearchRouter } from "./admin-search";
 import { adminStaffRouter } from "./admin-staff";
+import {
+  adminBillingRouter,
+  cashfreeWebhookRouter,
+  studioBillingRouter,
+} from "./billing";
 import { bookmarkRouter } from "./bookmark";
 import { internalRouter } from "./internal";
 import { notificationRouter } from "./notification";
@@ -58,6 +63,9 @@ export const routes = new Hono()
   .route("/studio/invoices", studioInvoiceRouter)
   .route("/studio/availability", studioAvailabilityRouter)
   .route("/studio/reviews", studioReviewRouter)
+  .route("/studio/billing", studioBillingRouter)
+  .route("/admin/billing", adminBillingRouter)
+  .route("/webhooks/cashfree", cashfreeWebhookRouter)
   .route("/admin/reviews", adminReviewRouter)
   .route("/studio-public/reviews", reviewPublicRouter)
   .route("/studio-public/invoices", invoicePublicRouter)

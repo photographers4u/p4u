@@ -11,7 +11,7 @@ the setup can be repeated or audited.
 | Service accounts | `p4u-app` (the app), `p4u-media` (worker), `p4u-eventarc` |
 | Media worker | Cloud Run `p4u-media`, https://p4u-media-947929980812.asia-south1.run.app |
 | Upload trigger | Eventarc `p4u-media-finalized` |
-| Scheduled jobs | `p4u-followup-digest`, `p4u-lead-nudges`, `p4u-invoice-reminders`, `p4u-review-requests`, `p4u-rank-scores` (paused until the app is deployed) |
+| Scheduled jobs | `p4u-followup-digest`, `p4u-lead-nudges`, `p4u-invoice-reminders`, `p4u-review-requests`, `p4u-rank-scores`, `p4u-billing-reconcile` (paused until the app is deployed) |
 
 ```bash
 PROJECT=photographers4u
@@ -217,3 +217,26 @@ gcloud scheduler jobs run p4u-rank-scores --location=$REGION
 
 Both jobs are safe to retry: a repeated run in the same period sends nothing
 twice.
+
+### Plans & billing (Cashfree)
+
+Studio plans use Cashfree Subscriptions (UPI Autopay) on the same merchant
+account as SalonOS. Keys are copied from SalonOS's Secret Manager
+(`salio-api-CASHFREE_*_TEST` / `_LIVE`, project `flawless-augury-515403-j4`)
+into the app env as `CASHFREE_CLIENT_ID`, `CASHFREE_SECRET`,
+`CASHFREE_CLIENT_ID_LIVE`, `CASHFREE_SECRET_LIVE`. Admin -> Plans & billing
+switches new checkouts between test and live at runtime.
+
+1. In the Cashfree dashboard (Developers -> Webhooks), add
+   `https://photographers4u.com/api/webhooks/cashfree` for subscription events,
+   next to SalonOS's URL. Each app ignores the other's subscriptions: P4U ids
+   start with `p4u_`, and P4U re-reads every event from Cashfree (subscription
+   on a `p4u_` plan, payment listed on that subscription) before applying it.
+2. Nightly reconcile, in case a webhook is missed:
+
+```bash
+gcloud scheduler jobs create http p4u-billing-reconcile --location=$REGION \
+  --schedule="30 0 * * *" --time-zone="Asia/Kolkata" \
+  --uri=$APP/api/internal/cron/billing-reconcile --http-method=POST \
+  --headers=x-cron-secret=$SECRET
+```

@@ -3,6 +3,7 @@
 import {
   Building2,
   Camera,
+  CreditCard,
   Globe,
   Inbox,
   LayoutDashboard,
@@ -108,6 +109,13 @@ const reviewsItem = {
   permission: "reviews.moderate" as AdminPermission,
 };
 
+const billingItem = {
+  title: "Plans & billing",
+  url: "/admin/billing" as Route,
+  icon: CreditCard,
+  permission: "plans.manage" as AdminPermission,
+};
+
 const teamPerformanceItem = {
   title: "Team performance",
   url: "/admin/performance" as Route,
@@ -190,6 +198,9 @@ export function AdminSidebar({
               : []),
           ]}
         />
+        {hasAdminPermission(user.role, billingItem.permission) ? (
+          <NavMain label="Revenue" items={[billingItem]} />
+        ) : null}
         <NavMain label={teamGroup.label} items={visibleTeamItems} />
       </SidebarContent>
 

@@ -5,6 +5,7 @@ import {
   Building2,
   Camera,
   CornerDownLeft,
+  CreditCard,
   Globe,
   Inbox,
   LayoutDashboard,
@@ -94,6 +95,13 @@ const PAGES: (Omit<Destination, "group" | "key"> & {
     icon: Building2,
     permission: "analytics.view",
     keywords: "crm bookings",
+  },
+  {
+    title: "Plans & billing",
+    href: "/admin/billing" as Route,
+    icon: CreditCard,
+    permission: "plans.manage",
+    keywords: "plans pricing subscriptions cashfree revenue mrr transactions",
   },
   {
     title: "Users",
