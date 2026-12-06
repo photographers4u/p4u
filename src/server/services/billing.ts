@@ -28,6 +28,7 @@ import {
   cancelUpiSubscription,
   cashfreeClient,
   cashfreeConfigured,
+  cashfreePersonName,
   cashfreePlanId,
   clientForMode,
   createUpiSubscription,
@@ -335,7 +336,7 @@ export async function startCheckout(userId: string, planId: string) {
   const cf = await createUpiSubscription(c, {
     gatewayId,
     planId: cfPlanId,
-    name: owner?.name || studio.name,
+    name: cashfreePersonName(owner?.name, studio.name),
     phone: phone.replace(/^\+91/, "").slice(-10),
     email: getContactEmail(owner?.email) || "billing@photographers4u.com",
     firstChargeAt,

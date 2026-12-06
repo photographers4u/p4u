@@ -237,6 +237,30 @@ export function istIso(d: Date): string {
   return `${ist.toISOString().slice(0, 19)}+05:30`;
 }
 
+/**
+ * Cashfree rejects anything that isn't a person's name ("should be a person
+ * name"): keep letters, spaces, dots and apostrophes, and drop words with
+ * digits (e.g. "Work Photographers4u+Vedantk" -> "Work Vedantk").
+ */
+export function cashfreePersonName(
+  ...candidates: (string | null | undefined)[]
+) {
+  for (const candidate of candidates) {
+    const name = (candidate ?? "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .split(/[\s+_@,/&|-]+/)
+      .filter((word) => word && !/\d/.test(word))
+      .map((word) => word.replace(/[^A-Za-z.']/g, ""))
+      .filter((word) => /[A-Za-z]/.test(word))
+      .join(" ")
+      .trim()
+      .slice(0, 100);
+    if (name.replace(/[^A-Za-z]/g, "").length >= 2) return name;
+  }
+  return "Studio Owner";
+}
+
 export async function createUpiSubscription(
   c: CashfreeClient,
   input: {
@@ -252,7 +276,7 @@ export async function createUpiSubscription(
   const r = await call<CfSubscription>(c, "POST", "/subscriptions", {
     subscription_id: input.gatewayId,
     customer_details: {
-      customer_name: input.name.slice(0, 100),
+      customer_name: input.name,
       customer_email: input.email,
       customer_phone: input.phone,
     },
