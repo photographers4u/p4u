@@ -62,6 +62,8 @@ export type PublicPhotographerExploreListFilters = {
   experience?: PublicPhotographerExploreFilters["experience"];
   location?: PublicPhotographerExploreFilters["location"];
   photographerIds?: string[];
+  /** Hidden from results (e.g. busy on the date a client picked). */
+  excludePhotographerIds?: string[];
   query?: PublicPhotographerExploreFilters["query"];
   sort?: PublicPhotographerExploreFilters["sort"];
 };
@@ -199,6 +201,7 @@ function buildPublicPhotographerExploreFilter({
   experience,
   location,
   photographerIds,
+  excludePhotographerIds,
   query,
 }: PublicPhotographerExploreListFilters): Filter<PhotographerDoc> | null {
   if (photographerIds && photographerIds.length === 0) {
@@ -220,8 +223,13 @@ function buildPublicPhotographerExploreFilter({
     filter.locationCity = location;
   }
 
-  if (photographerIds) {
-    filter._id = { $in: photographerIds };
+  if (photographerIds || excludePhotographerIds?.length) {
+    filter._id = {
+      ...(photographerIds ? { $in: photographerIds } : {}),
+      ...(excludePhotographerIds?.length
+        ? { $nin: excludePhotographerIds }
+        : {}),
+    };
   }
 
   return filter;
@@ -371,6 +379,7 @@ export const photographerDal = {
       location,
       offset,
       photographerIds,
+      excludePhotographerIds,
       query,
       sort = DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
       orderByIds,
@@ -381,6 +390,7 @@ export const photographerDal = {
       experience,
       location,
       photographerIds,
+      excludePhotographerIds,
       query,
     });
 

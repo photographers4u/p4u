@@ -24,6 +24,10 @@ import {
   type StaffActor,
   staffActivityDal,
 } from "@/server/db/dal/staff-activity";
+import {
+  getBusyPhotographerIds,
+  getPhotographerIdsWithinBudget,
+} from "@/server/db/dal/studio-availability";
 import { userDal } from "@/server/db/dal/user";
 import { deletePhotographerDependents } from "@/server/db/helpers/cascade";
 import {
@@ -1326,6 +1330,35 @@ export const photographerController = {
       }
     }
 
+    const empty = {
+      photographers: [],
+      hasMore: false,
+      page: 1,
+      pageSize,
+      totalCount: 0,
+    };
+    if (filters.budget) {
+      const specialityIds = filters.specialities.length
+        ? (await specialityDal.getBySlugs(filters.specialities)).map(
+            (speciality) => speciality.id,
+          )
+        : undefined;
+      const withinBudget = new Set(
+        await getPhotographerIdsWithinBudget(
+          Number(filters.budget),
+          specialityIds,
+        ),
+      );
+      filteredPhotographerIds = (
+        filteredPhotographerIds ?? [...withinBudget]
+      ).filter((id) => withinBudget.has(id));
+      if (filteredPhotographerIds.length === 0) return empty;
+    }
+    // Opted-in photographers who are booked that day drop out.
+    const excludePhotographerIds = filters.date
+      ? await getBusyPhotographerIds(filters.date)
+      : undefined;
+
     // Name search is forgiving (spaces, punctuation, typos), so it's ranked
     // in memory and handed to the query as a list of ids.
     let orderByIds: string[] | undefined;
@@ -1359,6 +1392,7 @@ export const photographerController = {
       experience: filters.experience,
       location: filters.location,
       photographerIds: filteredPhotographerIds,
+      excludePhotographerIds,
       sort: filters.sort,
     });
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -1369,6 +1403,7 @@ export const photographerController = {
       location: filters.location,
       offset: (page - 1) * pageSize,
       photographerIds: filteredPhotographerIds,
+      excludePhotographerIds,
       sort: filters.sort,
       orderByIds,
     });

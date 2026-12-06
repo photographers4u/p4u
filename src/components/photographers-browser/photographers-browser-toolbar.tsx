@@ -33,6 +33,7 @@ import {
 import { NEAR_ME_VALUE, useLocateCity } from "@/hooks/use-locate-city";
 import { formatPhotographerExperience } from "@/lib/photographer-presentation";
 import {
+  formatPublicPhotographerBudget,
   getPublicPhotographerExploreSortLabel,
   PUBLIC_PHOTOGRAPHER_EXPLORE_SORTS,
   type PublicPhotographerExploreFilters,
@@ -583,6 +584,7 @@ export function PhotographersBrowserSummary({
   isInteractionDisabled,
   isRefreshing,
   onClearExperience,
+  onClearFilter,
   onClearQuery,
   onLocationChange,
   onResetAllFilters,
@@ -593,6 +595,7 @@ export function PhotographersBrowserSummary({
   isInteractionDisabled: boolean;
   isRefreshing: boolean;
   onClearExperience: () => void;
+  onClearFilter: (key: "budget" | "date") => void;
   onClearQuery: () => void;
   onLocationChange: (location: Location) => void;
   onResetAllFilters: () => void;
@@ -627,6 +630,18 @@ export function PhotographersBrowserSummary({
         <ActiveFilterChip
           label={formatPhotographerExperience(appliedFilters.experience)}
           onRemove={onClearExperience}
+        />
+      ) : null}
+      {appliedFilters.budget ? (
+        <ActiveFilterChip
+          label={formatPublicPhotographerBudget(appliedFilters.budget)}
+          onRemove={() => onClearFilter("budget")}
+        />
+      ) : null}
+      {appliedFilters.date ? (
+        <ActiveFilterChip
+          label={`Free on ${new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${appliedFilters.date}T00:00:00Z`))}`}
+          onRemove={() => onClearFilter("date")}
         />
       ) : null}
 

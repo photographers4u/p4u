@@ -1,6 +1,7 @@
 import { LocateFixed } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -10,6 +11,11 @@ import {
 } from "@/components/ui/select";
 import { NEAR_ME_VALUE, useLocateCity } from "@/hooks/use-locate-city";
 import { formatPhotographerExperience } from "@/lib/photographer-presentation";
+import {
+  formatPublicPhotographerBudget,
+  PUBLIC_PHOTOGRAPHER_BUDGETS,
+  type PublicPhotographerBudget,
+} from "@/lib/public-photographer-explore";
 import type { SpecialityFilterOption } from "@/server/services/speciality";
 import { CITIES, EXPERIENCE_YEARS } from "@/zod/helpers";
 import type {
@@ -121,6 +127,86 @@ export function PhotographersBrowserFilterDialogContent({
         </section>
       </div>
 
+      <div className="grid gap-5 border-t border-slate-200 pt-5 lg:grid-cols-2">
+        <section className="space-y-3">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-slate-900">Budget</p>
+            <p className="text-sm leading-6 text-slate-600">
+              Starting price for a shoot, so you only see photographers you can
+              afford.
+            </p>
+          </div>
+          <Select
+            value={dialogFilters.budget ?? ALL_FILTER_VALUE}
+            onValueChange={(value) => {
+              setDialogFilters((current) => ({
+                ...current,
+                budget:
+                  value === ALL_FILTER_VALUE
+                    ? null
+                    : (value as PublicPhotographerBudget),
+              }));
+            }}
+          >
+            <SelectTrigger className="h-11! w-full rounded-lg! border-slate-300 bg-white px-4 shadow-none">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_FILTER_VALUE}>Any budget</SelectItem>
+              {PUBLIC_PHOTOGRAPHER_BUDGETS.map((budget) => (
+                <SelectItem key={budget} value={budget}>
+                  {formatPublicPhotographerBudget(budget)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </section>
+
+        <section className="space-y-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="explore-filter-date"
+              className="text-sm font-medium text-slate-900"
+            >
+              Event date
+            </label>
+            <p className="text-sm leading-6 text-slate-600">
+              Hide photographers who've marked themselves booked that day.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              id="explore-filter-date"
+              type="date"
+              min={new Date(Date.now() + 5.5 * 3600e3)
+                .toISOString()
+                .slice(0, 10)}
+              value={dialogFilters.date ?? ""}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDialogFilters((current) => ({
+                  ...current,
+                  date: value || null,
+                }));
+              }}
+              className="h-11 rounded-lg border-slate-300 bg-white"
+            />
+            {dialogFilters.date ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11"
+                onClick={() =>
+                  setDialogFilters((current) => ({ ...current, date: null }))
+                }
+              >
+                Clear
+              </Button>
+            ) : null}
+          </div>
+        </section>
+      </div>
+
       <section className="space-y-4 border-t border-slate-200 pt-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
@@ -139,6 +225,8 @@ export function PhotographersBrowserFilterDialogContent({
               type="button"
               onClick={() => {
                 setDialogFilters({
+                  budget: null,
+                  date: null,
                   experience: null,
                   location: null,
                   specialities: [],

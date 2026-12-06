@@ -24,7 +24,22 @@ export const PUBLIC_PHOTOGRAPHER_EXPLORE_SORTS = [
 export type PublicPhotographerExploreSort =
   (typeof PUBLIC_PHOTOGRAPHER_EXPLORE_SORTS)[number];
 
+/** "Starting price up to" choices, in rupees. */
+export const PUBLIC_PHOTOGRAPHER_BUDGETS = [
+  "15000",
+  "25000",
+  "50000",
+  "100000",
+  "200000",
+] as const;
+export type PublicPhotographerBudget =
+  (typeof PUBLIC_PHOTOGRAPHER_BUDGETS)[number];
+
 export type PublicPhotographerExploreFilters = {
+  /** Max starting price (rupees); null = any. */
+  budget: PublicPhotographerBudget | null;
+  /** `YYYY-MM-DD`; hides opted-in photographers booked that day. */
+  date: string | null;
   experience: (typeof EXPERIENCE_YEARS)[number] | null;
   location: (typeof CITIES)[number] | null;
   query: string;
@@ -44,6 +59,8 @@ const rawSearchParamSchema = z
   .optional();
 
 export const publicPhotographerExploreQuerySchema = z.object({
+  budget: rawSearchParamSchema,
+  date: rawSearchParamSchema,
   experience: rawSearchParamSchema,
   location: rawSearchParamSchema,
   page: rawSearchParamSchema,
@@ -56,6 +73,8 @@ export const DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT: PublicPhotographerExplore
   "newest";
 
 export const publicPhotographerExploreQueryStateParsers = {
+  budget: parseAsStringLiteral(PUBLIC_PHOTOGRAPHER_BUDGETS),
+  date: parseAsString,
   experience: parseAsStringLiteral(EXPERIENCE_YEARS),
   location: parseAsStringLiteral(CITIES),
   page: parseAsInteger.withDefault(1),
@@ -63,13 +82,14 @@ export const publicPhotographerExploreQueryStateParsers = {
   sort: parseAsStringLiteral(PUBLIC_PHOTOGRAPHER_EXPLORE_SORTS).withDefault(
     DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
   ),
-  speciality: parseAsNativeArrayOf(parseAsString).withDefault(
-    DEFAULT_SPECIALITIES,
-  ),
+  speciality:
+    parseAsNativeArrayOf(parseAsString).withDefault(DEFAULT_SPECIALITIES),
 };
 
 export const DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS: PublicPhotographerExploreFilters =
   {
+    budget: null,
+    date: null,
     experience: null,
     location: null,
     query: DEFAULT_QUERY,
@@ -121,11 +141,32 @@ function normalizeSpecialities(values: SearchParamValue) {
     .slice(0, MAX_SPECIALITY_FILTERS);
 }
 
+const budgetSet = new Set<string>(PUBLIC_PHOTOGRAPHER_BUDGETS);
+
+function normalizeBudget(value: string | null | undefined) {
+  return value && budgetSet.has(value)
+    ? (value as PublicPhotographerBudget)
+    : null;
+}
+
+/** A real calendar day, not in the past (IST), within ~18 months. */
+function normalizeDate(value: string | null | undefined) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  if (Number.isNaN(time)) return null;
+  if (new Date(time).toISOString().slice(0, 10) !== value) return null;
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const last = new Date(Date.now() + 540 * 864e5).toISOString().slice(0, 10);
+  return value >= today && value <= last ? value : null;
+}
+
 function normalizeSpecialityList(values: string[]) {
   return normalizeSpecialities(values);
 }
 
 export function normalizePublicPhotographerExploreFilters(input: {
+  budget?: string | null | undefined;
+  date?: string | null | undefined;
   experience: string | null | undefined;
   location: string | null | undefined;
   query: string | null | undefined;
@@ -137,6 +178,8 @@ export function normalizePublicPhotographerExploreFilters(input: {
   const sort = input.sort ?? undefined;
 
   return {
+    budget: normalizeBudget(input.budget),
+    date: normalizeDate(input.date),
     experience: isExperienceValue(experience) ? experience : null,
     location: isLocationValue(location) ? location : null,
     query: normalizeQuery(input.query ?? undefined),
@@ -161,6 +204,8 @@ export function getPublicPhotographerExploreFilters(
   params: SearchParamsRecord,
 ): PublicPhotographerExploreFilters {
   return normalizePublicPhotographerExploreFilters({
+    budget: getSearchParamFirstValue(params.budget) ?? null,
+    date: getSearchParamFirstValue(params.date) ?? null,
     experience: getSearchParamFirstValue(params.experience) ?? null,
     location: getSearchParamFirstValue(params.location) ?? null,
     query: getSearchParamFirstValue(params.q) ?? null,
@@ -203,6 +248,14 @@ export function buildPublicPhotographerExploreApiQuery(
 
   if (filters.specialities.length > 0) {
     query.speciality = filters.specialities;
+  }
+
+  if (filters.budget) {
+    query.budget = filters.budget;
+  }
+
+  if (filters.date) {
+    query.date = filters.date;
   }
 
   if (options?.page && options.page > 1) {
@@ -254,9 +307,12 @@ export function getPublicPhotographerExploreDialogFilterCount(
   filters: Pick<
     PublicPhotographerExploreFilters,
     "experience" | "location" | "sort" | "specialities"
-  >,
+  > &
+    Partial<Pick<PublicPhotographerExploreFilters, "budget" | "date">>,
 ) {
   return (
+    Number(Boolean(filters.budget)) +
+    Number(Boolean(filters.date)) +
     Number(filters.sort !== DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT) +
     Number(Boolean(filters.experience)) +
     Number(Boolean(filters.location)) +
@@ -272,4 +328,13 @@ export function hasActivePublicPhotographerExploreFilters(
     filters.sort !== DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT ||
     getPublicPhotographerExploreDialogFilterCount(filters) > 0
   );
+}
+
+export function formatPublicPhotographerBudget(
+  budget: PublicPhotographerBudget,
+) {
+  const value = Number(budget);
+  return value >= 100000
+    ? `Up to ₹${value / 100000} lakh`
+    : `Up to ₹${value / 1000}k`;
 }

@@ -117,6 +117,15 @@ export type StudioDoc = PrimaryKeyFields &
     calendarToken?: string | null;
     /** Channels for client-activity alerts; in-app is always on. */
     notifyOn?: { email: boolean };
+    /**
+     * Public availability: busy days = project event days + `blocks`.
+     * Absent = not shown publicly and nothing blocked.
+     */
+    availability?: {
+      public: boolean;
+      /** `YYYY-MM-DD` days off; past days are pruned on write. */
+      blocks: { date: string; note: string | null }[];
+    };
     /** Last period each scheduled job ran for this studio (idempotency). */
     jobs?: { followUpDigest?: string };
   };

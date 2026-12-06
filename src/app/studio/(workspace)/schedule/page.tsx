@@ -9,6 +9,7 @@ import {
 import type { Metadata, Route } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { AvailabilityDialog } from "@/components/studio/availability-dialog";
 import { CalendarFeedDialog } from "@/components/studio/calendar-feed-dialog";
 import {
   EmptyState,
@@ -34,6 +35,7 @@ import {
   getStudioPageContext,
   type ScheduledEvent,
 } from "@/server/services/studio";
+import { getStudioAvailability } from "@/server/services/studio-availability";
 
 export const metadata: Metadata = { title: "Crew scheduling" };
 
@@ -187,7 +189,7 @@ export default async function StudioSchedulePage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  const { user } = await getStudioPageContext(await headers());
+  const { user, studio } = await getStudioPageContext(await headers());
   const params = await searchParams;
   const today = todayKey();
   const view: View =
@@ -204,11 +206,10 @@ export default async function StudioSchedulePage({
   // Month grid shows whole Monday-first weeks.
   const fetchFrom = view === "month" ? mondayOf(from) : from;
   const fetchTo = view === "month" ? addDays(mondayOf(addDays(to, -1)), 7) : to;
-  const { events, unassigned, members } = await getScheduleData(
-    user.id,
-    fetchFrom,
-    fetchTo,
-  );
+  const [{ events, unassigned, members }, availability] = await Promise.all([
+    getScheduleData(user.id, fetchFrom, fetchTo),
+    getStudioAvailability(studio.id),
+  ]);
   const rangeEvents = events.filter(
     (event) => event.dateKey >= from && event.dateKey < to,
   );
@@ -270,6 +271,7 @@ export default async function StudioSchedulePage({
                 </Button>
               )}
             </div>
+            <AvailabilityDialog availability={availability} today={today} />
             <CalendarFeedDialog />
             <Button asChild variant="outline">
               <a href={exportHref} download>

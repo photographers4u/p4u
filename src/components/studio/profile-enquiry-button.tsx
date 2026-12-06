@@ -24,11 +24,15 @@ export function ProfileEnquiryButton({
   photographerName,
   config,
   className,
+  eventDate,
+  label = "Enquire",
 }: {
   photographerId: string;
   photographerName: string;
   config: ProfileEnquiryConfig;
   className?: string;
+  eventDate?: string;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -37,7 +41,7 @@ export function ProfileEnquiryButton({
       <DialogTrigger asChild>
         <Button className={cn("rounded-full px-5", className)}>
           <MessageSquareText className="size-3.5" />
-          Enquire
+          {label}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] max-w-[calc(100%-2rem)] gap-0 overflow-y-auto p-0 sm:max-w-md">
@@ -66,6 +70,7 @@ export function ProfileEnquiryButton({
             fields={config.fields}
             buttonLabel={config.buttonLabel}
             thankYou={config.thankYou}
+            defaultEventDate={eventDate}
           />
         </div>
       </DialogContent>

@@ -15,6 +15,7 @@ import { PhotographerWorkGallery } from "@/components/photographer-work-gallery"
 import { ProfileHeroAvatar } from "@/components/profile-hero-avatar";
 import { PublicReviews } from "@/components/reviews/public-reviews";
 import { ShareProfileButton } from "@/components/share-profile-button";
+import { AvailabilityChecker } from "@/components/studio/availability-checker";
 import { ProfileEnquiryButton } from "@/components/studio/profile-enquiry-button";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -45,6 +46,7 @@ import {
 } from "@/server/services/photographer";
 import { recordProfileView } from "@/server/services/photographer-event";
 import { getPublicReviews } from "@/server/services/reviews";
+import { getPublicBusyDates } from "@/server/services/studio-availability";
 import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
 import { getPublicCustomServices } from "@/server/services/studio-services";
 
@@ -215,7 +217,7 @@ export default async function PublicPhotographerPage({
       });
     }
 
-    const [isBookmarked, enquiryConfig, customServices, reviews] =
+    const [isBookmarked, enquiryConfig, customServices, reviews, availability] =
       await Promise.all([
         session?.user
           ? hasBookmarkByUserId(
@@ -227,6 +229,7 @@ export default async function PublicPhotographerPage({
         getProfileEnquiryConfig(photographer.id),
         getPublicCustomServices(photographer.id),
         getPublicReviews(photographer.id),
+        isPreview ? null : getPublicBusyDates(photographer.id),
       ]);
     const servicesBySpeciality = new Map<string, typeof customServices>();
     for (const service of customServices) {
@@ -594,6 +597,20 @@ export default async function PublicPhotographerPage({
                 </div>
               </div>
             </section>
+
+            {availability ? (
+              <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
+                <AvailabilityChecker
+                  busy={availability.busy}
+                  from={availability.from}
+                  to={availability.to}
+                  photographerId={photographer.id}
+                  photographerName={profileName}
+                  config={enquiryConfig}
+                  acceptingEnquiries={acceptingEnquiries}
+                />
+              </section>
+            ) : null}
 
             <section>
               <Tabs defaultValue="images" className="space-y-6">
