@@ -3,16 +3,34 @@ import 'package:go_router/go_router.dart';
 
 import '../core/auth/me.dart';
 import '../core/nav/sections.dart';
+import 'dashboard/dashboard_screen.dart';
+import 'enquiries/enquiries_screen.dart';
+import 'projects/project_detail_screen.dart';
+import 'projects/projects_screen.dart';
 import 'shell/shell.dart';
 
 /// Every section route and its detail screens. Sections whose screens are
 /// still being built show a placeholder.
+/// Built screens by section path; the rest show a placeholder for now.
+final Map<String, Widget Function(GoRouterState)> _screens = {
+  '/home': (_) => const DashboardScreen(),
+  '/enquiries': (_) => const EnquiriesScreen(),
+  '/projects': (_) => const ProjectsScreen(),
+};
+
 List<RouteBase> featureRoutes() => [
       for (final section in _allSections)
         GoRoute(
           path: section.path,
-          builder: (_, _) => ComingSoonScreen(title: section.title),
+          builder: (_, state) => _screens[section.path]?.call(state) ?? ComingSoonScreen(title: section.title),
         ),
+      GoRoute(
+        path: '/projects/:id',
+        builder: (_, state) => ProjectDetailScreen(
+          id: state.pathParameters['id']!,
+          initialTab: state.uri.queryParameters['tab'],
+        ),
+      ),
       GoRoute(
         path: '/uploads',
         builder: (_, _) => const ComingSoonScreen(title: 'Uploads'),
