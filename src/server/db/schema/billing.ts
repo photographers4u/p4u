@@ -95,6 +95,14 @@ export type BillingEventDoc = PrimaryKeyFields & {
   type: string;
   gatewayId: string | null;
   signatureValid: boolean;
+  /** Signature headers and raw body, to re-check a failed delivery. */
+  delivery?: {
+    timestamp: string | null;
+    signature: string | null;
+    version: string | null;
+    contentType: string | null;
+    raw: string | null;
+  };
   payload: unknown;
   receivedAt: Date;
   processedAt: Date | null;

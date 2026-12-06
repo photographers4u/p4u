@@ -516,9 +516,12 @@ export function EndCompButton({ id }: { id: string }) {
 export function PaymentModeSwitch({
   mode,
   available,
+  keySource,
 }: {
   mode: "test" | "live";
   available: { test: boolean; live: boolean };
+  /** Where keys are read from, and why the last read failed. */
+  keySource?: { project: string | null; lastError: string | null };
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"test" | "live" | null>(null);
@@ -564,6 +567,18 @@ export function PaymentModeSwitch({
           Cashfree keys for new checkouts. Running subscriptions keep the keys
           they started with.
         </p>
+        <p className="mt-1 text-xs text-slate-500">
+          Keys: test {available.test ? "found" : "missing"} · live{" "}
+          {available.live ? "found" : "missing"}
+          {keySource?.project
+            ? ` · Secret Manager project ${keySource.project}`
+            : ""}
+        </p>
+        {keySource?.lastError && (!available.test || !available.live) ? (
+          <p className="mt-1 text-xs text-red-600">
+            Couldn't read keys: {keySource.lastError}
+          </p>
+        ) : null}
       </div>
       <div
         role="group"

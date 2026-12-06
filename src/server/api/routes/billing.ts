@@ -212,6 +212,14 @@ export const cashfreeWebhookRouter = new Hono<ApiAuthEnv>().post(
         type,
         gatewayId: gatewayId ? String(gatewayId) : null,
         signatureValid: mode !== null,
+        // Not secret: lets us re-check a failed signature offline.
+        delivery: {
+          timestamp: timestamp ?? null,
+          signature: signature ?? null,
+          version: c.req.header("x-webhook-version") ?? null,
+          contentType: c.req.header("content-type") ?? null,
+          raw: raw.length > MAX_PAYLOAD ? null : raw,
+        },
         payload:
           raw.length > MAX_PAYLOAD
             ? { truncated: true, bytes: raw.length }

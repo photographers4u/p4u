@@ -15,10 +15,26 @@ const MISS_TTL_MS = 60_000;
 const SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 
 const cache = new Map<string, { value: string | null; at: number }>();
+let lastError: { message: string; at: Date } | null = null;
+
+/** Why the last read failed (shown to admins), or null. Never a value. */
+export function lastSecretError() {
+  return lastError;
+}
 const inflight = new Map<string, Promise<string | null>>();
 
 export function secretsConfigured() {
   return Boolean(env.GCP_SECRETS_PROJECT && env.GCP_SA_KEY_B64);
+}
+
+/** Admin-facing status of the secret source. */
+export function secretSourceStatus() {
+  return {
+    configured: secretsConfigured(),
+    project: env.GCP_SECRETS_PROJECT ?? null,
+    hasServiceAccount: Boolean(env.GCP_SA_KEY_B64),
+    lastError: lastError?.message ?? null,
+  };
 }
 
 /** Swappable so tests can serve secrets without calling Google. */
@@ -55,10 +71,15 @@ export async function getSecret(name: string): Promise<string | null> {
     .fetch(name)
     .then((value) => {
       cache.set(name, { value, at: Date.now() });
+      if (value === null) {
+        lastError = { message: `Secret ${name} not found`, at: new Date() };
+      }
       return value;
     })
     .catch((error) => {
-      console.error("[secrets] read failed:", (error as Error).message);
+      const message = (error as Error).message;
+      lastError = { message, at: new Date() };
+      console.error("[secrets] read failed:", message);
       // Keep serving the last good value while Google is unreachable.
       return hit?.value ?? null;
     })
@@ -70,4 +91,5 @@ export async function getSecret(name: string): Promise<string | null> {
 /** Drops cached values (after rotating a secret, and in tests). */
 export function clearSecretCache() {
   cache.clear();
+  lastError = null;
 }

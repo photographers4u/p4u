@@ -32,7 +32,8 @@ export const env = createEnv({
     // SalonOS: same merchant account). Secret names are
     // <CASHFREE_SECRET_PREFIX>CASHFREE_{CLIENT_ID,SECRET}_{TEST,LIVE}.
     // The CASHFREE_CLIENT_ID/SECRET env vars below are only a fallback.
-    GCP_SECRETS_PROJECT: z.string().min(1).optional(),
+    // Not a secret; defaults to SalonOS's project (salio).
+    GCP_SECRETS_PROJECT: z.string().min(1).default("flawless-augury-515403-j4"),
     CASHFREE_SECRET_PREFIX: z.string().default("salio-api-"),
     CASHFREE_CLIENT_ID: z.string().min(1).optional(),
     CASHFREE_SECRET: z.string().min(1).optional(),

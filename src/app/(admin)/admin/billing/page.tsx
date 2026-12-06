@@ -30,6 +30,7 @@ import {
 import type { SearchParamsRecord } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import { getAdminAuthSession } from "@/server/auth/session";
+import { secretSourceStatus } from "@/server/gcp/secrets";
 import { cashfreeKeys, cashfreeMode } from "@/server/payments/cashfree";
 import {
   fetchCashfreeLedger,
@@ -120,6 +121,7 @@ export default async function AdminBillingPage({
           test: Boolean(testKeys),
           live: Boolean(liveKeys),
         }}
+        keySource={secretSourceStatus()}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
