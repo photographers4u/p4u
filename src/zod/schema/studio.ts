@@ -522,6 +522,11 @@ export const studioPackageSchema = z.object({
   name: requiredTextSchema("Package name").max(80),
   deliverables: z.array(projectDeliverableSchema).max(30),
   services: z.array(z.enum(eventServiceValues)).max(20),
+  /** Rupees; null = "ask for price". Older packages have none. */
+  price: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  description: z.string().trim().max(300).nullable().optional(),
+  /** Shown as a card on the public profile. */
+  isPublic: z.boolean().optional(),
 });
 
 export const studioPackagesInputSchema = z.object({

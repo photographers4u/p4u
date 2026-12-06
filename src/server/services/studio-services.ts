@@ -1,7 +1,11 @@
 import "server-only";
 
 import { isApprovedPhotographer } from "@/lib/photographer-status";
-import { DEFAULT_INVOICE_SETTINGS } from "@/lib/studio";
+import {
+  DEFAULT_INVOICE_SETTINGS,
+  deliverableTypeLabels,
+  eventServiceLabels,
+} from "@/lib/studio";
 import {
   API_CACHE_NAMESPACES,
   invalidateApiCacheNamespaces,
@@ -232,6 +236,9 @@ export async function saveStudioPackages(
           ...p,
           name: p.name.trim(),
           services: [...new Set(p.services)],
+          price: p.price ?? null,
+          description: p.description?.trim() || null,
+          isPublic: p.isPublic === true,
         })),
         updatedAt: new Date(),
       },
@@ -341,3 +348,35 @@ export async function saveNotifySettings(
     { $set: { notifyOn: input, updatedAt: new Date() } },
   );
 }
+
+/** Packages a studio chose to show on its public profile. */
+export async function getPublicPackages(photographerId: string) {
+  const photographer = await collections.photographer.findOne(
+    { _id: photographerId },
+    { projection: { userId: 1 } },
+  );
+  if (!photographer) return [];
+  const studio = await collections.studio.findOne(
+    { ownerId: photographer.userId },
+    { projection: { packages: 1 } },
+  );
+  return (studio?.packages ?? [])
+    .filter((pkg) => pkg.isPublic)
+    .map((pkg) => ({
+      id: pkg.id,
+      name: pkg.name,
+      price: pkg.price ?? null,
+      description: pkg.description ?? null,
+      includes: [
+        ...pkg.deliverables.map(
+          (item) =>
+            `${item.quantity ? `${item.quantity} ` : ""}${deliverableTypeLabels[item.type]}${item.edit === "unedited" ? " (unedited)" : ""}`,
+        ),
+        ...pkg.services.map((service) => eventServiceLabels[service]),
+      ],
+    }));
+}
+
+export type PublicPackage = Awaited<
+  ReturnType<typeof getPublicPackages>
+>[number];

@@ -17,6 +17,7 @@ import { PublicReviews } from "@/components/reviews/public-reviews";
 import { ShareProfileButton } from "@/components/share-profile-button";
 import { AvailabilityChecker } from "@/components/studio/availability-checker";
 import { ProfileEnquiryButton } from "@/components/studio/profile-enquiry-button";
+import { PublicPackages } from "@/components/studio/public-packages";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { siteConfig } from "@/config/site";
@@ -48,7 +49,10 @@ import { recordProfileView } from "@/server/services/photographer-event";
 import { getPublicReviews } from "@/server/services/reviews";
 import { getPublicBusyDates } from "@/server/services/studio-availability";
 import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
-import { getPublicCustomServices } from "@/server/services/studio-services";
+import {
+  getPublicCustomServices,
+  getPublicPackages,
+} from "@/server/services/studio-services";
 
 /** Shown instead of Enquire / Call while the photographer has paused enquiries. */
 function EnquiriesPausedNotice({ className }: { className?: string }) {
@@ -217,20 +221,23 @@ export default async function PublicPhotographerPage({
       });
     }
 
-    const [isBookmarked, enquiryConfig, customServices, reviews, availability] =
-      await Promise.all([
-        session?.user
-          ? hasBookmarkByUserId(
-              session.user.id,
-              "photographer",
-              photographer.id,
-            )
-          : false,
-        getProfileEnquiryConfig(photographer.id),
-        getPublicCustomServices(photographer.id),
-        getPublicReviews(photographer.id),
-        isPreview ? null : getPublicBusyDates(photographer.id),
-      ]);
+    const [
+      isBookmarked,
+      enquiryConfig,
+      customServices,
+      reviews,
+      availability,
+      packages,
+    ] = await Promise.all([
+      session?.user
+        ? hasBookmarkByUserId(session.user.id, "photographer", photographer.id)
+        : false,
+      getProfileEnquiryConfig(photographer.id),
+      getPublicCustomServices(photographer.id),
+      getPublicReviews(photographer.id),
+      isPreview ? null : getPublicBusyDates(photographer.id),
+      getPublicPackages(photographer.id),
+    ]);
     const servicesBySpeciality = new Map<string, typeof customServices>();
     for (const service of customServices) {
       servicesBySpeciality.set(service.specialityId, [
@@ -317,12 +324,23 @@ export default async function PublicPhotographerPage({
         averageStartingPrice !== null
           ? `From Rs. ${averageStartingPrice}`
           : undefined,
-      makesOffer: photographer.specialities.map((speciality) => ({
-        "@type": "Offer",
-        itemOffered: { "@type": "Service", name: speciality.name },
-        priceCurrency: "INR",
-        price: speciality.startingPrice,
-      })),
+      makesOffer: [
+        ...packages
+          .filter((pkg) => pkg.price != null)
+          .map((pkg) => ({
+            "@type": "Offer",
+            name: pkg.name,
+            itemOffered: { "@type": "Service", name: pkg.name },
+            priceCurrency: "INR",
+            price: pkg.price,
+          })),
+        ...photographer.specialities.map((speciality) => ({
+          "@type": "Offer",
+          itemOffered: { "@type": "Service", name: speciality.name },
+          priceCurrency: "INR",
+          price: speciality.startingPrice,
+        })),
+      ],
     };
 
     if (youtubeVideoEmbedUrl) {
@@ -628,6 +646,14 @@ export default async function PublicPhotographerPage({
                     >
                       About
                     </TabsTrigger>
+                    {packages.length > 0 ? (
+                      <TabsTrigger
+                        value="packages"
+                        className="w-full rounded px-4 py-3.5 text-sm data-[state=active]:bg-primary data-[state=active]:text-white"
+                      >
+                        Packages
+                      </TabsTrigger>
+                    ) : null}
                     <TabsTrigger
                       value="reviews"
                       className="w-full rounded px-4 py-3.5 text-sm data-[state=active]:bg-primary data-[state=active]:text-white"
@@ -652,6 +678,24 @@ export default async function PublicPhotographerPage({
                       )}
                     </div>
                   </TabsContent>
+
+                  {packages.length > 0 ? (
+                    <TabsContent value="packages" className="mt-0">
+                      <PublicPackages
+                        packages={packages}
+                        enquire={
+                          acceptingEnquiries ? (
+                            <ProfileEnquiryButton
+                              photographerId={photographer.id}
+                              photographerName={profileName}
+                              config={enquiryConfig}
+                              className="w-full rounded-xl"
+                            />
+                          ) : null
+                        }
+                      />
+                    </TabsContent>
+                  ) : null}
 
                   <TabsContent value="reviews" className="mt-0">
                     <PublicReviews
