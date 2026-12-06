@@ -177,7 +177,7 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify(body));
   };
   try {
-    if (req.method === "GET" && req.url === "/healthz")
+    if (req.method === "GET" && req.url === "/health")
       return send(200, { ok: true });
 
     if (req.method === "POST" && req.url === "/events") {

@@ -1,11 +1,20 @@
 # GCP setup: storage, media worker, scheduled jobs
 
-One-time setup for Milestone B. Replace `PROJECT`, `REGION` (e.g.
-`asia-south1`, Mumbai) and the domain where shown. Run in Cloud Shell or with
-`gcloud` signed in as a project owner.
+One-time setup for Milestone B, run on 2026-12-06 in project
+`photographers4u` (account work.photographers4u@gmail.com, Mumbai region).
+Steps 1, 4 and 5 are done; the app key in step 2 is still to do. Kept here so
+the setup can be repeated or audited.
+
+| What | Name |
+| --- | --- |
+| Buckets | `p4u-media-public` (public read), `p4u-media-private` |
+| Service accounts | `p4u-app` (the app), `p4u-media` (worker), `p4u-eventarc` |
+| Media worker | Cloud Run `p4u-media`, https://p4u-media-947929980812.asia-south1.run.app |
+| Upload trigger | Eventarc `p4u-media-finalized` |
+| Scheduled jobs | `p4u-followup-digest`, `p4u-lead-nudges` (paused until the app is deployed) |
 
 ```bash
-PROJECT=your-project-id
+PROJECT=photographers4u
 REGION=asia-south1
 APP=https://photographers4u.com
 gcloud config set project $PROJECT
@@ -18,13 +27,13 @@ gcloud services enable storage.googleapis.com run.googleapis.com \
 
 ```bash
 # Public: avatars, portfolio, covers, quote documents.
-gcloud storage buckets create gs://p4u-public --location=$REGION \
+gcloud storage buckets create gs://p4u-media-public --location=$REGION \
   --uniform-bucket-level-access
-gcloud storage buckets add-iam-policy-binding gs://p4u-public \
+gcloud storage buckets add-iam-policy-binding gs://p4u-media-public \
   --member=allUsers --role=roles/storage.objectViewer
 
 # Private: Contact Sheet originals, previews, edits, zips.
-gcloud storage buckets create gs://p4u-private --location=$REGION \
+gcloud storage buckets create gs://p4u-media-private --location=$REGION \
   --uniform-bucket-level-access --public-access-prevention
 ```
 
@@ -36,7 +45,7 @@ cat > cors.json <<EOF
   "responseHeader": ["Content-Type", "Content-Range", "x-goog-resumable"],
   "maxAgeSeconds": 3600}]
 EOF
-gcloud storage buckets update gs://p4u-private --cors-file=cors.json
+gcloud storage buckets update gs://p4u-media-private --cors-file=cors.json
 ```
 
 Lifecycle rules handle storage cost, so the app needs no cleanup code. Zips
@@ -53,19 +62,19 @@ cat > lifecycle.json <<'EOF'
    "condition": {"age": 90, "matchesPrefix": ["sheets/"]}}
 ]}
 EOF
-gcloud storage buckets update gs://p4u-private --lifecycle-file=lifecycle.json
+gcloud storage buckets update gs://p4u-media-private --lifecycle-file=lifecycle.json
 ```
 
 **Optional CDN.** Put a global external HTTPS load balancer with Cloud CDN in
-front of `p4u-public`, e.g. on `media.photographers4u.com`. Until then, use
-`https://storage.googleapis.com/p4u-public` as the media base URL.
+front of `p4u-media-public`, e.g. on `media.photographers4u.com`. Until then, use
+`https://storage.googleapis.com/p4u-media-public` as the media base URL.
 
 ## 2. Service account for the app (Hostinger)
 
 ```bash
 gcloud iam service-accounts create p4u-app
 SA=p4u-app@$PROJECT.iam.gserviceaccount.com
-for B in p4u-public p4u-private; do
+for B in p4u-media-public p4u-media-private; do
   gcloud storage buckets add-iam-policy-binding gs://$B \
     --member=serviceAccount:$SA --role=roles/storage.objectAdmin
 done
@@ -74,15 +83,35 @@ gcloud iam service-accounts keys create key.json --iam-account=$SA
 base64 -i key.json | tr -d '\n'   # -> GCP_SA_KEY_B64
 ```
 
+The organization enforces `iam.disableServiceAccountKeyCreation` (Google's
+default for new orgs), so the key command fails until an org admin allows
+keys for this project. Hostinger runs outside Google Cloud and can't use
+keyless sign-in, so a key is needed. Allow it for this project only, create
+the key, then turn the policy back on (the key keeps working):
+
+```bash
+gcloud organizations add-iam-policy-binding 308963665226 \
+  --member=user:work.photographers4u@gmail.com --role=roles/orgpolicy.policyAdmin
+cat > keys-off.yaml <<'EOF'
+name: projects/photographers4u/policies/iam.disableServiceAccountKeyCreation
+spec:
+  rules:
+  - enforce: false
+EOF
+gcloud org-policies set-policy keys-off.yaml
+# ...create the key as above...
+gcloud org-policies delete iam.disableServiceAccountKeyCreation --project=photographers4u
+```
+
 Then add these app env vars on Hostinger and redeploy:
 
 ```
 STORAGE_PROVIDER=gcs
 GCP_PROJECT_ID=<PROJECT>
 GCP_SA_KEY_B64=<output above>
-GCS_PUBLIC_BUCKET=p4u-public
-GCS_PRIVATE_BUCKET=p4u-private
-NEXT_PUBLIC_MEDIA_BASE_URL=https://storage.googleapis.com/p4u-public
+GCS_PUBLIC_BUCKET=p4u-media-public
+GCS_PRIVATE_BUCKET=p4u-media-private
+NEXT_PUBLIC_MEDIA_BASE_URL=https://storage.googleapis.com/p4u-media-public
 CRON_SECRET=<openssl rand -hex 32>
 MEDIA_WORKER_SECRET=<openssl rand -hex 32>
 ```
@@ -106,13 +135,13 @@ from `ik.imagekit.io` in that time.
 cd workers/media
 gcloud iam service-accounts create p4u-media
 MEDIA_SA=p4u-media@$PROJECT.iam.gserviceaccount.com
-gcloud storage buckets add-iam-policy-binding gs://p4u-private \
+gcloud storage buckets add-iam-policy-binding gs://p4u-media-private \
   --member=serviceAccount:$MEDIA_SA --role=roles/storage.objectAdmin
 
 gcloud run deploy p4u-media --source . --region=$REGION \
   --service-account=$MEDIA_SA --no-allow-unauthenticated \
   --memory=2Gi --cpu=2 --timeout=3600 --concurrency=4 \
-  --set-env-vars=APP_CALLBACK_URL=$APP/api/internal/media/processed,GCS_PRIVATE_BUCKET=p4u-private,MEDIA_WORKER_SECRET=<same as app>
+  --set-env-vars=APP_CALLBACK_URL=$APP/api/internal/media/processed,GCS_PRIVATE_BUCKET=p4u-media-private,MEDIA_WORKER_SECRET=<same as app>
 
 # The app (Hostinger) calls /zip with its service account.
 gcloud run services add-iam-policy-binding p4u-media --region=$REGION \
@@ -133,17 +162,24 @@ gcloud projects add-iam-policy-binding $PROJECT \
 GCS_AGENT=$(gcloud storage service-agent --project=$PROJECT)
 gcloud projects add-iam-policy-binding $PROJECT \
   --member=serviceAccount:$GCS_AGENT --role=roles/pubsub.publisher
+# On a new project the Eventarc service agent may not exist yet.
+gcloud beta services identity create --service=eventarc.googleapis.com
+PN=$(gcloud projects describe $PROJECT --format="value(projectNumber)")
+gcloud projects add-iam-policy-binding $PROJECT \
+  --member=serviceAccount:service-$PN@gcp-sa-eventarc.iam.gserviceaccount.com \
+  --role=roles/eventarc.serviceAgent
 
 gcloud eventarc triggers create p4u-media-finalized --location=$REGION \
   --destination-run-service=p4u-media --destination-run-region=$REGION \
   --destination-run-path=/events \
   --event-filters=type=google.cloud.storage.object.v1.finalized \
-  --event-filters=bucket=p4u-private \
+  --event-filters=bucket=p4u-media-private \
   --service-account=$EV_SA
 ```
 
 The worker ignores everything except `sheets/<id>/originals/*`, so its own
-previews and zips don't trigger more work.
+previews and zips don't trigger more work. Its health check is `GET /health`
+(Cloud Run reserves `/healthz`).
 
 ## 5. Scheduled jobs (Cloud Scheduler)
 
@@ -157,6 +193,14 @@ gcloud scheduler jobs create http p4u-lead-nudges --location=$REGION \
   --schedule="0 * * * *" --time-zone="Asia/Kolkata" \
   --uri=$APP/api/internal/cron/lead-nudges --http-method=POST \
   --headers=x-cron-secret=$SECRET
+```
+
+The jobs were created paused, because the cron endpoints only exist once this
+branch is deployed. After deploying, turn them on:
+
+```bash
+gcloud scheduler jobs resume p4u-followup-digest --location=$REGION
+gcloud scheduler jobs resume p4u-lead-nudges --location=$REGION
 ```
 
 Both jobs are safe to retry: a repeated run in the same period sends nothing
