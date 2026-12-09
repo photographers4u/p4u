@@ -30,7 +30,7 @@ declare global {
 }
 
 /** Loads Cashfree's checkout script once. */
-function loadCashfree(): Promise<NonNullable<Window["Cashfree"]>> {
+export function loadCashfree(): Promise<NonNullable<Window["Cashfree"]>> {
   if (window.Cashfree) return Promise.resolve(window.Cashfree);
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");

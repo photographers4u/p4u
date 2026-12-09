@@ -587,11 +587,15 @@ export const mobileRouter = new Hono<ApiAuthEnv>()
         requests,
         openCount: open,
         members: members.map(({ id, name }) => ({ id, name })),
-        projects: projects.map(({ id, name, clientName }) => ({
-          id,
-          name,
-          clientName,
-        })),
+        projects: projects.map(
+          ({ id, name, clientName, clientPhone, status }) => ({
+            id,
+            name,
+            clientName,
+            clientPhone,
+            status,
+          }),
+        ),
       };
     }),
   )
@@ -850,7 +854,11 @@ export const mobileRouter = new Hono<ApiAuthEnv>()
           getCurrentPhotographer(headers),
           getCurrentPhotographerOnboarding(headers),
           getSpecialityFormOptions(),
-          getPortfolioUploadsByUserId(user.id),
+          // No listing yet means no portfolio, not an error.
+          getPortfolioUploadsByUserId(user.id).catch((error: unknown) => {
+            if (error instanceof NotFoundError) return [];
+            throw error;
+          }),
         ]);
       return c.json({ photographer, onboarding, specialities, portfolio }, 200);
     } catch (error) {
