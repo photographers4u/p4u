@@ -429,7 +429,7 @@ class _EnquiryCardState extends ConsumerState<EnquiryCard> {
                     const Divider(height: Space.xl),
                     InfoRow(icon: Icons.person_outline_rounded, text: contact),
                     if (e.strOrNull('notes') != null) InfoRow(icon: Icons.notes_rounded, text: e.str('notes')),
-                    if (e.numOrNull('guests') != null) InfoRow(icon: Icons.groups_rounded, text: '${e.integer('guests')} guests'),
+                    if (e.numOrNull('guests') != null) InfoRow(icon: Icons.groups_rounded, text: Fmt.plural(e.integer('guests'), 'guest')),
                     for (final q in widget.quotes)
                       InfoRow(
                         icon: Icons.request_quote_rounded,
@@ -519,7 +519,7 @@ class _BucketList extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text(labelOf(row), style: const TextStyle(fontWeight: FontWeight.w500))),
-                Text('${row.integer('visits')} visits · ${row.integer('enquiries')} enquiries', style: Theme.of(context).textTheme.bodySmall),
+                Text('${Fmt.plural(row.integer('visits'), 'visit')} · ${Fmt.plural(row.integer('enquiries'), 'enquiry', 'enquiries')}', style: Theme.of(context).textTheme.bodySmall),
               ]),
               const SizedBox(height: 6),
               ProgressLine(value: row.number('visits') / max, color: Theme.of(context).colorScheme.primary),

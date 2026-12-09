@@ -152,7 +152,7 @@ class _SheetCard extends StatelessWidget {
         ]),
         const SizedBox(height: Space.md),
         Row(children: [
-          Text('${Fmt.count(sheet.integer('photos'))} photos', style: theme.textTheme.bodySmall),
+          Text(Fmt.plural(sheet.integer('photos'), 'photo'), style: theme.textTheme.bodySmall),
           const SizedBox(width: Space.lg),
           const Icon(Icons.favorite_rounded, size: 14, color: Color(0xFFF43F5E)),
           const SizedBox(width: 4),

@@ -157,11 +157,13 @@ abstract final class AppTheme {
         selectedColor: scheme.primary.withValues(alpha: 0.12),
         labelStyle: TextStyle(
           fontFamily: 'Poppins',
+          fontSize: 13.5,
           fontWeight: FontWeight.w500,
           color: scheme.onSurface,
         ),
         showCheckmark: false,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surface,

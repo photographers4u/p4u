@@ -94,7 +94,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 StatTile(label: 'Enquiries', value: Fmt.count(totals.integer('enquiries')), icon: Icons.inbox_rounded, tone: Tone.primary, onTap: () => context.go('/enquiries')),
                 StatTile(label: 'Booked value', value: Fmt.inr(totals.numOrNull('bookedValue'), compact: true), caption: Fmt.plural(totals.integer('bookings'), 'booking'), icon: Icons.verified_rounded, tone: Tone.success),
                 StatTile(label: 'Received', value: Fmt.inr(money.numOrNull('received'), compact: true), caption: 'Spent ${Fmt.inr(money.numOrNull('spent'), compact: true)}', icon: Icons.payments_rounded, tone: Tone.violet, onTap: () => context.push('/finances')),
-                StatTile(label: 'Shoots in 30 days', value: Fmt.count(totals.integer('upcomingShoots')), caption: '${totals.integer('activeProjects')} active projects', icon: Icons.photo_camera_rounded, tone: Tone.warning, onTap: () => context.go('/schedule')),
+                StatTile(label: 'Shoots in 30 days', value: Fmt.count(totals.integer('upcomingShoots')), caption: Fmt.plural(totals.integer('activeProjects'), 'active project'), icon: Icons.photo_camera_rounded, tone: Tone.warning, onTap: () => context.go('/schedule')),
               ]),
             ),
             PageSliver(

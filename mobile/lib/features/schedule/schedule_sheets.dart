@@ -40,7 +40,7 @@ Future<void> showEventDetails(BuildContext context, {required Json event, requir
           InfoRow(icon: Icons.schedule_rounded, text: timeRange(e)),
           if (venue != null) InfoRow(icon: Icons.place_rounded, text: venue),
           if (contact != null) InfoRow(icon: Icons.call_rounded, text: 'On-ground contact: ${Fmt.phone(contact)}'),
-          if (e.numOrNull('guestCount') != null) InfoRow(icon: Icons.groups_rounded, text: '${e.integer('guestCount')} guests'),
+          if (e.numOrNull('guestCount') != null) InfoRow(icon: Icons.groups_rounded, text: Fmt.plural(e.integer('guestCount'), 'guest')),
           if (maps != null || contact != null) ...[
             const SizedBox(height: Space.md),
             Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
