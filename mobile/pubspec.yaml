@@ -54,6 +54,7 @@ dependencies:
   shimmer: ^4.0.0
   flutter_localizations:
     sdk: flutter
+  flutter_cashfree_pg_sdk: ^2.7.0+55
 
 dev_dependencies:
   flutter_test:

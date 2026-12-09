@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfsubscriptioncheckoutpayment.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfpaymentgateway/cfpaymentgatewayservice.dart';
+import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsubssession.dart';
+import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/json.dart';
-import '../../core/config.dart';
 import '../../core/ui/fields.dart';
 import '../../core/ui/format.dart';
 import '../../core/ui/page.dart';
@@ -138,24 +141,32 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
-  /// POST /studio/billing/checkout {planId}. Opens the payment page the
-  /// server returns in the browser; the app checks the result on resume.
+  /// POST /studio/billing/checkout, then Cashfree's native subscription
+  /// checkout (UPI Autopay). The result comes back to this screen directly.
   Future<void> _checkout(Json plan) async {
     if (_checkingPlan != null) return;
     setState(() => _checkingPlan = plan.str('id'));
     try {
       final result = await ref.read(apiProvider).post('/studio/billing/checkout', {'planId': plan.str('id'), 'source': 'app'});
-      _watching = result.strOrNull('gatewayId');
-      final session = result.strOrNull('sessionId');
-      final url = session == null
-          ? null
-          : Uri.parse('${AppConfig.siteBase}/pay/autopay')
-              .replace(queryParameters: {'session': session, 'mode': result.str('mode', 'production')})
-              .toString();
-      if (!mounted) return;
-      // Until the server sends a hosted checkout link, finish on the website
-      // (Cashfree's subscription checkout needs its web SDK).
-      await Contact.url(context, url ?? '${AppConfig.siteBase}/studio/billing');
+      final gatewayId = result.str('gatewayId');
+      _watching = gatewayId;
+      final session = CFSubscriptionSessionBuilder()
+          .setEnvironment(result.str('mode') == 'sandbox' ? CFEnvironment.SANDBOX : CFEnvironment.PRODUCTION)
+          .setSubscriptionId(gatewayId)
+          .setSubscriptionSessionId(result.str('sessionId'))
+          .build();
+      final gateway = CFPaymentGatewayService();
+      gateway.setCallback(
+        (_) {
+          if (mounted) _check(gatewayId);
+        },
+        (error, _) {
+          if (!mounted) return;
+          toast(context, error.getMessage() ?? 'Payment was not completed.', error: true);
+          _check(gatewayId);
+        },
+      );
+      gateway.doPayment(CFSubscriptionPaymentBuilder().setSession(session).build());
     } catch (error) {
       if (mounted) toast(context, ApiException.from(error).message, error: true);
     } finally {
