@@ -51,7 +51,11 @@ export const studioBillingRouter = new Hono<ApiAuthEnv>()
     try {
       const user = getRequiredUser(c);
       return c.json(
-        await startCheckout(user.id, c.req.valid("json").planId),
+        await startCheckout(
+          user.id,
+          c.req.valid("json").planId,
+          c.req.valid("json").source,
+        ),
         200,
       );
     } catch (error) {

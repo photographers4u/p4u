@@ -284,7 +284,11 @@ export async function getBillingOverview(studioId: string) {
 }
 
 /** Starts UPI Autopay for a plan; the page opens Cashfree checkout. */
-export async function startCheckout(userId: string, planId: string) {
+export async function startCheckout(
+  userId: string,
+  planId: string,
+  source: "web" | "app" = "web",
+) {
   const studio = await requireStudio(userId, "billing.manage");
   const plan = await collections.platformPlan.findOne({
     _id: planId,
@@ -340,7 +344,10 @@ export async function startCheckout(userId: string, planId: string) {
     phone: phone.replace(/^\+91/, "").slice(-10),
     email: getContactEmail(owner?.email) || "billing@photographers4u.com",
     firstChargeAt,
-    returnUrl: `${base}/studio/billing?autopay=${gatewayId}`,
+    returnUrl:
+      source === "app"
+        ? `${base}/pay/autopay/done`
+        : `${base}/studio/billing?autopay=${gatewayId}`,
   });
 
   const at = new Date();

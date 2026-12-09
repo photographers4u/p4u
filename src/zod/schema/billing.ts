@@ -25,7 +25,11 @@ export const planInputSchema = z.object({
 });
 export type PlanInput = z.infer<typeof planInputSchema>;
 
-export const checkoutInputSchema = z.object({ planId: idValueSchema });
+export const checkoutInputSchema = z.object({
+  planId: idValueSchema,
+  /** The app can't share the browser's login, so it returns to a public page. */
+  source: z.enum(["web", "app"]).optional(),
+});
 
 export const compInputSchema = z.object({
   /** Studio owner's WhatsApp number, or the studio's P4U profile slug. */

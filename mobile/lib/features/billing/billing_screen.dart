@@ -144,7 +144,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (_checkingPlan != null) return;
     setState(() => _checkingPlan = plan.str('id'));
     try {
-      final result = await ref.read(apiProvider).post('/studio/billing/checkout', {'planId': plan.str('id')});
+      final result = await ref.read(apiProvider).post('/studio/billing/checkout', {'planId': plan.str('id'), 'source': 'app'});
       _watching = result.strOrNull('gatewayId');
       final session = result.strOrNull('sessionId');
       final url = session == null
