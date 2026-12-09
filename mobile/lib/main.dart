@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app.dart';
@@ -10,6 +11,8 @@ import 'core/api/api_client.dart';
 import 'core/auth/session.dart';
 import 'core/auth/token_store.dart';
 import 'core/push/push_service.dart';
+import 'core/router.dart';
+import 'features/contact_sheets/uploader.dart';
 import 'features/notifications/notifications.dart';
 
 Future<void> main() async {
@@ -33,6 +36,11 @@ Future<void> main() async {
   PushService.onForegroundMessage = () {
     unawaited(container.read(notificationsProvider.notifier).refresh());
   };
+
+  // Background photo uploads survive restarts; resume them now.
+  unawaited(SheetUploader.instance.init(container.read(apiProvider)));
+  SessionHooks.beforeSignOut.add(SheetUploader.instance.reset);
+  SheetUploader.instance.onOpenUploads = () => rootNavigatorKey.currentContext?.push('/uploads');
 
   runApp(UncontrolledProviderScope(container: container, child: const P4uApp()));
 }

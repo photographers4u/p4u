@@ -16,6 +16,8 @@ import '../../core/ui/sheets.dart';
 import '../../core/ui/tokens.dart';
 import '../../core/ui/widgets.dart';
 import '../finance/transaction_sheet.dart';
+import '../invoices/invoice_editor_screen.dart';
+import '../invoices/invoice_widgets.dart';
 import 'project_schedule.dart';
 import 'project_sheet.dart';
 import 'projects_screen.dart';
@@ -505,22 +507,22 @@ class _PaymentsTab extends ConsumerWidget {
           ]),
         ),
       ],
-      if (invoices.isNotEmpty) ...[
-        const SizedBox(height: Space.xl),
-        const SectionHeader('Invoices'),
-        SectionCard(
-          padding: EdgeInsets.zero,
-          child: Column(children: [
-            for (final inv in invoices)
-              ListTile(
-                title: Text(inv.str('title', 'Invoice')),
-                subtitle: Text('${Fmt.inr(inv.numOrNull('total'))} · ${L.of(L.invoiceStatusLabels, inv.str('status'))}'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => context.push('/invoices'),
-              ),
-          ]),
-        ),
+      const SizedBox(height: Space.xl),
+      const SectionHeader('Invoices'),
+      for (final inv in invoices) ...[
+        InvoiceCard(invoice: inv, projectName: p.str('name'), onChanged: onChanged),
+        const SizedBox(height: Space.md),
       ],
+      OutlinedButton.icon(
+        icon: const Icon(Icons.receipt_long_rounded),
+        label: const Text('Create invoice'),
+        onPressed: () async {
+          final created = await Navigator.of(context).push<bool>(
+            MaterialPageRoute(builder: (_) => InvoiceEditorScreen(projectId: p.str('id'))),
+          );
+          if (created == true) onChanged();
+        },
+      ),
     ]);
   }
 }

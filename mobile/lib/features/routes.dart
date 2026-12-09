@@ -3,7 +3,32 @@ import 'package:go_router/go_router.dart';
 
 import '../core/auth/me.dart';
 import '../core/nav/sections.dart';
+import 'billing/billing_screen.dart';
+import 'contact_sheets/contact_sheet_screen.dart';
+import 'contact_sheets/contact_sheets_screen.dart';
+import 'contact_sheets/uploads_screen.dart';
+import 'deliveries/deliveries_screen.dart';
+import 'deliveries/delivery_editor_screen.dart';
+import 'production/production_screen.dart';
 import 'dashboard/dashboard_screen.dart';
+import 'help/how_it_works_screen.dart';
+import 'profile/portfolio_screen.dart';
+import 'profile/profile_insights_screen.dart';
+import 'profile/profile_screen.dart';
+import 'profile/profile_setup_screen.dart';
+import 'reviews/reviews_screen.dart';
+import 'settings/settings_screen.dart';
+import 'team/team_screen.dart';
+import 'data/data_screen.dart';
+import 'finance/finances_screen.dart';
+import 'follow_ups/follow_ups_screen.dart';
+import 'invoices/invoice_editor_screen.dart';
+import 'invoices/invoices_screen.dart';
+import 'quotations/quotation_detail_screen.dart';
+import 'quotations/quotation_editor_screen.dart';
+import 'quotations/quotations_screen.dart';
+import 'requests/requests_screen.dart';
+import 'schedule/schedule_screen.dart';
 import 'enquiries/enquiries_screen.dart';
 import 'projects/project_detail_screen.dart';
 import 'projects/projects_screen.dart';
@@ -16,6 +41,25 @@ final Map<String, Widget Function(GoRouterState)> _screens = {
   '/home': (_) => const DashboardScreen(),
   '/enquiries': (_) => const EnquiriesScreen(),
   '/projects': (_) => const ProjectsScreen(),
+  '/schedule': (_) => const ScheduleScreen(),
+  '/follow-ups': (_) => const FollowUpsScreen(),
+  '/requests': (_) => const RequestsScreen(),
+  '/data': (_) => const DataScreen(),
+  '/quotations': (s) => QuotationsScreen(initialTab: s.uri.queryParameters['tab']),
+  '/invoices': (s) => InvoicesScreen(initialStatus: s.uri.queryParameters['status']),
+  '/finances': (s) => FinancesScreen(initialTab: s.uri.queryParameters['tab']),
+  '/team': (s) => TeamScreen(initialType: s.uri.queryParameters['type']),
+  '/billing': (_) => const BillingScreen(),
+  '/settings': (s) => SettingsScreen(initialTab: s.uri.queryParameters['tab']),
+  '/how-it-works': (s) => HowItWorksScreen(initialTopic: s.uri.queryParameters['topic']),
+  '/profile': (_) => const ProfileScreen(),
+  '/profile/portfolio': (_) => const PortfolioScreen(),
+  '/profile/insights': (s) => ProfileInsightsScreen(initialRange: s.uri.queryParameters['range']),
+  '/profile/setup': (_) => const ProfileSetupScreen(),
+  '/reviews': (_) => const ReviewsScreen(),
+  '/post-production': (_) => const ProductionScreen(),
+  '/deliverables': (_) => const DeliveriesScreen(),
+  '/contact-sheets': (_) => const ContactSheetsScreen(),
 };
 
 List<RouteBase> featureRoutes() => [
@@ -32,9 +76,33 @@ List<RouteBase> featureRoutes() => [
         ),
       ),
       GoRoute(
-        path: '/uploads',
-        builder: (_, _) => const ComingSoonScreen(title: 'Uploads'),
+        path: '/quotations/new',
+        builder: (_, s) => QuotationEditorScreen(enquiryId: s.uri.queryParameters['enquiry']),
       ),
+      GoRoute(
+        path: '/quotations/:id',
+        builder: (_, s) => QuotationDetailScreen(id: s.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/quotations/:id/edit',
+        builder: (_, s) => QuotationEditorScreen(id: s.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/invoices/new',
+        builder: (_, s) => InvoiceEditorScreen(
+          projectId: s.uri.queryParameters['project'],
+          splitId: s.uri.queryParameters['split'],
+        ),
+      ),
+      GoRoute(
+        path: '/deliverables/:id',
+        builder: (_, s) => DeliveryEditorScreen(id: s.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/contact-sheets/:id',
+        builder: (_, s) => ContactSheetScreen(id: s.pathParameters['id']!, tab: s.uri.queryParameters['tab']),
+      ),
+      GoRoute(path: '/uploads', builder: (_, _) => const UploadsScreen()),
     ];
 
 /// All section definitions regardless of role (for permission redirects).

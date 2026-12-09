@@ -71,7 +71,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
 
   String get _title => switch (_kind) {
         'payment' => 'Record payment',
-        'crew_payout' => 'Pay crew',
+        'payout' => 'Pay crew',
         _ => 'Add expense',
       };
 
@@ -85,7 +85,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
           return ref.read(apiProvider).post('/studio/finance', {
             'kind': _kind,
             'projectId': _projectId,
-            'memberId': _kind == 'crew_payout' ? _memberId : null,
+            'memberId': _kind == 'payout' ? _memberId : null,
             'category': _kind == 'expense' ? _category : null,
             'mode': _mode,
             'amount': amount,
@@ -109,7 +109,7 @@ class _TransactionFormState extends ConsumerState<_TransactionForm> {
             const FieldGap(),
             LabelDropdown(label: 'Project', labels: widget.projects, value: _projectId, allowEmpty: true, emptyLabel: 'No project', onChanged: (v) => setState(() => _projectId = v)),
           ],
-          if (_kind == 'crew_payout' && widget.members.isNotEmpty) ...[
+          if (_kind == 'payout' && widget.members.isNotEmpty) ...[
             const FieldGap(),
             LabelDropdown(label: 'Crew member', labels: widget.members, value: _memberId, allowEmpty: true, onChanged: (v) => setState(() => _memberId = v)),
           ],
