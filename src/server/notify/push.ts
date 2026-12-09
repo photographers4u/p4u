@@ -29,7 +29,10 @@ export const pushTransport = {
     message: PushMessage,
     platform: DevicePlatform,
   ): Promise<"ok" | "gone" | "error"> {
-    const projectId = env.GCP_PROJECT_ID ?? gcpServiceAccount()?.project_id;
+    const projectId =
+      env.FIREBASE_PROJECT_ID ??
+      env.GCP_PROJECT_ID ??
+      gcpServiceAccount()?.project_id;
     if (!projectId) return "error";
     const accessToken = await gcpAccessToken(FCM_SCOPE);
     const data = {

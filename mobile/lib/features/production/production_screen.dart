@@ -195,10 +195,9 @@ class _ProductionScreenState extends ConsumerState<ProductionScreen> {
         ),
       ),
       SliverToBoxAdapter(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.page, Space.sm, Space.page, 0),
-          child: Row(children: [
+          child: Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
             _FilterChip(
               label: 'All projects',
               value: _projectId == null ? null : projectName[_projectId] ?? 'Project',

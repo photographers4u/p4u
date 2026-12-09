@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'format.dart';
+import 'sheets.dart';
 import 'tokens.dart';
 
 /// White rounded card with a hairline border (the web's StudioCard).
@@ -221,30 +222,58 @@ class ChipsBar<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onSelected;
 
+  String _label(ChipOption<T> o) => o.count == null ? o.label : '${o.label}  ${o.count}';
+
+  void _select(T value) {
+    HapticFeedback.selectionClick();
+    onSelected(value);
+  }
+
+  /// Up to 8 options wrap onto lines; more collapse into one picker button.
+  /// Nothing scrolls sideways.
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: Space.page),
-        child: Row(
-          children: [
-            for (final option in options) ...[
-              ChoiceChip(
-                label: Text(
-                  option.count == null
-                      ? option.label
-                      : '${option.label}  ${option.count}',
+  Widget build(BuildContext context) {
+    final padding = const EdgeInsets.symmetric(horizontal: Space.page);
+    if (options.length > 8) {
+      final current = options.where((o) => o.value == selected).firstOrNull ?? options.first;
+      return Padding(
+        padding: padding,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: ActionChip(
+            avatar: const Icon(Icons.tune_rounded, size: 18),
+            label: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(_label(current), overflow: TextOverflow.ellipsis)),
+              const Icon(Icons.expand_more_rounded, size: 18),
+            ]),
+            onPressed: () => showActionsSheet(context, actions: [
+              for (final o in options)
+                SheetAction(
+                  o.value == selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                  _label(o),
+                  () => _select(o.value),
                 ),
-                selected: option.value == selected,
-                onSelected: (_) {
-                  HapticFeedback.selectionClick();
-                  onSelected(option.value);
-                },
-              ),
-              const SizedBox(width: Space.sm),
-            ],
-          ],
+            ]),
+          ),
         ),
       );
+    }
+    return Padding(
+      padding: padding,
+      child: Wrap(
+        spacing: Space.sm,
+        runSpacing: Space.sm,
+        children: [
+          for (final option in options)
+            ChoiceChip(
+              label: Text(_label(option)),
+              selected: option.value == selected,
+              onSelected: (_) => _select(option.value),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Search box that reports after the user pauses typing.

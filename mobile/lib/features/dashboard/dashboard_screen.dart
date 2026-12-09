@@ -24,8 +24,8 @@ final dashboardProvider = FutureProvider.autoDispose.family<Json, String>(
 const _ranges = [
   ChipOption('this_month', 'This month'),
   ChipOption('last_month', 'Last month'),
-  ChipOption('quarter', 'This quarter'),
-  ChipOption('year', 'This year'),
+  ChipOption('quarter', 'Quarter'),
+  ChipOption('year', 'Year'),
 ];
 
 class DashboardScreen extends ConsumerStatefulWidget {

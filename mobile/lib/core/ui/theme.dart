@@ -83,10 +83,8 @@ abstract final class AppTheme {
             : SystemUiOverlayStyle.dark.copyWith(
                 statusBarColor: Colors.transparent,
               ),
-        titleTextStyle: text.titleLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.3,
-        ),
+        // No titleTextStyle: it would also shrink the large expanded page
+        // titles. Defaults use the themed titleLarge / headlineSmall.
       ),
       cardTheme: CardThemeData(
         color: scheme.surface,

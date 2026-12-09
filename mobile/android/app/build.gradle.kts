@@ -41,7 +41,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.photographers4u.app"
+        applicationId = "com.p4u.studio"
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode

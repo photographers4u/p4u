@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 // Opens the installed app on its billing screen; Play Store if it's missing.
 const APP_LINK =
-  "intent://app/billing#Intent;scheme=p4u;package=com.photographers4u.app;end";
+  "intent://app/billing#Intent;scheme=p4u;package=com.p4u.studio;end";
 
 /** Where Cashfree returns after an app checkout. Needs no login. */
 export default function AutopayDonePage() {

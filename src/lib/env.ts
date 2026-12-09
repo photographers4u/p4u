@@ -11,6 +11,8 @@ export const env = createEnv({
     // ImageKit URLs keep working until scripts/migrate-imagekit-to-gcs.ts runs.
     STORAGE_PROVIDER: z.enum(["imagekit", "gcs"]).default("imagekit"),
     GCP_PROJECT_ID: z.string().min(1).optional(),
+    /** Firebase project for push, when it isn't the storage project. */
+    FIREBASE_PROJECT_ID: z.string().min(1).optional(),
     // Service-account key JSON, base64-encoded (Hostinger isn't on GCP).
     GCP_SA_KEY_B64: z.string().min(1).optional(),
     // Public-read bucket: avatars, portfolio, covers, quote documents.
@@ -88,6 +90,7 @@ export const env = createEnv({
     IMAGEKIT_PUBLIC_KEY: process.env.IMAGEKIT_PUBLIC_KEY,
     STORAGE_PROVIDER: process.env.STORAGE_PROVIDER,
     GCP_PROJECT_ID: process.env.GCP_PROJECT_ID,
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
     GCP_SA_KEY_B64: process.env.GCP_SA_KEY_B64,
     GCS_PUBLIC_BUCKET: process.env.GCS_PUBLIC_BUCKET,
     GCS_PRIVATE_BUCKET: process.env.GCS_PRIVATE_BUCKET,

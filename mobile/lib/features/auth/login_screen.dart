@@ -28,6 +28,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   _Method _method = _Method.whatsapp;
   _Step _step = _Step.enter;
   bool _usePassword = false;
+  bool _showPassword = false;
   bool _busy = false;
   String? _error;
   String _target = '';
@@ -299,11 +300,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _password,
-          obscureText: true,
+          obscureText: !_showPassword,
           autofillHints: const [AutofillHints.password],
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _passwordSignIn(),
-          decoration: const InputDecoration(labelText: 'Password'),
+          decoration: InputDecoration(
+            labelText: 'Password',
+            suffixIcon: IconButton(
+              tooltip: _showPassword ? 'Hide password' : 'Show password',
+              icon: Icon(_showPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+              onPressed: () => setState(() => _showPassword = !_showPassword),
+            ),
+          ),
         ),
       ],
     ];
@@ -334,20 +342,18 @@ class _Brand extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 52,
+            height: 52,
+            padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.primary, Color(0xFF4F7CFF)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE6E8EF)),
               boxShadow: const [
-                BoxShadow(color: Color(0x401447E6), blurRadius: 16, offset: Offset(0, 6)),
+                BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 6)),
               ],
             ),
-            child: const Icon(Icons.camera_rounded, color: Colors.white),
+            child: Image.asset('assets/brand/logo.png', semanticLabel: 'Photographers4U'),
           ),
           const SizedBox(width: 12),
           Column(
