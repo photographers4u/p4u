@@ -2,6 +2,7 @@
 
 import {
   ArrowRight,
+  BellRing,
   Building2,
   Camera,
   CornerDownLeft,
@@ -109,6 +110,13 @@ const PAGES: (Omit<Destination, "group" | "key"> & {
     icon: UserRound,
     permission: "panel.access",
     keywords: "accounts people",
+  },
+  {
+    title: "Notifications",
+    href: "/admin/notifications" as Route,
+    icon: BellRing,
+    permission: "notifications.send",
+    keywords: "announce broadcast push message send everyone",
   },
   {
     title: "Staff accounts",

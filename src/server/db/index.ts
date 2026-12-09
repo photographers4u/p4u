@@ -5,6 +5,7 @@ import { type ClientSession, type Db, MongoClient } from "mongodb";
 import { getEnvVariable } from "@/lib/env";
 import {
   type AccountDoc,
+  type AdminBroadcastDoc,
   type BillingEventDoc,
   type BillingPaymentDoc,
   type BookmarkDoc,
@@ -208,6 +209,7 @@ export const collections = {
     COLLECTIONS.studioSheetPhoto,
   ),
   userDevice: db.collection<UserDeviceDoc>(COLLECTIONS.userDevice),
+  adminBroadcast: db.collection<AdminBroadcastDoc>(COLLECTIONS.adminBroadcast),
 };
 
 /**

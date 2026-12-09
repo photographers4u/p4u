@@ -1,4 +1,5 @@
 import type { CollectionDefinition } from "../helpers/mongo";
+import { adminBroadcast } from "./admin-broadcast";
 import { account, session, user, verification } from "./auth-schema";
 import {
   billingEvent,
@@ -37,6 +38,7 @@ import {
 import { studioInvoice } from "./studio-invoice";
 import { userDevice } from "./user-device";
 
+export * from "./admin-broadcast";
 export * from "./auth-schema";
 export * from "./billing";
 export * from "./bookmark";
@@ -100,6 +102,7 @@ export const collectionDefinitions: readonly CollectionDefinition[] = [
   studioSheet,
   studioSheetPhoto,
   userDevice,
+  adminBroadcast,
 ];
 
 export const COLLECTIONS = {
@@ -142,4 +145,5 @@ export const COLLECTIONS = {
   studioSheet: studioSheet.name,
   studioSheetPhoto: studioSheetPhoto.name,
   userDevice: userDevice.name,
+  adminBroadcast: adminBroadcast.name,
 } as const;

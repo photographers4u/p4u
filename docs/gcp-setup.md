@@ -241,6 +241,25 @@ gcloud scheduler jobs create http p4u-billing-reconcile --location=$REGION \
   --headers=x-cron-secret=$SECRET
 ```
 
+### Admin notifications (scheduled)
+
+Admin -> Notifications sends an announcement to one user or to everyone
+(bell + push). "Send now" goes out straight away; scheduled ones are sent by
+this job, so they leave up to 5 minutes after their time:
+
+```bash
+gcloud scheduler jobs create http p4u-broadcasts --location=$REGION \
+  --schedule="*/5 * * * *" --time-zone="Asia/Kolkata" \
+  --uri=$APP/api/internal/cron/broadcasts --http-method=POST \
+  --headers=x-cron-secret=$SECRET
+```
+
+Run `pnpm db:indexes` after deploying (new `admin_broadcast` collection).
+Each run claims a due notification atomically before sending, so overlapping
+runs or retries never send twice. A send interrupted by a crash or restart
+stays "Sending" in the history and is not retried, because a retry would
+notify everyone again.
+
 ## Contact Sheet (Milestone F)
 
 Contact Sheet uses the private bucket, the media worker and the zip

@@ -16,6 +16,7 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down --volumes --remove-orphans",
     "shadcn:add": "pnpm dlx shadcn@latest add",
+    "test": "vitest run",
     "typecheck": "next typegen && tsc --project tsconfig.json --noEmit --incremental false"
   },
   "dependencies": {
@@ -65,10 +66,12 @@
     "@types/react-dom": "^19",
     "@types/ua-parser-js": "^0.7.39",
     "babel-plugin-react-compiler": "1.0.0",
+    "mongodb-memory-server": "^12.0.0",
     "postgres": "^3.4.8",
     "react-email": "5.2.10",
     "tailwindcss": "^4",
     "tsx": "^4.21.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

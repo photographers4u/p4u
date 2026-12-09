@@ -21,6 +21,8 @@ export const ADMIN_PERMISSIONS = [
   "reviews.moderate",
   /** Plans, subscribers, Cashfree transactions: admins only. */
   "plans.manage",
+  /** Notifications to one user or to everyone: admins only. */
+  "notifications.send",
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];

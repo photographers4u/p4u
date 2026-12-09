@@ -3,6 +3,7 @@
 allowBuilds:
   esbuild: true
   sharp: true
+  mongodb-memory-server: false
   msw: false
   unrs-resolver: false
 
@@ -11,5 +12,6 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
 ignoredBuiltDependencies:
+  - mongodb-memory-server
   - msw
   - unrs-resolver

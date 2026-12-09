@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BellRing,
   Building2,
   Camera,
   CreditCard,
@@ -116,6 +117,13 @@ const billingItem = {
   permission: "plans.manage" as AdminPermission,
 };
 
+const notificationsItem = {
+  title: "Notifications",
+  url: "/admin/notifications" as Route,
+  icon: BellRing,
+  permission: "notifications.send" as AdminPermission,
+};
+
 const teamPerformanceItem = {
   title: "Team performance",
   url: "/admin/performance" as Route,
@@ -154,6 +162,9 @@ export function AdminSidebar({
       ? [teamPerformanceItem]
       : []),
     ...teamGroup.items,
+    ...(hasAdminPermission(user.role, notificationsItem.permission)
+      ? [notificationsItem]
+      : []),
   ];
 
   const handleNavigate = () => {

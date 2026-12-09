@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { accountRouter } from "./account";
+import { adminNotificationRouter } from "./admin-notification";
 import { adminPhotographerRouter } from "./admin-photographer";
 import { adminSearchRouter } from "./admin-search";
 import { adminStaffRouter } from "./admin-staff";
@@ -49,6 +50,7 @@ export const routes = new Hono()
   .route("/admin/photographers", adminPhotographerRouter)
   .route("/admin/staff", adminStaffRouter)
   .route("/admin/search", adminSearchRouter)
+  .route("/admin/notifications", adminNotificationRouter)
   .route("/bookmark", bookmarkRouter)
   .route("/mobile", mobileRouter)
   .route("/notification", notificationRouter)

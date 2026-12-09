@@ -42,6 +42,35 @@ export const notificationDal = {
     return toRecord(doc);
   },
 
+  /**
+   * Writes one in-app notification per user in a single insert. Unlike
+   * `create` it does not push: bulk senders push themselves, with bounded
+   * concurrency, using the returned ids.
+   */
+  async createMany(
+    userIds: readonly string[],
+    input: Omit<CreateNotificationInput, "userId">,
+  ): Promise<NotificationDoc[]> {
+    if (userIds.length === 0) return [];
+    const now = new Date();
+    const docs = userIds.map(
+      (userId): NotificationDoc => ({
+        ...primaryKeyFields(),
+        ...timestampFields(now),
+        body: input.body ?? null,
+        link: input.link ?? null,
+        title: input.title,
+        type: input.type,
+        userId,
+        readAt: null,
+      }),
+    );
+
+    await collections.notification.insertMany(docs, { ordered: false });
+
+    return docs;
+  },
+
   async listByUserId(userId: string): Promise<NotificationRecord[]> {
     const docs = await collections.notification
       .find({ userId })
