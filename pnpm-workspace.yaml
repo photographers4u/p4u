@@ -15,3 +15,8 @@ ignoredBuiltDependencies:
   - mongodb-memory-server
   - msw
   - unrs-resolver
+
+# pnpm 11 rejects packages published in the last day (minimumReleaseAge).
+# rolldown (via vitest) pulled in a day-old release; pin the previous one.
+overrides:
+  "@rolldown/pluginutils": 1.1.1
