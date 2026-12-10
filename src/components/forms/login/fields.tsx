@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -106,6 +107,8 @@ export function LoginFields({
       toast.error(error.message ?? "Invalid email or password");
       return;
     }
+
+    posthog.capture("user_signed_in", { method: "email_password" });
 
     // success -> switch state
     setRedirectTarget("account");

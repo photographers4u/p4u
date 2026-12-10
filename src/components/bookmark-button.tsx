@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import posthog from "posthog-js";
 import { Suspense } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -73,8 +74,10 @@ function BookmarkButtonContent({
     const result = await toggleBookmark(identifier, value);
 
     if (result === true) {
+      posthog.capture("photographer_bookmarked", { identifier });
       toast.success(`${activeLabel}.`);
     } else if (result === false) {
+      posthog.capture("photographer_unbookmarked", { identifier });
       toast.success("Removed from saved photographers.");
     }
   }

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { postHogLog } from "@/lib/posthog-logs";
 import {
   addDays,
   DEFAULT_LANDING_PAGE,
@@ -244,6 +245,12 @@ async function createLead(
     projectId: null,
     channel: lead.channel,
     campaign: lead.campaign,
+  });
+
+  postHogLog("info", "studio enquiry created", {
+    channel: lead.channel,
+    source: lead.source,
+    has_event_date: Boolean(input.eventDate),
   });
 
   try {

@@ -3,6 +3,7 @@
 import { FolderPlus, Send, Trash2 } from "lucide-react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -39,7 +40,14 @@ export function QuotationActions({
           param: { id },
           json: { status: next },
         }),
-      { success },
+      {
+        success,
+        onSuccess: () =>
+          posthog.capture("quotation_status_changed", {
+            from_status: status,
+            to_status: next,
+          }),
+      },
     );
 
   return (
@@ -92,8 +100,12 @@ export function QuotationActions({
                 }),
               {
                 success: "Project created from quotation",
-                onSuccess: ({ projectId: newId }) =>
-                  router.push(`/studio/projects/${newId}` as Route),
+                onSuccess: ({ projectId: newId }) => {
+                  posthog.capture("project_created_from_quotation", {
+                    quotation_status: status,
+                  });
+                  router.push(`/studio/projects/${newId}` as Route);
+                },
               },
             )
           }

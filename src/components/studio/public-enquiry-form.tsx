@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2 } from "lucide-react";
+import posthog from "posthog-js";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -106,6 +107,12 @@ export function PublicEnquiryForm({
             toast.error(errorMessage ?? "Couldn't send your enquiry.");
             return;
           }
+          posthog.capture("enquiry_submitted", {
+            target_kind: target.kind,
+            shoot_type: json.shootType,
+            has_event_date: Boolean(json.eventDate),
+            has_budget: json.budget != null,
+          });
           setSent(true);
         } catch {
           toast.error("Network error. Please try again.");

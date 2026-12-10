@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Share2 } from "lucide-react";
+import posthog from "posthog-js";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ export function ShareProfileButton({
     if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
       try {
         await navigator.share({ title, url });
+        posthog.capture("profile_shared", { method: "native_share", path });
       } catch {
         // User closed the share sheet.
       }
@@ -38,6 +40,7 @@ export function ShareProfileButton({
 
     try {
       await navigator.clipboard.writeText(url);
+      posthog.capture("profile_shared", { method: "copy_link", path });
       setCopied(true);
       toast.success("Profile link copied");
       setTimeout(() => setCopied(false), 2000);

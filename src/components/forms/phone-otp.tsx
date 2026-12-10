@@ -2,6 +2,7 @@
 
 import { MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -199,6 +200,10 @@ export function PhoneOtpForm({
     const user = data.user as { name?: string | null; role?: string | null };
     const role = user.role ?? null;
     setVerifiedRole(role);
+
+    if (purpose === "sign-in") {
+      posthog.capture("user_signed_in", { method: "phone_otp" });
+    }
 
     if (needsDisplayName(user.name)) {
       if (askName === "upfront" && name.trim()) {

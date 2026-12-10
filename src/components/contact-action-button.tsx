@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import posthog from "posthog-js";
 import { forwardRef, type ReactNode } from "react";
 import { trackContactClick } from "@/lib/analytics/client";
 import { apiClient } from "@/lib/api-client";
@@ -24,6 +25,11 @@ export const ContactActionButton = forwardRef<
   function handleClick() {
     const json = { photographerId, method };
     trackContactClick({ photographerId, method, signedIn: shouldTrack });
+    posthog.capture("photographer_contact_clicked", {
+      photographer_id: photographerId,
+      method,
+      signed_in: shouldTrack,
+    });
 
     // Signed-out visitors are sent to sign in instead of seeing the number;
     // record that as an attempt so the drop-off at the sign-in wall shows up.

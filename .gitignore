@@ -53,3 +53,4 @@ next-env.d.ts
 
 # IP location database (pnpm geoip:update)
 /.geoip
+.env

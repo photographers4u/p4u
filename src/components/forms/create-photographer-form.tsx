@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -322,6 +323,11 @@ export function CreatePhotographerForm({
       }
 
       const nextState = responsePayload as PhotographerOnboardingState;
+
+      posthog.capture("photographer_onboarding_step_saved", { step });
+      if (!wasPendingReview && isPhotographerSubmittedForReview(nextState)) {
+        posthog.capture("photographer_profile_submitted_for_review");
+      }
 
       const shouldOpenPortfolio =
         isPhotographerSubmittedForReview(nextState) ||

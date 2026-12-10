@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -123,6 +124,8 @@ export function EmailOtpForm({
       });
       return;
     }
+
+    posthog.capture("user_signed_in", { method: "email_otp" });
 
     setIsRedirecting(true);
     router.replace(getSafeAuthCallbackUrl(callbackUrl));

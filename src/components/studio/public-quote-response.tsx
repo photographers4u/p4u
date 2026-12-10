@@ -2,6 +2,7 @@
 
 import { Check, MessageSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export function PublicQuoteResponse({ token }: { token: string }) {
         toast.error(errorMessage ?? "Something went wrong.");
         return;
       }
+      posthog.capture("quotation_responded", { action });
       toast.success(
         action === "accept"
           ? "Accepted! Your photographer will be in touch."

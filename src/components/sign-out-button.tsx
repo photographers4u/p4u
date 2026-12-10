@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import * as React from "react";
 import {
   AlertDialog,
@@ -27,7 +28,10 @@ export function SignOutButton() {
 
       await authClient.signOut({
         fetchOptions: {
-          onSuccess: () => router.replace("/"),
+          onSuccess: () => {
+            posthog.capture("user_signed_out");
+            router.replace("/");
+          },
         },
       });
     } catch (_error) {
