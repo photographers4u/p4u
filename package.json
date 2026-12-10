@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "NODE_ENV=production next build --webpack",
+    "build": "(tsx scripts/download-geoip.ts || echo '[geoip] download failed; visits will be recorded without a location') && NODE_ENV=production next build --webpack",
     "start": "NODE_ENV=production next start",
     "lint": "biome check",
     "format": "biome format --write",
