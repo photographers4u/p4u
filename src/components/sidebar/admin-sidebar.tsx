@@ -3,6 +3,7 @@
 import {
   Building2,
   Camera,
+  CreditCard,
   Globe,
   Inbox,
   LayoutDashboard,
@@ -61,6 +62,8 @@ const insightsGroup = {
     {
       title: "P4U Studio",
       url: "/admin/studio" as Route,
+      // Subscriptions has its own item, so don't highlight both.
+      exact: true,
       icon: Building2,
     },
   ],
@@ -80,6 +83,13 @@ const photographersGroup = {
       icon: Building2,
     },
   ],
+};
+
+const subscriptionsItem = {
+  title: "Subscriptions",
+  url: "/admin/studio/subscriptions" as Route,
+  icon: CreditCard,
+  permission: "billing.view" as AdminPermission,
 };
 
 const teamGroup = {
@@ -171,7 +181,14 @@ export function AdminSidebar({
       <SidebarContent>
         <NavMain label="Work" items={overviewItems} />
         {hasAdminPermission(user.role, "analytics.view") ? (
-          <NavMain label={insightsGroup.label} items={insightsGroup.items} />
+          <NavMain
+            label={insightsGroup.label}
+            items={
+              hasAdminPermission(user.role, subscriptionsItem.permission)
+                ? [...insightsGroup.items, subscriptionsItem]
+                : insightsGroup.items
+            }
+          />
         ) : null}
         <NavMain
           label={photographersGroup.label}

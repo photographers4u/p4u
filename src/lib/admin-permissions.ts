@@ -15,6 +15,7 @@ export const ADMIN_PERMISSIONS = [
   "photographer.portfolio_upload",
   "photographer.impersonate",
   "analytics.view",
+  "billing.view",
   "staff.view",
   "staff.manage",
   "staff.view_performance",

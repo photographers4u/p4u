@@ -1,12 +1,15 @@
 import {
   Activity,
   Building2,
+  CreditCard,
   FolderKanban,
   Inbox,
   IndianRupee,
   Wallet,
 } from "lucide-react";
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
+import { headers } from "next/headers";
+import Link from "next/link";
 import {
   DonutChart,
   type DonutChartSlice,
@@ -20,6 +23,7 @@ import { StatTile } from "@/components/admin/dashboard/stat-tile";
 import { TrendChart } from "@/components/admin/dashboard/trend-chart";
 import { PageHeader } from "@/components/admin/ui/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -42,6 +46,7 @@ import {
   STUDIO_PROJECTS_COLOR,
 } from "@/lib/admin-dashboard-colors";
 import { getAdminDashboardRangeFilters } from "@/lib/admin-dashboard-range";
+import { hasAdminPermission } from "@/lib/admin-permissions";
 import type { SearchParamsRecord } from "@/lib/search-params";
 import {
   enquiryChannelLabels,
@@ -50,6 +55,7 @@ import {
   quotationStatusLabels,
   shootTypeLabels,
 } from "@/lib/studio";
+import { getAdminAuthSession } from "@/server/auth/session";
 import { getAdminStudioOverview } from "@/server/services/admin-analytics";
 import {
   enquiryStatusValues,
@@ -75,6 +81,8 @@ export default async function AdminStudioPage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
+  const session = await getAdminAuthSession({ headers: await headers() });
+  const canViewBilling = hasAdminPermission(session.user.role, "billing.view");
   const { range } = getAdminDashboardRangeFilters(await searchParams);
   const data = await getAdminStudioOverview(range);
 
@@ -124,7 +132,19 @@ export default async function AdminStudioPage({
     <div className="space-y-8">
       <PageHeader
         title="P4U Studio"
-        actions={<RangeTabs activeRange={range} basePath={BASE_PATH} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {canViewBilling ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={"/admin/studio/subscriptions" as Route}>
+                  <CreditCard className="size-4" />
+                  Subscriptions
+                </Link>
+              </Button>
+            ) : null}
+            <RangeTabs activeRange={range} basePath={BASE_PATH} />
+          </div>
+        }
       />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
