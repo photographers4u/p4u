@@ -7,7 +7,8 @@ type FooterLink = { label: string; href: string };
 
 const DIRECTORY: FooterLink[] = [
   { label: "Find photographers", href: "/" },
-  { label: "Dashboard", href: "/dashboard" },
+  { label: "P4U Studio", href: "/p4u-studio" },
+  { label: "Pricing", href: "/pricing" },
 ];
 
 const CITIES_LINKS: FooterLink[] = FEATURED_CITY_LINKS.map((city) => ({
@@ -207,7 +208,16 @@ export function Footer() {
             </div>
           </div>
           <p className="text-xs text-stone-400 dark:text-stone-600">
-            All rights reserved.
+            A product of{" "}
+            <a
+              href="https://uncubelabs.com"
+              target="_blank"
+              rel="noopener"
+              className="text-stone-500 transition-colors duration-200 hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-100"
+            >
+              Uncube Labs Private Limited
+            </a>
+            . All rights reserved.
           </p>
         </div>
       </div>

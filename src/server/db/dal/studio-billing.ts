@@ -109,6 +109,16 @@ export const studioBillingDal = {
       .toArray();
   },
 
+  /** Plans offered to new studios; a plan without `isActive` counts as active. */
+  listActivePlans() {
+    return billing.plan
+      .find(
+        { isActive: { $ne: false } },
+        { sort: { sortOrder: 1, createdAt: 1 } },
+      )
+      .toArray();
+  },
+
   listSubscriptions() {
     return billing.subscription.find({}, { sort: { createdAt: -1 } }).toArray();
   },

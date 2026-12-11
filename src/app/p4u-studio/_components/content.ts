@@ -1,186 +1,108 @@
-import {
-  CalendarDays,
-  Database,
-  FileText,
-  Film,
-  FolderOpen,
-  Inbox,
-  type LucideIcon,
-  MessagesSquare,
-  Users,
-  Wallet,
-} from "lucide-react";
+/**
+ * Copy and settings for the P4U Studio sales page (/p4u-studio) and the
+ * pricing page. Kept here so wording can change without touching layout.
+ */
 
-/** Where every "start" CTA on the landing page sends visitors. */
+/** Where every "start" CTA sends visitors: WhatsApp OTP sign-up. */
 export const START_HREF = "/become-a-photographer";
 export const DEMO_HREF = "/contact";
 export const LOGIN_HREF = "/login";
 
-export type ProductApp = {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  href: string;
+/** The made-up studio shown in the booking-page mockups. */
+export const SAMPLE_STUDIO = {
+  name: "Sunlit Frames",
+  slug: "sunlitframes",
+  city: "Pune",
+  instagram: "@sunlitframes",
+  headline: "Let's capture your story",
+  cover: "/hero-images/10038.jpg",
+} as const;
+
+export type Step = { title: string; description: string };
+
+export const STEPS: [Step, Step, Step] = [
+  {
+    title: "A client fills your page",
+    description:
+      "They tap the link in your Instagram bio and send their shoot type, date, venue and budget. It lands in Studio as a new enquiry, tagged with where it came from.",
+  },
+  {
+    title: "You send a quotation on WhatsApp",
+    description:
+      "Build the quote from your saved rates and send the link on WhatsApp. Your client can open it, accept it or ask for changes.",
+  },
+  {
+    title: "You follow up and book",
+    description:
+      "Studio reminds you who to call or message and when. When they say yes, the enquiry becomes a booked project with its schedule and payments.",
+  },
+];
+
+/**
+ * The 30-second screen recording (one lead: booking page → quotation →
+ * booked project). The section stays hidden until `src` is set; put the file
+ * in /public/marketing and fill in the paths.
+ */
+export const DEMO_VIDEO: { src: string; poster: string } | null = null;
+
+/**
+ * Proof numbers only show once they are big enough to help rather than hurt.
+ * Counted live from the database.
+ */
+export const PROOF_MIN = { photographers: 50, leads: 100 } as const;
+
+export type Testimonial = {
+  quote: string;
+  name: string;
+  /** Studio or business name. */
+  studio: string;
+  city: string;
+  /** Without the @. */
+  instagram: string;
+  /** Square photo in /public, optional. */
+  photo?: string;
 };
 
-export const PRODUCT_APPS: ProductApp[] = [
-  {
-    icon: Inbox,
-    title: "Enquiries & leads",
-    description: "Capture leads from your landing page and P4U profile.",
-    href: "#workflow",
-  },
-  {
-    icon: FolderOpen,
-    title: "Projects & client portal",
-    description: "Schedule, quote, contract and payments for every shoot.",
-    href: "#workflow",
-  },
-  {
-    icon: CalendarDays,
-    title: "Crew scheduling",
-    description: "Every event in one calendar, with crew assigned.",
-    href: "#workflow",
-  },
-  {
-    icon: Film,
-    title: "Post production",
-    description: "Track editing tasks from import to final delivery.",
-    href: "#features",
-  },
+/**
+ * Real testimonials only, with the photographer's permission. The block
+ * stays hidden until there are three.
+ */
+export const TESTIMONIALS: Testimonial[] = [];
+
+/** What P4U Studio does, listed under the plans. */
+export const PLAN_INCLUDES = [
+  "Booking page for your Instagram bio",
+  "Enquiries with lead source tracking",
+  "Quotations you share on WhatsApp",
+  "Follow-up reminders",
+  "Projects and client portal",
+  "Crew scheduling",
+  "Post production tracking",
+  "Payments and finances",
+  "Your whole team",
 ];
 
-export const PRODUCT_MORE: { label: string; href: string }[] = [
-  { label: "Quotations", href: "#features" },
-  { label: "Finances", href: "#features" },
-  { label: "Team", href: "#features" },
-  { label: "Client requests", href: "#features" },
-  { label: "Data backup", href: "#features" },
-];
+export type Faq = { question: string; answer: string };
 
-export type WorkflowTab = {
-  id: string;
-  label: string;
-  title: string;
-  description: string;
-  highlights: string[];
-};
-
-export const WORKFLOW_TABS: WorkflowTab[] = [
+export const FAQS: Faq[] = [
   {
-    id: "enquiries",
-    label: "Enquiries",
-    title: "Capture every enquiry in one place",
-    description:
-      "Leads from your studio landing page, your Photographers4U profile and the ones you add by hand all land in a single enquiry list. See where each one came from and turn it into a booked project in a click.",
-    highlights: [
-      "Studio landing page with enquiry form",
-      "Lead source analytics",
-      "Convert an enquiry into a project",
-    ],
+    question: "Do I get a GST invoice?",
+    answer:
+      "Yes. Every subscription payment comes with a GST invoice that shows our GSTIN. Add your business GSTIN and it appears on the invoice too, so you can claim input tax credit.",
   },
   {
-    id: "projects",
-    label: "Projects",
-    title: "Every shoot, organised end to end",
-    description:
-      "Each project holds the event schedule, quote, deliverables, team and contract. Share a client portal with a PIN so your client can review the quote and sign the contract online.",
-    highlights: [
-      "Events, crew sizes and extra services",
-      "Quotes and deliverable packages",
-      "Client portal with online contract signing",
-    ],
+    question: "Who owns my client data?",
+    answer:
+      "You do. Your enquiries, clients and projects are your studio's records. We do not sell your data, you can download your schedule as a spreadsheet at any time, and if you close your account we remove your records from our active databases within 30 days.",
   },
   {
-    id: "payments",
-    label: "Payments",
-    title: "Know who has paid and what is due",
-    description:
-      "Set the project total and tax, plan instalments and record payments as they come in. Finances rolls every project up so you can see money in and out across the studio.",
-    highlights: [
-      "Instalment plans per project",
-      "Payment records and invoices",
-      "Studio-wide finances",
-    ],
+    question: "Can I cancel anytime?",
+    answer:
+      "Yes. Cancel from your settings or by messaging us, and you won't be charged again. Your studio keeps working until the end of the period you have already paid for.",
   },
   {
-    id: "crew",
-    label: "Crew",
-    title: "Plan your crew across every event",
-    description:
-      "See every booked event in a day, week or month calendar and assign photographers, videographers and assistants. Invite your team so everyone works from the same schedule.",
-    highlights: [
-      "Day, week and month calendar",
-      "Assign crew to each event",
-      "Team invites and roles",
-    ],
-  },
-];
-
-export type FeatureCard = {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-};
-
-export const FEATURE_CARDS: FeatureCard[] = [
-  {
-    icon: FileText,
-    title: "Quotations",
-    description:
-      "Build quotes from your saved rates and packages, then share them for your client to accept.",
-  },
-  {
-    icon: MessagesSquare,
-    title: "Client portal & requests",
-    description:
-      "One link and PIN for your client to see the schedule, quote, contract and send you requests.",
-  },
-  {
-    icon: Film,
-    title: "Post production",
-    description:
-      "Import projects, add editing tasks and track each one from culling to final delivery.",
-  },
-  {
-    icon: Wallet,
-    title: "Finances",
-    description:
-      "Money in and out across every project, with filters for the month, quarter or year.",
-  },
-  {
-    icon: Users,
-    title: "Team",
-    description:
-      "Add your crew, set their roles and show clients who is working on their project.",
-  },
-  {
-    icon: Database,
-    title: "Data backup",
-    description:
-      "Keep a record of where every project's files are stored so nothing gets lost.",
-  },
-];
-
-export const HOW_IT_WORKS_STEPS: { title: string; description: string }[] = [
-  {
-    title: "Capture the enquiry",
-    description:
-      "Leads come in from your landing page and P4U profile, or you add them yourself.",
-  },
-  {
-    title: "Book the project",
-    description:
-      "Send the quote, agree the schedule and get the contract signed on the client portal.",
-  },
-  {
-    title: "Shoot with your crew",
-    description:
-      "Assign photographers to every event and keep the whole team on one calendar.",
-  },
-  {
-    title: "Edit and deliver",
-    description:
-      "Track post production tasks, collect the final payment and hand over the work.",
+    question: "Do you support Hindi and Marathi?",
+    answer:
+      "The app is in English. Our team helps you on WhatsApp or phone in Hindi, Marathi or English.",
   },
 ];

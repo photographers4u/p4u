@@ -2,13 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { WhatsAppGlyph } from "@/components/brand-icons";
-import { siteConfig } from "@/config/site";
 import { cn } from "@/lib/utils";
-
-const WHATSAPP_NUMBER = siteConfig.contact.phone.replace(/\D/g, "");
-const PREFILLED_MESSAGE =
-  "Hi Photographers4U! I'd like some help finding a photographer.";
-const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(PREFILLED_MESSAGE)}`;
+import { isStudioSalesPath, whatsAppChatUrl } from "@/lib/whatsapp-chat";
 
 // Work areas with their own dense UI where a floating bubble gets in the way.
 // Photographer-branded client pages (enquiry landing, deliveries, client
@@ -31,7 +26,11 @@ export function WhatsAppFloatButton() {
 
   return (
     <a
-      href={WHATSAPP_URL}
+      // Photographers reading about P4U Studio ask about Studio, not about
+      // finding a photographer.
+      href={whatsAppChatUrl(
+        isStudioSalesPath(pathname) ? "photographer" : "client",
+      )}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"

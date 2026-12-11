@@ -3,6 +3,7 @@
 import {
   Bookmark,
   CircleHelp,
+  Compass,
   Images,
   Info,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  Tag,
   UserPlus,
   UserRound,
 } from "lucide-react";
@@ -24,15 +26,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { marketingFont } from "@/components/marketing/marketing-ui";
 import {
-  MegaMenuPanel,
   NavLogo,
-  NavMenuTrigger,
   navBarClass,
   navLinkClass,
   navPillDark,
   navRoundButton,
-  ResourcesPanel,
-  useMegaMenu,
 } from "@/components/marketing/site-nav-ui";
 import { NotificationBell } from "@/components/notification-bell";
 import {
@@ -206,9 +204,21 @@ function GuestMenu({ photographerCtaHref }: { photographerCtaHref: Route }) {
         </MenuLink>
 
         <DropdownMenuSeparator />
+        {/* Phones also have the bottom bar's Explore tab; tablets don't. */}
+        <MenuLink href={"/" as Route} icon={Compass}>
+          Find photographers
+        </MenuLink>
+
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="px-3 pt-2 pb-1 text-xs font-medium text-neutral-500">
+          For photographers
+        </DropdownMenuLabel>
         <PartnerMenuCard href={photographerCtaHref} />
         <MenuLink href={"/p4u-studio" as Route} icon={Sparkles}>
-          P4U Studio for photographers
+          P4U Studio
+        </MenuLink>
+        <MenuLink href={"/pricing" as Route} icon={Tag}>
+          Pricing
         </MenuLink>
 
         <DropdownMenuSeparator />
@@ -322,6 +332,10 @@ function AccountMenu({
             <MenuLink href={"/invites" as Route} icon={MailPlus}>
               Team invites
             </MenuLink>
+            {/* Studio has no plans screen yet, so this is the way to them. */}
+            <MenuLink href={"/pricing" as Route} icon={Tag}>
+              Plans &amp; pricing
+            </MenuLink>
           </>
         ) : (
           <MenuLink href={"/dashboard" as Route} icon={LayoutDashboard}>
@@ -389,15 +403,16 @@ function MenuLink({
 }
 
 /**
- * One clear job per control:
- * - Text links explore (P4U Studio for photographers, Resources).
- * - The dark pill is the single main action: "Join as a photographer" for
- *   everyone who isn't one yet, "Open P4U Studio" for photographers.
- * - Signed in, the avatar is the only account control. Signed out, desktop
- *   shows a Login link and phones get one menu button.
+ * Two halves, like most marketplaces:
+ * - Left, next to the logo, the places to go: P4U Studio and Pricing for
+ *   photographers. Company pages (about, contact, legal) live in the footer
+ *   and the phone menus, not here.
+ * - Right, the actions: Log in, then the dark pill, the single main action:
+ *   "Join as a photographer" for everyone who isn't one yet, "Open P4U
+ *   Studio" for photographers. Signed in, the avatar is the only account
+ *   control. Below 1024px the left links fold into the guest or account menu.
  * - `overHero` floats the bar over a full-bleed hero photo: transparent with
- *   white text at the top of the page, solid white once the page scrolls or
- *   the mega menu opens. The page must leave 80px (h-20) of room for it.
+ *   white text at the top of the page, solid white once the page scrolls. The page must leave 80px (h-20) of room for it.
  */
 function NavbarClient({
   session,
@@ -408,16 +423,14 @@ function NavbarClient({
   profile: OwnPhotographerProfileLink | null;
   overHero?: boolean;
 }) {
-  const { menu, open, close, toggle } = useMegaMenu<"resources">();
   const isScrolled = useIsScrolled(overHero);
-  const isTransparent = overHero && !isScrolled && !menu;
+  const isTransparent = overHero && !isScrolled;
   const onLoginClick = useLoginClick();
   const photographerCtaHref = getPhotographerCtaHref(session, profile);
   const isPhotographer =
     session?.user?.role === "photographer" || Boolean(profile);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: hover-out only closes the mega menu; keyboard users toggle with the button and Escape
     <header
       data-transparent={isTransparent || undefined}
       className={cn(
@@ -428,60 +441,46 @@ function NavbarClient({
           : "border-neutral-200 bg-white",
         marketingFont,
       )}
-      onMouseLeave={close}
     >
       <nav className={navBarClass}>
-        <NavLogo label={siteConfig.shortName} />
+        <div className="flex min-w-0 items-center gap-6 xl:gap-10">
+          <NavLogo label={siteConfig.shortName} />
 
-        <div className="flex items-center gap-2 lg:gap-1">
           <div className="hidden items-center lg:flex">
             {isPhotographer ? null : (
-              <Link
-                href={"/p4u-studio" as Route}
-                onMouseEnter={close}
-                className={navLinkClass}
-              >
+              <Link href={"/p4u-studio" as Route} className={navLinkClass}>
                 P4U Studio
               </Link>
             )}
-            <NavMenuTrigger
-              label="Resources"
-              open={menu === "resources"}
-              onToggle={() => toggle("resources")}
-              onHover={() => open("resources")}
-            />
-            {session?.user ? null : (
-              <Link
-                href="/login"
-                onClick={onLoginClick}
-                onMouseEnter={close}
-                className={navLinkClass}
-              >
-                Login
-              </Link>
-            )}
+            <Link href={"/pricing" as Route} className={navLinkClass}>
+              Pricing
+            </Link>
           </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 lg:gap-1">
+          {session?.user ? null : (
+            <Link
+              href="/login"
+              onClick={onLoginClick}
+              className={cn(navLinkClass, "hidden lg:flex")}
+            >
+              Log in
+            </Link>
+          )}
 
           {photographerCtaHref ? (
             <Link
               href={photographerCtaHref}
               prefetch={false}
-              onMouseEnter={close}
-              className={cn(
-                navPillDark,
-                "hidden md:inline-flex lg:mx-2 xl:mx-4",
-              )}
+              className={cn(navPillDark, "hidden md:inline-flex lg:ml-2")}
             >
               Join as a photographer
             </Link>
           ) : isPhotographer ? (
             <Link
               href={"/studio" as Route}
-              onMouseEnter={close}
-              className={cn(
-                navPillDark,
-                "hidden md:inline-flex lg:mx-2 xl:mx-4",
-              )}
+              className={cn(navPillDark, "hidden md:inline-flex lg:ml-2")}
             >
               Open P4U Studio
             </Link>
@@ -502,12 +501,6 @@ function NavbarClient({
           ) : null}
         </div>
       </nav>
-
-      {menu ? (
-        <MegaMenuPanel>
-          <ResourcesPanel onNavigate={close} />
-        </MegaMenuPanel>
-      ) : null}
     </header>
   );
 }

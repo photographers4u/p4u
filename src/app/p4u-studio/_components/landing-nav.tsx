@@ -4,18 +4,11 @@ import { Menu } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useState } from "react";
-import { gradientStyle } from "@/components/marketing/marketing-ui";
 import {
-  MegaMenuPanel,
   NavLogo,
-  NavMenuTrigger,
   navBarClass,
   navLinkClass,
   navPillDark,
-  RESOURCES_COMPANY,
-  RESOURCES_MORE,
-  ResourcesPanel,
-  useMegaMenu,
 } from "@/components/marketing/site-nav-ui";
 import {
   Sheet,
@@ -25,78 +18,22 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { LOGIN_HREF, PRODUCT_APPS, PRODUCT_MORE, START_HREF } from "./content";
+import { DEMO_VIDEO, LOGIN_HREF, START_HREF } from "./content";
 
-type MenuKey = "product" | "resources";
-
-function ProductPanel({ onNavigate }: { onNavigate: () => void }) {
-  return (
-    <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 lg:grid-cols-[1.5fr_0.8fr_0.8fr]">
-      <div>
-        <p className="text-[17px] text-neutral-400">Apps</p>
-        <ul className="mt-6 space-y-2">
-          {PRODUCT_APPS.map((app) => (
-            <li key={app.title}>
-              <a
-                href={app.href}
-                onClick={onNavigate}
-                className="flex gap-5 rounded-xl p-3 transition hover:bg-neutral-50"
-              >
-                <app.icon
-                  className="mt-1 size-9 shrink-0 text-neutral-900"
-                  strokeWidth={1.5}
-                />
-                <span>
-                  <span className="block text-[17px] text-neutral-900">
-                    {app.title}
-                  </span>
-                  <span className="mt-1 block text-[17px] text-neutral-500">
-                    {app.description}
-                  </span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div>
-        <p className="text-[17px] text-neutral-400">More features</p>
-        <ul className="mt-6 space-y-4">
-          {PRODUCT_MORE.map((item) => (
-            <li key={item.label}>
-              <a
-                href={item.href}
-                onClick={onNavigate}
-                className="text-[17px] text-neutral-900 hover:text-neutral-500"
-              >
-                {item.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div
-        className={cn("flex min-h-80 flex-col justify-between rounded-2xl p-6")}
-        style={gradientStyle("citrus")}
-      >
-        <p className="text-3xl leading-tight font-medium text-neutral-900">
-          The smart way to run your studio.
-        </p>
-        <Link
-          href={START_HREF as Route}
-          onClick={onNavigate}
-          className={cn(navPillDark, "self-start px-8")}
-        >
-          Start for free
-        </Link>
-      </div>
-    </div>
-  );
-}
+/**
+ * The sales page's own sections, plus the standalone pricing page. The demo
+ * link appears only once the recording is set, since its section is hidden
+ * until then.
+ */
+const SECTION_LINKS: { label: string; href: string }[] = [
+  { label: "How it works", href: "/p4u-studio#how-it-works" },
+  ...(DEMO_VIDEO ? [{ label: "See a demo", href: "/p4u-studio#demo" }] : []),
+  { label: "Pricing", href: "/pricing" },
+  { label: "FAQ", href: "/p4u-studio#faq" },
+];
 
 function MobileMenu() {
   const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -113,43 +50,18 @@ function MobileMenu() {
         <SheetTitle className="text-lg font-medium">P4U Studio</SheetTitle>
         <nav className="mt-4 space-y-8">
           <div>
-            <p className="text-sm text-neutral-400">Product</p>
+            <p className="text-sm text-neutral-400">P4U Studio</p>
             <ul className="mt-3 space-y-3">
-              {PRODUCT_APPS.map((app) => (
-                <li key={app.title}>
-                  <a
-                    href={app.href}
-                    onClick={close}
-                    className="text-base text-neutral-900"
-                  >
-                    {app.title}
-                  </a>
-                </li>
-              ))}
-              <li>
-                <SheetClose asChild>
-                  <a
-                    href="#how-it-works"
-                    className="text-base text-neutral-900"
-                  >
-                    How it works
-                  </a>
-                </SheetClose>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <p className="text-sm text-neutral-400">Resources</p>
-            <ul className="mt-3 space-y-3">
-              {[...RESOURCES_COMPANY, ...RESOURCES_MORE].map((item) => (
+              {SECTION_LINKS.map((item) => (
                 <li key={item.label}>
-                  <Link
-                    href={item.href as Route}
-                    onClick={close}
-                    className="text-base text-neutral-900"
-                  >
-                    {item.label}
-                  </Link>
+                  <SheetClose asChild>
+                    <Link
+                      href={item.href as Route}
+                      className="text-base text-neutral-900"
+                    >
+                      {item.label}
+                    </Link>
+                  </SheetClose>
                 </li>
               ))}
             </ul>
@@ -159,7 +71,7 @@ function MobileMenu() {
               href={LOGIN_HREF as Route}
               className="inline-flex h-12 items-center justify-center rounded-full border border-neutral-300 text-[15px] font-medium text-neutral-900"
             >
-              Login
+              Log in
             </Link>
             <Link href={START_HREF as Route} className={navPillDark}>
               Start for free
@@ -172,61 +84,31 @@ function MobileMenu() {
 }
 
 export function LandingNav() {
-  const { menu, open, close, toggle } = useMegaMenu<MenuKey>();
-
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: hover-out only closes the mega menu; keyboard users toggle with the buttons and Escape
-    <header
-      className="sticky top-0 z-50 border-b border-neutral-200 bg-white"
-      onMouseLeave={close}
-    >
+    <header className="sticky top-0 z-50 border-b border-neutral-200 bg-white">
       <nav className={navBarClass}>
         <NavLogo label="P4U Studio" />
 
         <div className="hidden items-center gap-1 lg:flex">
-          <NavMenuTrigger
-            label="Product"
-            open={menu === "product"}
-            onToggle={() => toggle("product")}
-            onHover={() => open("product")}
-          />
-          <a href="#how-it-works" onMouseEnter={close} className={navLinkClass}>
-            How it works
-          </a>
-          <NavMenuTrigger
-            label="Resources"
-            open={menu === "resources"}
-            onToggle={() => toggle("resources")}
-            onHover={() => open("resources")}
-          />
-          <Link
-            href={LOGIN_HREF as Route}
-            onMouseEnter={close}
-            className={navLinkClass}
-          >
-            Login
+          {SECTION_LINKS.map((item) => (
+            <Link
+              key={item.label}
+              href={item.href as Route}
+              className={navLinkClass}
+            >
+              {item.label}
+            </Link>
+          ))}
+          <Link href={LOGIN_HREF as Route} className={navLinkClass}>
+            Log in
           </Link>
-          <Link
-            href={START_HREF as Route}
-            onMouseEnter={close}
-            className={cn(navPillDark, "ml-4")}
-          >
+          <Link href={START_HREF as Route} className={cn(navPillDark, "ml-4")}>
             Start for free
           </Link>
         </div>
 
         <MobileMenu />
       </nav>
-
-      {menu ? (
-        <MegaMenuPanel>
-          {menu === "product" ? (
-            <ProductPanel onNavigate={close} />
-          ) : (
-            <ResourcesPanel onNavigate={close} />
-          )}
-        </MegaMenuPanel>
-      ) : null}
     </header>
   );
 }
