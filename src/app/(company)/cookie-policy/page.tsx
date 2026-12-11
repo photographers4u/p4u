@@ -66,6 +66,12 @@ const ANALYTICS: CookieRow[] = [
       "A random id for your current visit. A visit ends after 30 minutes without activity.",
     duration: "30 minutes",
   },
+  {
+    name: "ph_<project key>_posthog",
+    purpose:
+      "PostHog: random ids for your browser and your current visit, so we can see how features are used.",
+    duration: "12 months",
+  },
 ];
 
 function CookieTable({ rows }: { rows: CookieRow[] }) {
@@ -103,10 +109,10 @@ export default function CookiePolicyPage() {
   return (
     <LegalDocument
       title="Cookie policy"
-      meta={["Last updated December 2026", "Version 1.0"]}
+      meta={["Last updated December 2026", "Version 1.1"]}
       toc={TOC}
       ctaTone="mist"
-      summary={`${siteConfig.name} uses a small number of first-party cookies: some to keep the site working, and some for our own analytics, so we can see which areas, devices and pages people use and improve the service. We don't use advertising cookies, and we never sell this data.`}
+      summary={`${siteConfig.name} uses a small number of cookies: some to keep the site working, and some for analytics (our own, plus PostHog, an analytics service that works for us), so we can see which areas, devices, pages and features people use and improve the service. We don't use advertising cookies, and we never sell this data.`}
     >
       <LegalSection
         id="what-are-cookies"
@@ -115,9 +121,11 @@ export default function CookiePolicyPage() {
       >
         <p>
           Cookies let a site remember things between pages and visits, such as
-          that you are signed in. All of our cookies are set by{" "}
-          {siteConfig.name} itself (first-party). No advertising networks or
-          third-party trackers set cookies on our site.
+          that you are signed in. All of our cookies are set on{" "}
+          {siteConfig.name}&apos;s own domain. Most are ours; the{" "}
+          <code>ph_</code> cookie belongs to PostHog, the product analytics
+          service we use (see <a href="#analytics">section 3</a>). No
+          advertising networks set cookies on our site.
         </p>
       </LegalSection>
 
@@ -149,14 +157,15 @@ export default function CookiePolicyPage() {
         <p className="text-base text-neutral-500">
           We also keep a few short-lived values in your browser&apos;s session
           storage (for example, so a studio page visit is counted once). They
-          are deleted when you close the tab.
+          are deleted when you close the tab. PostHog keeps a copy of its cookie
+          in your browser&apos;s local storage.
         </p>
       </LegalSection>
 
       <LegalSection
         id="analytics"
         title="3. What our analytics records"
-        summary="Our own analytics, stored in our own database. Nothing is shared with analytics or advertising companies."
+        summary="Our own analytics, stored in our own database, plus PostHog for how features are used. Nothing is shared with advertising companies."
       >
         <p>For each visit, we record:</p>
         <ul>
@@ -188,6 +197,36 @@ export default function CookiePolicyPage() {
           <strong>aggregated</strong> figures, such as visits per city or the
           share of iPhone users, with partners and investors. Those figures
           never identify you.
+        </p>
+        <h3 className="pt-4 text-xl font-medium text-neutral-900">PostHog</h3>
+        <p>
+          We also use{" "}
+          <a href="https://posthog.com" target="_blank" rel="noreferrer">
+            PostHog
+          </a>{" "}
+          to see how features are used and to find bugs. It records:
+        </p>
+        <ul>
+          <li>
+            The pages you open and the actions you take, such as signing in,
+            saving or contacting a photographer, sending an enquiry or replying
+            to a quotation.
+          </li>
+          <li>
+            How a page is used (scrolling, taps and clicks), which may be
+            replayed to find problems. Text you type into forms is hidden.
+          </li>
+          <li>Errors the site runs into, so we can fix them.</li>
+          <li>
+            If you are signed in: your account id, name, email and account type.
+            For photographers, also account and Studio events such as signing
+            up, opening Studio, publishing a booking page and subscription
+            changes, along with the studio&apos;s name, city and plan.
+          </li>
+        </ul>
+        <p>
+          PostHog stores this data in the United States and processes it only on
+          our instructions. It doesn&apos;t sell it or use it for advertising.
         </p>
       </LegalSection>
 
@@ -235,7 +274,8 @@ export default function CookiePolicyPage() {
           Use <strong>Cookie settings</strong> (in the footer of every page, or
           the button below) and choose <strong>Decline analytics</strong>. We
           then remove the analytics cookies from your browser and delete the
-          visits we recorded for it. After that we only count page views
+          visits we recorded for it. PostHog stops recording and its cookie and
+          local storage are cleared. After that we only count page views
           anonymously, with no cookie, location or device details.
         </p>
         <div>
@@ -243,7 +283,8 @@ export default function CookiePolicyPage() {
         </div>
         <p>
           You can also block or delete cookies in your browser settings. To
-          access or delete analytics data linked to your account, email us at{" "}
+          access or delete analytics data linked to your account, including what
+          PostHog already holds, email us at{" "}
           <a href={`mailto:${siteConfig.contact.support}`}>
             {siteConfig.contact.support}
           </a>
@@ -259,7 +300,9 @@ export default function CookiePolicyPage() {
         <p>
           Visit and page view records are removed automatically{" "}
           {retentionMonths} months after they were recorded. Aggregated figures
-          that don&apos;t identify anyone may be kept longer.
+          that don&apos;t identify anyone may be kept longer. PostHog keeps its
+          records for the period set on our PostHog account, and deletes them
+          sooner if you ask us to.
         </p>
       </LegalSection>
 

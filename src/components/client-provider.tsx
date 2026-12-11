@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { authClient } from "@/lib/auth-client";
 import { NotificationsProvider } from "@/lib/notifications-context";
 import { getContactEmail } from "@/lib/phone";
+import { resetPostHog } from "@/lib/posthog-consent";
 import { ImpersonationBanner } from "./impersonation-banner";
 import { Toaster } from "./ui/sonner";
 
@@ -36,7 +37,7 @@ function PostHogIdentify() {
       // Only the transition out of an identified session resets; an anonymous
       // page load keeps its anonymous id and history.
       if (identifiedId.current) {
-        posthog.reset();
+        resetPostHog();
         identifiedId.current = null;
       }
       return;
@@ -46,7 +47,7 @@ function PostHogIdentify() {
     if (isImpersonating) return;
 
     if (identifiedId.current && identifiedId.current !== userId) {
-      posthog.reset();
+      resetPostHog();
     }
     posthog.identify(userId, {
       ...(email ? { email } : {}),

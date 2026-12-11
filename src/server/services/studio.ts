@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ADMIN_PANEL_ROLES } from "@/lib/admin-role";
 import { getContactEmail } from "@/lib/phone";
+import { captureServerEvent } from "@/lib/posthog-server";
 import {
   addDays,
   dateKeyToDate,
@@ -154,11 +155,22 @@ export async function isPhotographerAccount(userId: string) {
  * Called when someone signs up or opts in as a photographer.
  */
 export async function becomePhotographer(userId: string) {
-  await collections.user.updateOne(
+  const { modifiedCount } = await collections.user.updateOne(
     { _id: userId, role: { $nin: ["photographer", ...ADMIN_PANEL_ROLES] } },
     { $set: { role: "photographer", updatedAt: new Date() } },
   );
-  return ensureStudioForPhotographer(userId, { force: true });
+  const studio = await ensureStudioForPhotographer(userId, { force: true });
+
+  // Only the first time: the page that calls this reloads on every visit.
+  if (modifiedCount > 0) {
+    await captureServerEvent({
+      userId,
+      event: "photographer_signed_up",
+      studio: studio ? { id: studio.id, name: studio.name } : null,
+      actingUser: true,
+    });
+  }
+  return studio;
 }
 
 export async function ensureStudioForPhotographer(

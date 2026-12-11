@@ -1,6 +1,7 @@
 import "server-only";
 
 import { postHogLog } from "@/lib/posthog-logs";
+import { captureServerEvent } from "@/lib/posthog-server";
 import {
   addDays,
   DEFAULT_LANDING_PAGE,
@@ -51,10 +52,20 @@ export async function ensureLandingPage(
     const page: StudioLandingPage = { ...DEFAULT_LANDING_PAGE, slug };
 
     try {
-      await collections.studio.updateOne(
+      const { modifiedCount } = await collections.studio.updateOne(
         { _id: studio.id, landingPage: { $exists: false } },
         { $set: { landingPage: page } },
       );
+      // The booking page is created the first time Studio's Enquiries
+      // screen opens, so this marks the photographer's first real Studio use.
+      if (modifiedCount > 0) {
+        await captureServerEvent({
+          userId: studio.ownerId,
+          event: "studio_opened",
+          studio: { id: studio.id, name: studio.name, city: studio.city },
+          actingUser: true,
+        });
+      }
       const saved = await collections.studio.findOne(
         { _id: studio.id },
         { projection: { landingPage: 1 } },
@@ -88,6 +99,19 @@ export async function updateLandingPage(
       throw new ConflictError("That link is already taken. Try another.");
     }
     throw error;
+  }
+
+  const wasLive = Boolean(studio.landingPage?.enabled);
+  if (page.enabled !== wasLive) {
+    await captureServerEvent({
+      userId,
+      event: page.enabled
+        ? "booking_page_published"
+        : "booking_page_unpublished",
+      properties: { field_count: page.fields.length },
+      studio: { id: studio.id, name: studio.name, city: studio.city },
+      actingUser: true,
+    });
   }
 }
 
@@ -251,6 +275,19 @@ async function createLead(
     channel: lead.channel,
     source: lead.source,
     has_event_date: Boolean(input.eventDate),
+  });
+  // Sent by a client, so it's the photographer's funnel, not the visitor's.
+  await captureServerEvent({
+    userId: studio.ownerId,
+    event: "studio_enquiry_received",
+    properties: {
+      channel: lead.channel,
+      source: lead.source,
+      campaign: lead.campaign,
+      has_event_date: Boolean(input.eventDate),
+      has_budget: Boolean(input.budget),
+    },
+    studio: { id: studio.id },
   });
 
   try {

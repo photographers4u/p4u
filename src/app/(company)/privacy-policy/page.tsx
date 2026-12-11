@@ -22,7 +22,7 @@ export default function PrivacyPolicyPage() {
   return (
     <LegalDocument
       title="Privacy policy"
-      meta={["Last updated December 2026", "Version 2.5"]}
+      meta={["Last updated December 2026", "Version 2.6"]}
       toc={TOC}
       ctaTone="mist"
       summary="At Photographers4U, we value your trust. This policy describes how we handle your personal information across our platform. We keep it simple: we collect only what we need to help you create or hire, and we protect it with industry-leading security."
@@ -46,8 +46,14 @@ export default function PrivacyPolicyPage() {
           maker and model, operating system, browser, screen size, language and
           time zone). If you choose <strong>Use my location</strong> and allow
           it in your browser, we also record your locality, rounded to about 1
-          km. The <Link href="/cookie-policy">cookie policy</Link> explains this
-          in full and how to turn it off.
+          km. We also use <strong>PostHog</strong>, a product analytics service,
+          to see how features are used and to find bugs: it records the pages
+          you open, actions such as signing in or sending an enquiry, errors,
+          and, if you are signed in, your account id, name, email and account
+          type. PostHog stores this in the United States and processes it only
+          on our instructions. The{" "}
+          <Link href="/cookie-policy">cookie policy</Link> explains this in full
+          and how to turn it off.
         </p>
         <div className="flex flex-wrap gap-3">
           {["Account information", "Payment details (via Stripe)"].map(
@@ -104,15 +110,16 @@ export default function PrivacyPolicyPage() {
       <LegalSection
         id="cookies"
         title="4. Cookies"
-        summary="We use cookies to keep you logged in, remember your preferences and run our own analytics."
+        summary="We use cookies to keep you logged in, remember your preferences and run our analytics."
       >
         <p>
           Essential cookies are necessary for the platform to function.
           Analytics cookies are on by default and you can turn them off at any
           time from <strong>Cookie settings</strong> in the footer; doing so
-          also deletes the analytics data recorded for your browser. Analytics
-          records are deleted automatically after 24 months. See our{" "}
-          <Link href="/cookie-policy">cookie policy</Link> for the full list.
+          also deletes the analytics data recorded for your browser and stops
+          PostHog. Analytics records are deleted automatically after 24 months.
+          See our <Link href="/cookie-policy">cookie policy</Link> for the full
+          list.
         </p>
       </LegalSection>
 

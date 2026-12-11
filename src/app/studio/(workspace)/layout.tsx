@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { PostHogStudioGroup } from "@/components/studio/posthog-studio-group";
 import { StudioSidebar } from "@/components/studio/studio-sidebar";
 import {
   SidebarInset,
@@ -8,6 +9,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { STUDIO_NAME } from "@/lib/studio";
 import { collections } from "@/server/db";
+import { studioBillingDal } from "@/server/db/dal/studio-billing";
 import { getStudioPageContext } from "@/server/services/studio";
 import { countDueFollowUps } from "@/server/services/studio-pipeline";
 
@@ -17,23 +19,33 @@ export default async function StudioWorkspaceLayout({
   children: React.ReactNode;
 }) {
   const { user, studio } = await getStudioPageContext(await headers());
-  const [openRequests, photographer, dueFollowUps] = await Promise.all([
-    collections.studioClientRequest.countDocuments({
-      studioId: studio.id,
-      status: "open",
-    }),
-    collections.photographer.findOne(
-      { userId: user.id },
-      { projection: { status: 1, isPublished: 1, slug: 1 } },
-    ),
-    countDueFollowUps(studio.id),
-  ]);
+  const [openRequests, photographer, dueFollowUps, subscription] =
+    await Promise.all([
+      collections.studioClientRequest.countDocuments({
+        studioId: studio.id,
+        status: "open",
+      }),
+      collections.photographer.findOne(
+        { userId: user.id },
+        { projection: { status: 1, isPublished: 1, slug: 1, locationCity: 1 } },
+      ),
+      countDueFollowUps(studio.id),
+      studioBillingDal.getLatestSubscription(studio.id),
+    ]);
   const approved =
     !!photographer &&
     (photographer.status === "approved" || photographer.isPublished);
 
   return (
     <TooltipProvider delayDuration={200}>
+      <PostHogStudioGroup
+        studioId={studio.id}
+        studioName={studio.name}
+        city={photographer?.locationCity ?? studio.city ?? null}
+        plan={subscription ? (subscription.plan?.name ?? "unknown") : "free"}
+        planStatus={subscription?.status ?? null}
+        photographerStatus={photographer?.status ?? "no_profile"}
+      />
       <SidebarProvider
         style={{ "--sidebar-width": "16rem" } as React.CSSProperties}
       >

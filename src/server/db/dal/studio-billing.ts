@@ -113,6 +113,14 @@ export const studioBillingDal = {
     return billing.subscription.find({}, { sort: { createdAt: -1 } }).toArray();
   },
 
+  /** The studio's most recent subscription, if it ever had one. */
+  getLatestSubscription(studioId: string) {
+    return billing.subscription.findOne(
+      { studioId },
+      { sort: { createdAt: -1 }, projection: { status: 1, plan: 1 } },
+    );
+  },
+
   listPayments() {
     return billing.payment
       .find({}, { sort: { paidAt: -1, createdAt: -1 } })
