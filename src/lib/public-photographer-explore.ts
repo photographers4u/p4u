@@ -63,9 +63,8 @@ export const publicPhotographerExploreQueryStateParsers = {
   sort: parseAsStringLiteral(PUBLIC_PHOTOGRAPHER_EXPLORE_SORTS).withDefault(
     DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
   ),
-  speciality: parseAsNativeArrayOf(parseAsString).withDefault(
-    DEFAULT_SPECIALITIES,
-  ),
+  speciality:
+    parseAsNativeArrayOf(parseAsString).withDefault(DEFAULT_SPECIALITIES),
 };
 
 export const DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS: PublicPhotographerExploreFilters =
