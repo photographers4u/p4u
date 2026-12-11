@@ -237,7 +237,8 @@ export function ChoroplethMap({
             <span className="h-2 w-16 rounded-full bg-gradient-to-r from-[color-mix(in_oklab,var(--viz-blue)_15%,transparent)] to-[var(--viz-blue)]" />
             <span>Fewer → more visits</span>
           </div>
-          {attribution}
+          {/* Own wrapper: server-passed JSX as an unkeyed array sibling trips React's key check. */}
+          <div className="space-y-1">{attribution}</div>
         </div>
       </div>
     </div>
