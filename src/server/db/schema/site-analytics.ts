@@ -252,6 +252,12 @@ export const siteSession = defineCollection({
       name: "site_session_visitor_started_idx",
     },
     { key: { lastSeenAt: -1 }, name: "site_session_last_seen_idx" },
+    {
+      // Signed-in activity per account (admin sales segments).
+      key: { userId: 1, startedAt: -1 },
+      name: "site_session_user_started_idx",
+      partialFilterExpression: { userId: { $type: "string" } },
+    },
   ],
 });
 

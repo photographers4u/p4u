@@ -17,6 +17,7 @@ import {
 import { RangeTabs } from "@/components/admin/dashboard/range-tabs";
 import { StatTile } from "@/components/admin/dashboard/stat-tile";
 import { TrendChart } from "@/components/admin/dashboard/trend-chart";
+import { EngagementNav } from "@/components/admin/engagement-nav";
 import { PageHeader } from "@/components/admin/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -72,6 +73,7 @@ export default async function AdminEngagementPage({
         title="Engagement"
         actions={<RangeTabs activeRange={range} basePath={BASE_PATH} />}
       />
+      <EngagementNav active="marketplace" />
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
