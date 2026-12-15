@@ -4,10 +4,11 @@ import { LegalDocument, LegalSection } from "@/components/legal/legal-document";
 
 const TOC = [
   { id: "collection", title: "1. Data we collect" },
-  { id: "usage", title: "2. How we use it" },
-  { id: "security", title: "3. Security & storage" },
-  { id: "cookies", title: "4. Cookies" },
-  { id: "rights", title: "5. Your rights" },
+  { id: "mobile-app", title: "2. Our mobile app" },
+  { id: "usage", title: "3. How we use it" },
+  { id: "security", title: "4. Security & storage" },
+  { id: "cookies", title: "5. Cookies" },
+  { id: "rights", title: "6. Your rights" },
 ];
 
 function Pill({ children }: { children: string }) {
@@ -22,7 +23,7 @@ export default function PrivacyPolicyPage() {
   return (
     <LegalDocument
       title="Privacy policy"
-      meta={["Last updated December 2026", "Version 2.6"]}
+      meta={["Last updated December 2026", "Version 2.7"]}
       toc={TOC}
       ctaTone="mist"
       summary="At Photographers4U, we value your trust. This policy describes how we handle your personal information across our platform. We keep it simple: we collect only what we need to help you create or hire, and we protect it with industry-leading security."
@@ -35,8 +36,8 @@ export default function PrivacyPolicyPage() {
         <p>
           To operate effectively, we collect <strong>Identity Data</strong>{" "}
           (name, bio, profile photo), <strong>Contact Data</strong> (email,
-          billing address), and <strong>Technical Data</strong> (IP address,
-          device type) to ensure platform security.
+          phone number, billing address), and <strong>Technical Data</strong>{" "}
+          (IP address, device type) to ensure platform security.
         </p>
         <p>
           We also collect <strong>Usage Data</strong> through our own analytics:
@@ -71,8 +72,39 @@ export default function PrivacyPolicyPage() {
       </LegalSection>
 
       <LegalSection
+        id="mobile-app"
+        title="2. Our mobile app"
+        summary="The Photographers4U app for iOS and Android collects less than the website."
+      >
+        <p>
+          <strong>Signing in.</strong> You sign in to the app with your phone
+          number. We send a one-time code to that number on WhatsApp, through a
+          WhatsApp messaging provider, and keep your phone number as your
+          account login.
+        </p>
+        <p>
+          <strong>What the app stores.</strong> Your phone number and name, the
+          photographers you save, and the enquiries you send. When you tap Call
+          or email on a photographer&apos;s profile, we record that you
+          contacted them.
+        </p>
+        <p>
+          <strong>What photographers see.</strong> When you send an enquiry, the
+          photographer receives the details you enter (name, phone number,
+          venue, budget and message). When you tap Call, the photographer is
+          told that you called, with your name.
+        </p>
+        <p>
+          <strong>What the app doesn&apos;t do.</strong> The app has no
+          analytics or advertising trackers, doesn&apos;t access your location,
+          contacts or photos, and doesn&apos;t track you across other apps or
+          websites. It stores only your sign-in session on your device.
+        </p>
+      </LegalSection>
+
+      <LegalSection
         id="usage"
-        title="2. How we use it"
+        title="3. How we use it"
         summary="We use your data to facilitate bookings and improve your experience."
       >
         <p>
@@ -93,7 +125,7 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection
         id="security"
-        title="3. Security & storage"
+        title="4. Security & storage"
         summary="Your data is encrypted and stored in secure, world-class data centers."
       >
         <p>
@@ -109,7 +141,7 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection
         id="cookies"
-        title="4. Cookies"
+        title="5. Cookies"
         summary="We use cookies to keep you logged in, remember your preferences and run our analytics."
       >
         <p>
@@ -125,7 +157,7 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection
         id="rights"
-        title="5. Your rights"
+        title="6. Your rights"
         summary="You are in control of your information at all times."
       >
         <p>
@@ -133,6 +165,16 @@ export default function PrivacyPolicyPage() {
           You can export your data at any time from your account settings. If
           you wish to close your account, we will purge your personal records
           from our active databases within 30 days.
+        </p>
+        <p>
+          <strong>Deleting your account in the app.</strong> Go to{" "}
+          <strong>Account</strong> and tap <strong>Delete account</strong>, then
+          confirm with the code we send on WhatsApp. Your account, saved
+          photographers and notifications are deleted straight away, and your
+          past visits and contact taps are no longer linked to you. Enquiries
+          you have already sent stay with the photographers who received them.
+          Photographer and studio accounts can&apos;t be deleted from the app;{" "}
+          <Link href="/contact">contact us</Link> to close one.
         </p>
       </LegalSection>
     </LegalDocument>
