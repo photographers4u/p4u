@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  isPhonePlaceholderEmail,
+  PHONE_SIGNUP_PLACEHOLDER_NAME,
+} from "@/lib/phone";
 import { postHogLog } from "@/lib/posthog-logs";
 import { captureServerEvent } from "@/lib/posthog-server";
 import {
@@ -365,8 +369,9 @@ const CALL_LEAD_DEDUPE_MS = 24 * 60 * 60 * 1000;
 /**
  * Logs a "Call" tap on a p4u profile as a lead in the photographer's Studio,
  * so they can see who rang them. Only signed-in users can reveal the number,
- * so the caller's account name and email are always known. Repeat taps from
- * the same caller within a day are folded into the existing lead.
+ * so the caller's account is always known. Phone sign-ups have a placeholder
+ * email and name, so the lead uses their phone number instead. Repeat taps
+ * from the same caller within a day are folded into the existing lead.
  */
 export async function recordProfileCallLead(
   photographerId: string,
@@ -379,11 +384,18 @@ export async function recordProfileCallLead(
     ),
     collections.user.findOne(
       { _id: callerUserId },
-      { projection: { name: 1, email: 1 } },
+      { projection: { name: 1, email: 1, phoneNumber: 1 } },
     ),
   ]);
   if (!photographer || !caller) return;
   if (photographer.userId === callerUserId) return;
+
+  const email = isPhonePlaceholderEmail(caller.email) ? null : caller.email;
+  const contact = caller.phoneNumber || email;
+  if (!contact) return;
+  const name = caller.name?.trim();
+  const displayName =
+    name && name !== PHONE_SIGNUP_PLACEHOLDER_NAME ? name : contact;
 
   const studio = await ensureStudioForPhotographer(photographer.userId);
   if (!studio || !isAcceptingEnquiries(studio)) return;
@@ -392,7 +404,7 @@ export async function recordProfileCallLead(
     {
       studioId: studio.id,
       channel: "p4u_call",
-      email: caller.email,
+      contact,
       createdAt: { $gte: new Date(Date.now() - CALL_LEAD_DEDUPE_MS) },
     },
     { projection: { _id: 1 } },
@@ -402,9 +414,9 @@ export async function recordProfileCallLead(
   await createLead(
     studio,
     {
-      name: caller.name?.trim() || caller.email,
-      phone: caller.email,
-      email: caller.email,
+      name: displayName,
+      phone: contact,
+      email,
       shootType: null,
       eventDate: null,
       venue: null,
