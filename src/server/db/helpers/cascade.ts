@@ -9,6 +9,7 @@ import { collections, type DBClient } from "@/server/db";
  *              ├─< app_bookmark           ON DELETE CASCADE
  *              ├─< app_notification       ON DELETE CASCADE
  *              ├─< app_photographer_event ON DELETE SET NULL (viewerUserId)
+ *              ├─< app_site_session       ON DELETE SET NULL (userId)
  *              └── app_photographer (1:1) ON DELETE CASCADE
  *                    ├── app_photographer_contact (1:1) ON DELETE CASCADE
  *                    ├─< app_photographer_speciality    ON DELETE CASCADE
@@ -75,6 +76,11 @@ export async function deleteUserCascade(userId: string, session?: DBClient) {
   await collections.photographerEvent.updateMany(
     { viewerUserId: userId },
     { $set: { viewerUserId: null } },
+    { session },
+  );
+  await collections.siteSession.updateMany(
+    { userId },
+    { $set: { userId: null } },
     { session },
   );
 }
