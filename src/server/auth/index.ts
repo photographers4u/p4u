@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
@@ -20,6 +21,7 @@ import {
   isValidPhoneNumber,
   PHONE_SIGNUP_PLACEHOLDER_NAME,
 } from "@/lib/phone";
+import { getAccountDeletionBlocker } from "@/server/account/deletion";
 import db, { client } from "@/server/db";
 import { deleteUserCascade } from "@/server/db/helpers/cascade";
 import { COLLECTIONS } from "@/server/db/schema";
@@ -140,6 +142,20 @@ export const auth = betterAuth({
         type: "string",
         required: false,
         input: false,
+      },
+    },
+    deleteUser: {
+      // Self-service deletion (required by the app stores). With no password
+      // or email step, better-auth only accepts a fresh session, so the
+      // client app re-verifies the phone number right before deleting.
+      enabled: true,
+      beforeDelete: async (user) => {
+        const blocker = await getAccountDeletionBlocker(
+          user as { id: string; role?: string | null },
+        );
+        if (blocker) {
+          throw new APIError("FORBIDDEN", { message: blocker });
+        }
       },
     },
     changeEmail: {
