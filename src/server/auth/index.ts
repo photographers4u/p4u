@@ -65,7 +65,28 @@ export const auth = betterAuth({
       expiresIn: SIGN_IN_OTP_EXPIRES_IN_SECONDS,
       allowedAttempts: 5,
       phoneNumberValidator: (value) => isValidPhoneNumber(value),
-      sendOTP: async ({ phoneNumber: to, code }) => {
+      sendOTP: async ({ phoneNumber: to, code }, ctx) => {
+        if (
+          ctx &&
+          env.AUTH_REVIEW_PHONE_NUMBER &&
+          env.AUTH_REVIEW_OTP_CODE &&
+          to === env.AUTH_REVIEW_PHONE_NUMBER
+        ) {
+          // Store-review account: swap the random code better-auth just
+          // stored for the fixed one, and send nothing. The normal verify
+          // route (expiry, attempt limit) still applies.
+          const adapter = ctx.context.internalAdapter;
+          await adapter.deleteVerificationByIdentifier(to);
+          await adapter.createVerificationValue({
+            identifier: to,
+            value: `${env.AUTH_REVIEW_OTP_CODE}:0`,
+            expiresAt: new Date(
+              Date.now() + SIGN_IN_OTP_EXPIRES_IN_SECONDS * 1000,
+            ),
+          });
+          return;
+        }
+
         await sendWhatsAppOtp(to, code);
       },
       signUpOnVerification: {
@@ -98,6 +119,16 @@ export const auth = betterAuth({
   ],
   basePath: "/api/auth",
   baseURL: env.NEXT_PUBLIC_BASE_URL,
+  rateLimit: {
+    // better-auth's defaults allow 100 requests / 10 s per IP on paths it
+    // has no special rule for, which includes the phone OTP routes. Each
+    // send is a paid WhatsApp message, so hold those much tighter, but not
+    // so tight that users sharing a carrier-NAT IP block each other.
+    customRules: {
+      "/phone-number/send-otp": { window: 60, max: 10 },
+      "/phone-number/verify": { window: 60, max: 20 },
+    },
+  },
   secret: env.BETTER_AUTH_SECRET,
   // Passing `client` enables better-auth's multi-document transactions.
   database: mongodbAdapter(db, { client }),
