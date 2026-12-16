@@ -32,6 +32,18 @@ export const env = createEnv({
     WABRIDGE_AUTH_KEY: z.string().min(1).optional(),
     WABRIDGE_DEVICE_ID: z.string().min(1).optional(),
     WABRIDGE_OTP_TEMPLATE: z.string().min(1).default("otp_auth_template"),
+    // App Store / Play Store review sign-in: this one number (E.164) signs in
+    // with this fixed code and no WhatsApp message is sent. Leave unset to
+    // disable. Use a number the business owns, and give both to the stores
+    // in their "sign-in required" review notes.
+    AUTH_REVIEW_PHONE_NUMBER: z
+      .string()
+      .regex(/^\+91[6-9]\d{9}$/)
+      .optional(),
+    AUTH_REVIEW_OTP_CODE: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
   },
   client: {
     NEXT_PUBLIC_BASE_URL: z.string().min(1),
@@ -60,6 +72,8 @@ export const env = createEnv({
     WABRIDGE_AUTH_KEY: process.env.WABRIDGE_AUTH_KEY,
     WABRIDGE_DEVICE_ID: process.env.WABRIDGE_DEVICE_ID,
     WABRIDGE_OTP_TEMPLATE: process.env.WABRIDGE_OTP_TEMPLATE,
+    AUTH_REVIEW_PHONE_NUMBER: process.env.AUTH_REVIEW_PHONE_NUMBER,
+    AUTH_REVIEW_OTP_CODE: process.env.AUTH_REVIEW_OTP_CODE,
   },
 });
 
