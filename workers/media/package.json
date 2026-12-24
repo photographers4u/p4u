@@ -1,0 +1,25 @@
+{
+  "name": "@p4u/media-worker",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cloud Run worker: previews for uploaded photos (incl. RAW) and zip downloads",
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "node dist/server.js",
+    "test:image": "tsx src/process-image.test.ts"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^7.22.0",
+    "archiver": "^7.0.1",
+    "exiftool-vendored": "^29.0.0",
+    "sharp": "^0.34.5"
+  },
+  "devDependencies": {
+    "@types/archiver": "^6.0.3",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.6.0"
+  }
+}

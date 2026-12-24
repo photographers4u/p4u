@@ -29,9 +29,22 @@ function formatRelativeTime(iso: string) {
   return `${diffDays}d ago`;
 }
 
-export function NotificationBell({ className }: { className?: string }) {
-  const { notifications, unreadCount, isLoaded, markRead, markAllRead } =
-    useNotifications();
+export function NotificationBell({
+  className,
+  align = "end",
+}: {
+  className?: string;
+  align?: "start" | "end";
+}) {
+  const {
+    notifications,
+    unreadCount,
+    isLoaded,
+    markRead,
+    markAllRead,
+    browserPermission,
+    enableBrowserNotifications,
+  } = useNotifications();
 
   return (
     <DropdownMenu>
@@ -45,12 +58,14 @@ export function NotificationBell({ className }: { className?: string }) {
         >
           <Bell />
           {unreadCount > 0 ? (
-            <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-red-500 ring-2 ring-white" />
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
           ) : null}
         </Button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align={align} className="w-80">
         <div className="flex items-center justify-between px-2 py-1.5">
           <span className="text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase">
             Notifications
@@ -67,6 +82,20 @@ export function NotificationBell({ className }: { className?: string }) {
         </div>
 
         <DropdownMenuSeparator />
+
+        {browserPermission === "default" ? (
+          <button
+            type="button"
+            onClick={() => void enableBrowserNotifications()}
+            className="mx-1 mb-1 w-[calc(100%-0.5rem)] rounded-md bg-primary/10 px-3 py-2 text-left text-xs text-primary hover:bg-primary/15"
+          >
+            <span className="font-semibold">Turn on desktop alerts</span>
+            <span className="block text-primary/80">
+              Get a pop-up for new enquiries even when this tab is in the
+              background.
+            </span>
+          </button>
+        ) : null}
 
         {!isLoaded ? (
           <p className="px-3 py-6 text-center text-sm text-muted-foreground">

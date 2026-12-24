@@ -5,10 +5,12 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  Circle,
   Dices,
   Link2,
   Loader2,
   Pencil,
+  Send,
   X,
 } from "lucide-react";
 import type { Route } from "next";
@@ -22,9 +24,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import { formatDay } from "@/lib/studio";
-import { standardContractSections } from "@/lib/studio-contract";
+import {
+  type ContractSection,
+  contractSectionsFor,
+} from "@/lib/studio-contract";
 import { cn } from "@/lib/utils";
-import type { ProjectContractInput } from "@/zod/schema/studio";
+import type { ContractStatus, ProjectContractInput } from "@/zod/schema/studio";
 import { ConfirmAction } from "./confirm-action";
 import { ShareLink } from "./share-link";
 import { useStudioAction } from "./studio-form";
@@ -41,7 +46,12 @@ export function ProjectContractTab({
   clientName,
   clientPhone,
   studioName,
+  contractTemplate,
   nextHref,
+  status,
+  sentAt,
+  viewedAt,
+  clientEmail,
 }: {
   projectId: string;
   visible: boolean;
@@ -53,7 +63,13 @@ export function ProjectContractTab({
   clientName: string;
   clientPhone: string | null;
   studioName: string;
+  /** The studio's own clauses (Settings -> Contract), if it has any. */
+  contractTemplate: ContractSection[] | null;
   nextHref: string;
+  status: ContractStatus;
+  sentAt: Date | null;
+  viewedAt: Date | null;
+  clientEmail: string | null;
 }) {
   const router = useRouter();
   const pinId = useId();
@@ -66,6 +82,7 @@ export function ProjectContractTab({
   const [token, setToken] = useState(portalToken);
   const [saving, setSaving] = useState<string | null>(null);
   const { run, isPending: creatingLink } = useStudioAction();
+  const { run: send, isPending: sending } = useStudioAction();
 
   useEffect(() => setVisible(savedVisible), [savedVisible]);
   useEffect(() => setRequireSignature(savedRequire), [savedRequire]);
@@ -119,6 +136,41 @@ export function ProjectContractTab({
         </Button>
       </div>
 
+      <ContractProgress
+        status={status}
+        sentAt={sentAt}
+        viewedAt={viewedAt}
+        signedAt={signature?.signedAt ?? null}
+      />
+
+      {visible && status !== "accepted" && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            disabled={sending || !clientEmail}
+            onClick={() =>
+              send<{ token: string; emailed: boolean }>(
+                () =>
+                  apiClient.studio.requests.contract[":id"].send.$post({
+                    param: { id: projectId },
+                  }),
+                {
+                  success: `Contract emailed to ${clientEmail}`,
+                  onSuccess: ({ token: created }) => setToken(created),
+                },
+              )
+            }
+          >
+            {sending ? <Loader2 className="animate-spin" /> : <Send />}
+            {sentAt ? "Email it again" : "Email contract to client"}
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            {clientEmail
+              ? `Goes to ${clientEmail}. Or share the link on WhatsApp below.`
+              : "Add the client's email to the project to email it, or share the link on WhatsApp below."}
+          </span>
+        </div>
+      )}
+
       <div className="mt-5 space-y-3">
         <SwitchRow
           title="Show contract"
@@ -160,7 +212,7 @@ export function ProjectContractTab({
             <ShareLink
               path={`/portal/${token}`}
               phone={clientPhone}
-              message={`Hi ${clientName}! Here's your ${studioName} project portal: schedule, contract, payments and deliverables.${savedPin ? ` Your PIN is ${savedPin}.` : ""}`}
+              message={`Hi ${clientName}! Here's your ${studioName} project portal: schedule, contract, payments and deliverables.${savedPin ? " I'll send your PIN in a separate message." : ""}`}
             />
           ) : (
             <Button
@@ -238,9 +290,26 @@ export function ProjectContractTab({
             )}
             {!pinDirty &&
               (savedPin ? (
-                <span className="flex items-center gap-1 text-xs font-medium text-emerald-600">
-                  <Check className="size-3.5" />
-                  PIN active
+                <span className="flex items-center gap-3">
+                  <span className="flex items-center gap-1 text-xs font-medium text-emerald-600">
+                    <Check className="size-3.5" />
+                    PIN active
+                  </span>
+                  {/* Sent separately from the link, so a forwarded link
+                      alone doesn't open the portal. */}
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-primary hover:underline"
+                    onClick={() =>
+                      navigator.clipboard
+                        .writeText(
+                          `Your ${studioName} portal PIN is ${savedPin}`,
+                        )
+                        .then(() => toast.success("PIN message copied"))
+                    }
+                  >
+                    Copy PIN message
+                  </button>
                 </span>
               ) : (
                 <span className="text-xs text-muted-foreground">
@@ -315,21 +384,19 @@ export function ProjectContractTab({
         <div className="mt-5 space-y-4 rounded-xl border border-slate-200 p-4">
           <details className="rounded-lg bg-slate-50 px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium text-slate-800">
-              View the standard contract
+              View the contract clauses
             </summary>
             <div className="mt-3 space-y-3 text-sm">
-              {standardContractSections({ studioName, clientName }).map(
-                (section) => (
-                  <div key={section.title}>
-                    <p className="font-medium text-slate-900">
-                      {section.title}
-                    </p>
-                    <p className="mt-0.5 text-muted-foreground">
-                      {section.body}
-                    </p>
-                  </div>
-                ),
-              )}
+              {contractSectionsFor({
+                studioName,
+                clientName,
+                template: contractTemplate,
+              }).map((section) => (
+                <div key={section.title}>
+                  <p className="font-medium text-slate-900">{section.title}</p>
+                  <p className="mt-0.5 text-muted-foreground">{section.body}</p>
+                </div>
+              ))}
             </div>
           </details>
           <div>
@@ -426,5 +493,68 @@ function SwitchRow({
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
     </div>
+  );
+}
+
+const STEPS: { status: ContractStatus; label: string }[] = [
+  { status: "sent", label: "Sent" },
+  { status: "viewed", label: "Opened" },
+  { status: "accepted", label: "Signed" },
+];
+const ORDER: ContractStatus[] = ["pending", "sent", "viewed", "accepted"];
+
+/** Sent → opened → signed, with when each happened. */
+function ContractProgress({
+  status,
+  sentAt,
+  viewedAt,
+  signedAt,
+}: {
+  status: ContractStatus;
+  sentAt: Date | null;
+  viewedAt: Date | null;
+  signedAt: Date | null;
+}) {
+  const reached = ORDER.indexOf(status);
+  const when: Record<string, Date | null> = {
+    sent: sentAt,
+    viewed: viewedAt,
+    accepted: signedAt,
+  };
+  return (
+    <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Contract progress">
+      {STEPS.map((step) => {
+        const done = ORDER.indexOf(step.status) <= reached;
+        const at = when[step.status];
+        return (
+          <li
+            key={step.status}
+            className={cn(
+              "rounded-lg border px-3 py-2",
+              done
+                ? "border-emerald-200 bg-emerald-50/60"
+                : "border-slate-200 bg-slate-50/60",
+            )}
+          >
+            <p
+              className={cn(
+                "flex items-center gap-1.5 text-xs font-semibold",
+                done ? "text-emerald-700" : "text-slate-500",
+              )}
+            >
+              {done ? (
+                <CheckCircle2 className="size-3.5" />
+              ) : (
+                <Circle className="size-3.5" />
+              )}
+              {step.label}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {done && at ? formatDay(at, "short") : done ? "Done" : "Not yet"}
+            </p>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

@@ -7,7 +7,7 @@ import { isStudioSalesPath, whatsAppChatUrl } from "@/lib/whatsapp-chat";
 
 // Work areas with their own dense UI where a floating bubble gets in the way.
 // Photographer-branded client pages (enquiry landing, deliveries, client
-// portal, quotations) belong to the photographer, not to us.
+// portal, quotations, invoices) belong to the photographer, not to us.
 const HIDDEN_PREFIXES = [
   "/admin",
   "/studio",
@@ -15,6 +15,9 @@ const HIDDEN_PREFIXES = [
   "/d/",
   "/portal/",
   "/q/",
+  "/i/",
+  "/review/",
+  "/s/",
 ];
 
 export function WhatsAppFloatButton() {

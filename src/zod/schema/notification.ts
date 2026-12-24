@@ -16,6 +16,18 @@ export const notificationTypeValues = [
   "team_invite_accepted",
   "team_invite_declined",
   "team_member_left",
+  "quote_responded",
+  "client_request",
+  "contract_signed",
+  "follow_up_digest",
+  "invoice_payment_claimed",
+  "invoice_overdue",
+  "review_received",
+  "plan_activated",
+  "plan_renewed",
+  "plan_payment_failed",
+  "sheet_submitted",
+  "announcement",
 ] as const;
 export const notificationTypeSchema = z.enum(notificationTypeValues);
 

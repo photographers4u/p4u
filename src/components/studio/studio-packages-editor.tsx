@@ -3,6 +3,7 @@
 import {
   AlertCircle,
   Check,
+  Globe,
   GripVertical,
   Loader2,
   Package,
@@ -22,6 +23,7 @@ import {
   deliverableEditLabels,
   deliverableTypeLabels,
   eventServiceLabels,
+  formatInr,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
 import {
@@ -149,10 +151,17 @@ export function StudioPackagesEditor({
             className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs"
           >
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-950">
+              <p className="flex items-center gap-2 truncate text-sm font-semibold text-slate-950">
                 {pkg.name || "Untitled package"}
+                {pkg.isPublic && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                    <Globe className="size-3" />
+                    On profile
+                  </span>
+                )}
               </p>
               <p className="truncate text-xs text-muted-foreground">
+                {typeof pkg.price === "number" && `${formatInr(pkg.price)} · `}
                 {pkg.deliverables.length} deliverable
                 {pkg.deliverables.length === 1 ? "" : "s"}
                 {pkg.services.length > 0 &&
@@ -265,6 +274,79 @@ function PackageEditor({
           <Trash2 />
         </Button>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+        <div className="space-y-1">
+          <label
+            htmlFor={`${pkg.id}-price`}
+            className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+          >
+            Price (₹)
+          </label>
+          <Input
+            id={`${pkg.id}-price`}
+            inputMode="numeric"
+            value={pkg.price ?? ""}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 9);
+              onChange({ price: digits ? Number(digits) : null });
+            }}
+            placeholder="e.g. 85000"
+            className="h-9"
+          />
+        </div>
+        <div className="space-y-1">
+          <label
+            htmlFor={`${pkg.id}-description`}
+            className="text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+          >
+            Short description
+          </label>
+          <Input
+            id={`${pkg.id}-description`}
+            value={pkg.description ?? ""}
+            onChange={(e) =>
+              onChange({ description: e.target.value.slice(0, 300) || null })
+            }
+            placeholder="Who it's for, hours of coverage, travel…"
+            className="h-9"
+          />
+        </div>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={pkg.isPublic === true}
+        onClick={() => onChange({ isPublic: !pkg.isPublic })}
+        className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-left"
+      >
+        <span>
+          <span className="block text-sm font-medium">
+            Show on my Photographers4U profile
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            Clients see the name, price and what&apos;s included.
+            {pkg.price == null
+              ? " Without a price it shows “Ask for price”."
+              : ""}
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className={cn(
+            "relative h-6 w-10 shrink-0 rounded-full transition-colors",
+            pkg.isPublic ? "bg-emerald-500" : "bg-slate-300",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-sm transition-transform",
+              pkg.isPublic && "translate-x-4",
+            )}
+          />
+        </span>
+      </button>
 
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">

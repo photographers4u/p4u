@@ -14,6 +14,7 @@ export type AdminSearchUser = {
   name: string;
   email: string;
   role: string | null;
+  phoneNumber: string | null;
 };
 
 /**
@@ -54,10 +55,20 @@ export const adminSearchDal = {
 
   async users(query: string, limit: number) {
     const pattern = new RegExp(escapeRegex(query), "i");
+    // Numbers are stored as E.164 (+9198...); match typed digits anywhere.
+    const digits = /^[\d\s()+-]+$/.test(query) ? query.replace(/\D/g, "") : "";
     const docs = await collections.user
       .find(
-        { $or: [{ name: pattern }, { email: pattern }] },
-        { projection: { _id: 1, name: 1, email: 1, role: 1 } },
+        {
+          $or: [
+            { name: pattern },
+            { email: pattern },
+            ...(digits.length >= 4
+              ? [{ phoneNumber: { $regex: digits } }]
+              : []),
+          ],
+        },
+        { projection: { _id: 1, name: 1, email: 1, role: 1, phoneNumber: 1 } },
       )
       .sort({ createdAt: -1 })
       .limit(limit)
@@ -69,6 +80,7 @@ export const adminSearchDal = {
         name: doc.name,
         email: doc.email,
         role: doc.role ?? null,
+        phoneNumber: doc.phoneNumber ?? null,
       }),
     );
   },

@@ -44,3 +44,43 @@ export function standardContractSections({
     },
   ];
 }
+
+/** Placeholders a studio can use in its own contract template. */
+export const CONTRACT_PLACEHOLDERS = {
+  studio: "{studio}",
+  client: "{client}",
+} as const;
+
+/** The standard contract with placeholders, as the starting template. */
+export function defaultContractTemplate(): ContractSection[] {
+  return standardContractSections({
+    studioName: CONTRACT_PLACEHOLDERS.studio,
+    clientName: CONTRACT_PLACEHOLDERS.client,
+  });
+}
+
+/**
+ * The contract clauses for a project: the studio's own template when it has
+ * one (Settings -> Contract), otherwise the standard contract.
+ */
+export function contractSectionsFor({
+  studioName,
+  clientName,
+  template,
+}: {
+  studioName: string;
+  clientName: string;
+  template?: ContractSection[] | null;
+}): ContractSection[] {
+  if (!template?.length) {
+    return standardContractSections({ studioName, clientName });
+  }
+  const fill = (text: string) =>
+    text
+      .replaceAll(CONTRACT_PLACEHOLDERS.studio, studioName)
+      .replaceAll(CONTRACT_PLACEHOLDERS.client, clientName);
+  return template.map((section) => ({
+    title: fill(section.title),
+    body: fill(section.body),
+  }));
+}

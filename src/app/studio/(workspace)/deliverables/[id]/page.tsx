@@ -13,7 +13,10 @@ export default async function StudioDeliveryEditorPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { user, studio } = await getStudioPageContext(await headers());
+  const { user, studio } = await getStudioPageContext(
+    await headers(),
+    "production.manage",
+  );
   const { id } = await params;
   const delivery = await getDelivery(user.id, id).catch(() => null);
 

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { env } from "@/lib/env";
 import {
   isPhonePlaceholderEmail,
   PHONE_SIGNUP_PLACEHOLDER_NAME,
@@ -11,7 +12,9 @@ import {
   DEFAULT_LANDING_PAGE,
   dateKeyToDate,
   dateToKey,
+  formatDay,
   resolveTrackingSource,
+  shootTypeLabels,
   slugifyLanding,
   todayKey,
 } from "@/lib/studio";
@@ -24,11 +27,14 @@ import {
 } from "@/server/db/helpers/errors";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioLandingPage } from "@/server/db/schema";
-import { createNotification } from "@/server/services/notification";
 import {
   ensureStudioForPhotographer,
   requireStudio,
 } from "@/server/services/studio";
+import {
+  notifyClient,
+  notifyStudioOwner,
+} from "@/server/services/studio-notify";
 import type {
   EnquiryChannel,
   EnquirySource,
@@ -87,7 +93,7 @@ export async function updateLandingPage(
   userId: string,
   input: LandingPageInput,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   const page: StudioLandingPage = {
     ...input,
     fields: [...new Set(input.fields)],
@@ -151,7 +157,7 @@ export async function setAcceptingEnquiries(
   userId: string,
   acceptingEnquiries: boolean,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "settings.manage");
   await collections.studio.updateOne(
     { _id: studio.id },
     { $set: { acceptingEnquiries, updatedAt: new Date() } },
@@ -247,6 +253,9 @@ const CHANNEL_NOTIFICATION_BODY: Record<EnquiryChannel, string> = {
   p4u_call: "Tapped Call on your Photographers4U profile",
 };
 
+/** A form resubmitted by the same phone within this window isn't a new lead. */
+const FORM_LEAD_DEDUPE_MS = 10 * 60 * 1000;
+
 async function createLead(
   studio: { id: string; ownerId: string },
   input: PublicEnquiryInput,
@@ -256,6 +265,19 @@ async function createLead(
     campaign: string | null;
   },
 ) {
+  if (lead.channel !== "p4u_call") {
+    // Double-taps and refresh-resubmits would otherwise ping the studio twice.
+    const duplicate = await collections.studioEnquiry.findOne(
+      {
+        studioId: studio.id,
+        contact: input.phone,
+        createdAt: { $gte: new Date(Date.now() - FORM_LEAD_DEDUPE_MS) },
+      },
+      { projection: { _id: 1 } },
+    );
+    if (duplicate) return null;
+  }
+
   const enquiry = await studioEnquiryDal.create(studio.id, {
     name: input.name,
     contact: input.phone,
@@ -294,20 +316,82 @@ async function createLead(
     studio: { id: studio.id },
   });
 
-  try {
-    await createNotification({
-      userId: studio.ownerId,
-      type: "enquiry_received",
-      title: `New enquiry from ${input.name}`,
-      body: CHANNEL_NOTIFICATION_BODY[lead.channel],
-      link: "/studio/enquiries",
-    });
-  } catch (error) {
-    // A missed notification must never lose the lead itself.
-    console.error("[studio-leads] notification failed", error);
-  }
-
+  // Best-effort; a missed notification must never lose the lead itself.
+  await sendLeadAlerts(studio.id, input, lead.channel);
   return enquiry;
+}
+
+/**
+ * Tells the studio about a new lead (in-app and email) and, for form
+ * enquiries, confirms to the client that it arrived.
+ */
+async function sendLeadAlerts(
+  studioId: string,
+  input: PublicEnquiryInput,
+  channel: EnquiryChannel,
+) {
+  const studio = await collections.studio.findOne(
+    { _id: studioId },
+    { projection: { name: 1 } },
+  );
+  const studioName = studio?.name ?? "the studio";
+  const shoot = input.shootType
+    ? shootTypeLabels[input.shootType].toLowerCase()
+    : "a shoot";
+  const date = input.eventDate
+    ? formatDay(input.eventDate, "long")
+    : "a date to be decided";
+  const enquiriesUrl = `${env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}/studio/enquiries`;
+
+  await Promise.all([
+    notifyStudioOwner(
+      studioId,
+      {
+        type: "enquiry_received",
+        title: `New enquiry from ${input.name}`,
+        body: CHANNEL_NOTIFICATION_BODY[channel],
+        link: "/studio/enquiries",
+      },
+      {
+        email: {
+          subject: `New enquiry from ${input.name}`,
+          preview: `${input.name} wants to book you for ${shoot}`,
+          heading: "You have a new enquiry",
+          lines: [
+            `${input.name} wants to book you for ${shoot} on ${date}.`,
+            [
+              `Phone: ${input.phone}`,
+              input.email ? `Email: ${input.email}` : null,
+              input.venue ? `Venue: ${input.venue}` : null,
+              input.budget
+                ? `Budget: ₹${input.budget.toLocaleString("en-IN")}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join("\n"),
+            input.message ? `“${input.message}”` : null,
+            CHANNEL_NOTIFICATION_BODY[channel],
+          ].filter((line): line is string => Boolean(line)),
+          cta: { label: "Open enquiries", url: enquiriesUrl },
+          footnote: "Leads that hear back within an hour book far more often.",
+        },
+      },
+    ),
+    channel === "p4u_call"
+      ? null
+      : notifyClient(input.email, {
+          email: {
+            subject: `Your enquiry reached ${studioName}`,
+            preview: `${studioName} has your enquiry`,
+            heading: "Your enquiry is on its way",
+            lines: [
+              `Hi ${input.name},`,
+              `${studioName} has received your enquiry for ${shoot} on ${date}. They'll get back to you soon.`,
+            ],
+            footnote: "Sent by Photographers4U on behalf of the studio.",
+          },
+        }),
+  ]);
 }
 
 export async function submitLandingEnquiry(
@@ -341,8 +425,10 @@ export async function submitProfileEnquiry(
 ) {
   if (input.hpField) return;
 
+  // Only live profiles take enquiries; this also stops a Studio being
+  // created for draft or rejected photographers.
   const photographer = await collections.photographer.findOne(
-    { _id: photographerId },
+    { _id: photographerId, isPublished: true },
     { projection: { userId: 1, name: 1 } },
   );
   if (!photographer) throw new NotFoundError("Photographer not found.");
@@ -379,7 +465,7 @@ export async function recordProfileCallLead(
 ) {
   const [photographer, caller] = await Promise.all([
     collections.photographer.findOne(
-      { _id: photographerId },
+      { _id: photographerId, isPublished: true },
       { projection: { userId: 1 } },
     ),
     collections.user.findOne(

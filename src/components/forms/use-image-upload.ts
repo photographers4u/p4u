@@ -65,6 +65,17 @@ const imageUploadInfoByKind = {
     replaceLabel: "Change cover",
     uploadLabel: "Upload cover",
   },
+  studioPaymentQr: {
+    acceptedFilesLabel,
+    emptyDescription: "A screenshot of your GPay, PhonePe or Paytm QR.",
+    emptyTitle: "Upload your UPI QR",
+    helperText: `${acceptedFilesLabel}. ${maxSizeLabel}.`,
+    maxSizeLabel,
+    readyMessage: "QR ready.",
+    removeLabel: "Remove QR",
+    replaceLabel: "Change QR",
+    uploadLabel: "Upload QR",
+  },
   studioDocument: {
     acceptedFilesLabel: "PDF, JPG or PNG",
     emptyDescription: "The quote you sent to the client.",

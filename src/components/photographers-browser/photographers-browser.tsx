@@ -49,6 +49,8 @@ function areFiltersEqual(
 ) {
   return (
     left.query === right.query &&
+    left.budget === right.budget &&
+    left.date === right.date &&
     left.sort === right.sort &&
     left.experience === right.experience &&
     left.location === right.location &&
@@ -63,6 +65,8 @@ function createDialogFilters(
   filters: PublicPhotographerExploreFilters,
 ): PhotographersBrowserDialogFilters {
   return {
+    budget: filters.budget,
+    date: filters.date,
     experience: filters.experience,
     location: filters.location,
     specialities: [...filters.specialities],
@@ -117,6 +121,8 @@ export function PhotographersBrowser({
   const urlFilters = useMemo(
     () =>
       normalizePublicPhotographerExploreFilters({
+        budget: urlState.budget,
+        date: urlState.date,
         experience: urlState.experience,
         location: urlState.location,
         query: urlState.q,
@@ -124,6 +130,8 @@ export function PhotographersBrowser({
         specialities: urlState.speciality,
       }),
     [
+      urlState.budget,
+      urlState.date,
       urlState.experience,
       urlState.location,
       urlState.q,
@@ -153,6 +161,8 @@ export function PhotographersBrowser({
   ) {
     await setUrlState(
       {
+        budget: nextFilters.budget,
+        date: nextFilters.date,
         experience: nextFilters.experience,
         location: nextFilters.location,
         page,
@@ -384,6 +394,8 @@ export function PhotographersBrowser({
       {
         ...appliedFilters,
         query: searchInput.trim(),
+        budget: dialogFilters.budget,
+        date: dialogFilters.date,
         experience: dialogFilters.experience,
         location: dialogFilters.location,
         specialities: dialogFilters.specialities,
@@ -420,6 +432,8 @@ export function PhotographersBrowser({
   function resetAllFilters() {
     setSearchInput(DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS.query);
     setDialogFilters({
+      budget: null,
+      date: null,
       experience: DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS.experience,
       location: DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS.location,
       specialities: [],
@@ -480,6 +494,8 @@ export function PhotographersBrowser({
   }
 
   const dialogFilterCount = getPublicPhotographerExploreDialogFilterCount({
+    budget: appliedFilters.budget,
+    date: appliedFilters.date,
     experience: appliedFilters.experience,
     location: appliedFilters.location,
     sort: DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_FILTERS.sort,
@@ -541,6 +557,9 @@ export function PhotographersBrowser({
           isInteractionDisabled={isInteractionDisabled}
           isRefreshing={isRefreshing}
           onClearExperience={clearExperience}
+          onClearFilter={(key) =>
+            void updateUrlState({ ...appliedFilters, [key]: null }, 1, "push")
+          }
           onClearQuery={clearQuery}
           onLocationChange={handleLocationChange}
           onResetAllFilters={resetAllFilters}

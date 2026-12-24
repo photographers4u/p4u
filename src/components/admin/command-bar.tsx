@@ -2,6 +2,7 @@
 
 import {
   ArrowRight,
+  BellRing,
   Building2,
   Camera,
   CornerDownLeft,
@@ -104,11 +105,25 @@ const PAGES: (Omit<Destination, "group" | "key"> & {
     keywords: "billing plans payments cashfree revenue mrr trial",
   },
   {
+    title: "Plans & billing",
+    href: "/admin/billing" as Route,
+    icon: CreditCard,
+    permission: "plans.manage",
+    keywords: "plans pricing subscriptions cashfree revenue mrr transactions",
+  },
+  {
     title: "Users",
     href: "/admin/users" as Route,
     icon: UserRound,
     permission: "panel.access",
     keywords: "accounts people",
+  },
+  {
+    title: "Notifications",
+    href: "/admin/notifications" as Route,
+    icon: BellRing,
+    permission: "notifications.send",
+    keywords: "announce broadcast push message send everyone",
   },
   {
     title: "Staff accounts",

@@ -16,6 +16,11 @@ import {
 } from "@/server/db/helpers/errors";
 import { escapeRegex, isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioDeliveryDoc } from "@/server/db/schema";
+import {
+  clearAttempts,
+  reserveAttempt,
+  wrongAttemptError,
+} from "@/server/lib/attempt-lock";
 import { requireStudio } from "@/server/services/studio";
 import type {
   DeliveryBlock,
@@ -23,6 +28,11 @@ import type {
   DeliveryPasswordInput,
   DeliveryStatus,
 } from "@/zod/schema/studio-delivery";
+
+const PASSWORD_LOCK_FIELDS = {
+  failures: "passwordFailures",
+  lockedUntil: "passwordLockedUntil",
+};
 
 const newSlug = customAlphabet("0123456789abcdefghijklmnopqrstuvwxyz", 7);
 
@@ -47,7 +57,7 @@ export async function listDeliveries(
   userId: string,
   filters: { q?: string; status?: DeliveryStatus; sort?: DeliverySort } = {},
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const query: Filter<StudioDeliveryDoc> = { studioId: studio.id };
   const q = filters.q?.trim();
 
@@ -96,7 +106,7 @@ export async function listDeliveries(
 
 /** Projects that don't have a deliverables page yet (for "New page"). */
 export async function listProjectsWithoutDelivery(userId: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const taken = await collections.studioDelivery.distinct("projectId", {
     studioId: studio.id,
   });
@@ -118,7 +128,7 @@ export async function listProjectsWithoutDelivery(userId: string) {
 }
 
 export async function getDelivery(userId: string, id: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const doc = await collections.studioDelivery.findOne({
     _id: id,
     studioId: studio.id,
@@ -145,7 +155,7 @@ export async function getDeliveryForProject(
  * page if the project already has one.
  */
 export async function createDelivery(userId: string, projectId: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const project = await studioProjectDal.get(studio.id, projectId);
 
   if (!project) throw new NotFoundError("Project not found.");
@@ -206,7 +216,7 @@ async function updateOwned(
   id: string,
   update: Partial<StudioDeliveryDoc>,
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "production.manage");
   const doc = await collections.studioDelivery.findOneAndUpdate(
     { _id: id, studioId: studio.id },
     { $set: { ...update, updatedAt: new Date() } },
@@ -247,11 +257,17 @@ export async function setDeliveryPassword(
 ) {
   return updateOwned(userId, id, {
     password: { hash: await hashPassword(input.password), hint: input.hint },
+    passwordFailures: 0,
+    passwordLockedUntil: null,
   });
 }
 
 export function clearDeliveryPassword(userId: string, id: string) {
-  return updateOwned(userId, id, { password: null });
+  return updateOwned(userId, id, {
+    password: null,
+    passwordFailures: 0,
+    passwordLockedUntil: null,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -323,9 +339,26 @@ export async function unlockDelivery(slug: string, password: string) {
   if (!doc) throw new NotFoundError("This page isn't available.");
   if (!doc.password) return unlockToken(doc);
 
-  const ok = await verifyPassword({ hash: doc.password.hash, password });
-  if (!ok) throw new BadRequestError("That password isn't right.");
+  const filter = { _id: doc._id };
+  // Counted before the (deliberately slow) hash check, so a flood is refused
+  // cheaply once locked.
+  await reserveAttempt(
+    collections.studioDelivery,
+    filter,
+    PASSWORD_LOCK_FIELDS,
+  );
 
+  const ok = await verifyPassword({ hash: doc.password.hash, password });
+  if (!ok) {
+    throw await wrongAttemptError(
+      collections.studioDelivery,
+      filter,
+      PASSWORD_LOCK_FIELDS,
+      "That password isn't right.",
+    );
+  }
+
+  await clearAttempts(collections.studioDelivery, filter, PASSWORD_LOCK_FIELDS);
   return unlockToken(doc);
 }
 

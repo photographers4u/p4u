@@ -1,5 +1,6 @@
 import z from "zod";
 import { normalizePhoneNumber } from "@/lib/phone";
+import { studioAccessLevelValues } from "@/lib/studio-permissions";
 import { idValueSchema, requiredTextSchema } from "@/zod/helpers";
 
 /**
@@ -66,7 +67,13 @@ export const shootTypeValues = [
 
 export const projectStatusValues = ["active", "completed", "archived"] as const;
 
-export const contractStatusValues = ["pending", "sent", "accepted"] as const;
+/** Set by the server: shared → opened on the portal → signed. */
+export const contractStatusValues = [
+  "pending",
+  "sent",
+  "viewed",
+  "accepted",
+] as const;
 
 export type StudioKind = (typeof studioKindValues)[number];
 export type MemberRole = (typeof memberRoleValues)[number];
@@ -82,7 +89,7 @@ const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Optional free text: blank and missing both become `null`. */
-function optionalText(max = 500) {
+export function optionalText(max = 500) {
   return z
     .string()
     .trim()
@@ -307,7 +314,6 @@ export const projectInputSchema = z.object({
   clientPhone: optionalText(30),
   clientEmail: optionalEmailSchema,
   status: z.enum(projectStatusValues),
-  contractStatus: z.enum(contractStatusValues),
   totalValue: optionalAmountSchema,
   notes: optionalText(2000),
 });
@@ -517,6 +523,11 @@ export const studioPackageSchema = z.object({
   name: requiredTextSchema("Package name").max(80),
   deliverables: z.array(projectDeliverableSchema).max(30),
   services: z.array(z.enum(eventServiceValues)).max(20),
+  /** Rupees; null = "ask for price". Older packages have none. */
+  price: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  description: z.string().trim().max(300).nullable().optional(),
+  /** Shown as a card on the public profile. */
+  isPublic: z.boolean().optional(),
 });
 
 export const studioPackagesInputSchema = z.object({
@@ -589,6 +600,8 @@ export const quotationStatusValues = [
   "accepted",
   "changes_requested",
   "declined",
+  /** Replaced by a newer revision; the client can no longer accept it. */
+  "superseded",
 ] as const;
 
 export type QuotationStatus = (typeof quotationStatusValues)[number];
@@ -620,7 +633,8 @@ export const quotationInputSchema = z.object({
 });
 
 export const quotationStatusInputSchema = z.object({
-  status: z.enum(quotationStatusValues),
+  // "superseded" is set by the server when a revision is sent, never by hand.
+  status: z.enum(quotationStatusValues).exclude(["superseded"]),
 });
 
 export const rateCardItemSchema = z.object({
@@ -681,6 +695,8 @@ export const taskInputSchema = z.object({
   priority: z.enum(taskPriorityValues),
   dueDate: optionalDateKeySchema,
   notes: optionalText(2000),
+  /** Shown on the client portal. Defaults by type (see isTaskClientVisible). */
+  clientVisible: z.boolean().optional(),
 });
 
 export const taskStatusInputSchema = z.object({
@@ -957,8 +973,75 @@ export const invoiceSettingsInputSchema = z.object({
   bankDetails: optionalText(500),
   notes: optionalText(500),
   showAmountInWords: z.boolean(),
+  /** UPI ID shown as a pay-by-QR on invoices (e.g. studio@okhdfcbank). */
+  upiId: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .regex(
+          /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/,
+          "Enter a valid UPI ID, e.g. name@okhdfcbank",
+        ),
+    ])
+    .nullish()
+    .transform((v) => v || null),
+  /** Name the client's UPI app shows when paying. */
+  upiName: optionalText(80),
+  /** Their own uploaded UPI QR; replaces the generated one on invoices. */
+  upiQrUrl: z
+    .union([z.literal(""), z.url().startsWith("https://")])
+    .nullish()
+    .transform((v) => v || null),
 });
 
 export type SplitTemplate = z.infer<typeof splitTemplateSchema>;
 export type PaymentSettingsInput = z.infer<typeof paymentSettingsInputSchema>;
 export type InvoiceSettings = z.infer<typeof invoiceSettingsInputSchema>;
+
+/** Just how clients pay: asked for before the first invoice. */
+export const paymentDetailsInputSchema = invoiceSettingsInputSchema
+  .pick({ upiId: true, upiName: true, upiQrUrl: true, bankDetails: true })
+  .refine(
+    (value) => Boolean(value.upiId || value.upiQrUrl || value.bankDetails),
+    "Add a UPI ID, a QR code or bank details so clients can pay you.",
+  );
+
+export type PaymentDetailsInput = z.infer<typeof paymentDetailsInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Contract template (Settings -> Contract)
+// ---------------------------------------------------------------------------
+
+export const contractTemplateInputSchema = z.object({
+  /** null resets to the standard contract. */
+  sections: z
+    .array(
+      z.object({
+        title: requiredTextSchema("Clause title").max(120),
+        body: requiredTextSchema("Clause text").max(4000),
+      }),
+    )
+    .min(1, "Keep at least one clause")
+    .max(30, "Use at most 30 clauses")
+    .nullable(),
+});
+
+export type ContractTemplateInput = z.infer<typeof contractTemplateInputSchema>;
+
+export const notifySettingsInputSchema = z.object({
+  email: z.boolean(),
+});
+
+export type NotifySettingsInput = z.infer<typeof notifySettingsInputSchema>;
+
+/** Settings -> Team access: what one team member can open. */
+export const memberAccessInputSchema = z.object({
+  accessLevel: z.enum(studioAccessLevelValues),
+});
+
+export const activeStudioInputSchema = z.object({
+  /** null = back to your own studio. */
+  studioId: idValueSchema.nullable(),
+});

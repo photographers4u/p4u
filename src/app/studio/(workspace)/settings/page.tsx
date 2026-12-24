@@ -1,16 +1,12 @@
-import {
-  ChevronDown,
-  FolderOpen,
-  Globe,
-  type LucideIcon,
-  ShieldCheck,
-} from "lucide-react";
+import { ChevronDown, FolderOpen, Globe, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type * as React from "react";
 import { AccountForm } from "@/components/forms/account/index";
 import { ChangePasswordForm } from "@/components/forms/change-password";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ContractTemplateEditor } from "@/components/studio/contract-template-editor";
+import { NotificationSettings } from "@/components/studio/notification-settings";
 import { PaymentInvoiceSettings } from "@/components/studio/payment-invoice-settings";
 import { QuoteSettingsForm } from "@/components/studio/quote-settings-form";
 import { StudioSettingsForm } from "@/components/studio/studio-onboarding-form";
@@ -22,6 +18,8 @@ import {
   StudioCard,
   StudioPageHeader,
 } from "@/components/studio/studio-ui";
+import { TeamAccessSettings } from "@/components/studio/team-access-settings";
+import { env } from "@/lib/env";
 import type { SearchParamsRecord } from "@/lib/search-params";
 import {
   crewSlotLabels,
@@ -31,12 +29,12 @@ import {
   deliverableTypeLabels,
   eventServiceLabels,
 } from "@/lib/studio";
-import { standardContractSections } from "@/lib/studio-contract";
 import { getAccountNotice } from "@/server/account/account-notice";
 import { getAccountOverview } from "@/server/services/account";
 import { getStudioPageContext } from "@/server/services/studio";
 import { getQuoteSettings } from "@/server/services/studio-ops";
 import { getStudioServices } from "@/server/services/studio-services";
+import { getTeamAccessRows } from "@/server/services/studio-views";
 import {
   crewSlotValues,
   deliverableTypeValues,
@@ -70,11 +68,6 @@ const COMING_SOON: Partial<
     description:
       "Keep reusable files like price lists and brochures in one place.",
   },
-  access: {
-    icon: ShieldCheck,
-    description:
-      "Give team members their own login with the right permissions.",
-  },
   domain: {
     icon: Globe,
     description: "Show client portals and enquiry pages on your own domain.",
@@ -87,7 +80,10 @@ export default async function StudioSettingsPage({
   searchParams: Promise<SearchParamsRecord>;
 }) {
   const requestHeaders = await headers();
-  const { user, studio } = await getStudioPageContext(requestHeaders);
+  const { user, studio } = await getStudioPageContext(
+    requestHeaders,
+    "settings.manage",
+  );
   const params = await searchParams;
   const tab = (
     typeof params.tab === "string" && params.tab in TABS
@@ -134,13 +130,20 @@ export default async function StudioSettingsPage({
           splits={studio.paymentSettings?.splits ?? DEFAULT_SPLIT_TEMPLATE}
           modes={studio.paymentSettings?.modes ?? DEFAULT_PAYMENT_MODES}
           invoice={studio.invoiceSettings ?? DEFAULT_INVOICE_SETTINGS}
+          studioName={studio.name}
           quoteDefaults={
             <QuoteSettingsForm settings={getQuoteSettings(studio)} />
           }
         />
       )}
 
-      {tab === "contract" && <ContractTemplateTab studioName={studio.name} />}
+      {tab === "access" && (
+        <TeamAccessTab studioId={studio.id} studioName={studio.name} />
+      )}
+
+      {tab === "contract" && (
+        <ContractTemplateEditor template={studio.contractTemplate ?? null} />
+      )}
 
       {tab === "workspace" && (
         <StudioCard className="max-w-2xl p-6">
@@ -153,6 +156,15 @@ export default async function StudioSettingsPage({
             }}
           />
         </StudioCard>
+      )}
+      {tab === "workspace" && (
+        <div className="mt-4">
+          <NotificationSettings
+            defaults={{
+              email: studio.notifyOn?.email !== false,
+            }}
+          />
+        </div>
       )}
 
       {tab === "account" && (
@@ -285,30 +297,19 @@ async function ServicesTab({ userId }: { userId: string }) {
   );
 }
 
-function ContractTemplateTab({ studioName }: { studioName: string }) {
-  const sections = standardContractSections({
-    studioName,
-    clientName: "the client",
-  });
-
+async function TeamAccessTab({
+  studioId,
+  studioName,
+}: {
+  studioId: string;
+  studioName: string;
+}) {
+  const rows = await getTeamAccessRows(studioId);
   return (
-    <StudioCard className="max-w-3xl p-6">
-      <h2 className="font-semibold text-slate-950">Standard contract</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Every project includes this contract. Add project-specific terms from
-        the project&apos;s Contract tab. Please review it and adjust anything
-        that doesn&apos;t match how you work before clients sign it.
-      </p>
-      <div className="mt-5 space-y-4 text-sm">
-        {sections.map((section, index) => (
-          <div key={section.title}>
-            <p className="font-medium text-slate-900">
-              {index + 1}. {section.title}
-            </p>
-            <p className="mt-1 text-muted-foreground">{section.body}</p>
-          </div>
-        ))}
-      </div>
-    </StudioCard>
+    <TeamAccessSettings
+      rows={rows}
+      studioName={studioName}
+      origin={env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, "")}
+    />
   );
 }

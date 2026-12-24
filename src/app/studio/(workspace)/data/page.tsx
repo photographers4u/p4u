@@ -16,6 +16,7 @@ import {
   memberRoleLabels,
   shootTypeLabels,
 } from "@/lib/studio";
+import { studioCan } from "@/lib/studio-permissions";
 import { cn } from "@/lib/utils";
 import { getStudioPageContext } from "@/server/services/studio";
 import { getDataOverview } from "@/server/services/studio-ops";
@@ -38,8 +39,17 @@ function Progress({ value, total }: { value: number; total: number }) {
 }
 
 export default async function StudioDataPage() {
-  const { studio } = await getStudioPageContext(await headers());
-  const overview = await getDataOverview(studio);
+  const { studio, access } = await getStudioPageContext(
+    await headers(),
+    "data.manage",
+  );
+  const canOpenProjects = studioCan(access.role, "studio.manage");
+  const overview = await getDataOverview(
+    studio,
+    access.role === "editor" || access.role === "crew"
+      ? (access.member?.id ?? null)
+      : undefined,
+  );
 
   return (
     <>
@@ -155,12 +165,14 @@ export default async function StudioDataPage() {
                       </ul>
                     </div>
                   ))}
-                  <Link
-                    href={`/studio/projects/${project.id}` as Route}
-                    className="inline-block text-xs text-primary hover:underline"
-                  >
-                    Open project
-                  </Link>
+                  {canOpenProjects ? (
+                    <Link
+                      href={`/studio/projects/${project.id}` as Route}
+                      className="inline-block text-xs text-primary hover:underline"
+                    >
+                      Open project
+                    </Link>
+                  ) : null}
                 </div>
               </details>
             );

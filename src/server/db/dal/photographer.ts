@@ -62,6 +62,8 @@ export type PublicPhotographerExploreListFilters = {
   experience?: PublicPhotographerExploreFilters["experience"];
   location?: PublicPhotographerExploreFilters["location"];
   photographerIds?: string[];
+  /** Hidden from results (e.g. busy on the date a client picked). */
+  excludePhotographerIds?: string[];
   query?: PublicPhotographerExploreFilters["query"];
   sort?: PublicPhotographerExploreFilters["sort"];
 };
@@ -69,7 +71,7 @@ export type PublicPhotographerExplorePageQuery =
   PublicPhotographerExploreListFilters & {
     limit: number;
     offset: number;
-    /** Search relevance order; replaces the default "newest" sort. */
+    /** Search relevance order; replaces the default "recommended" sort. */
     orderByIds?: string[];
   };
 export type AdminPhotographerListRow = {
@@ -199,6 +201,7 @@ function buildPublicPhotographerExploreFilter({
   experience,
   location,
   photographerIds,
+  excludePhotographerIds,
   query,
 }: PublicPhotographerExploreListFilters): Filter<PhotographerDoc> | null {
   if (photographerIds && photographerIds.length === 0) {
@@ -220,8 +223,13 @@ function buildPublicPhotographerExploreFilter({
     filter.locationCity = location;
   }
 
-  if (photographerIds) {
-    filter._id = { $in: photographerIds };
+  if (photographerIds || excludePhotographerIds?.length) {
+    filter._id = {
+      ...(photographerIds ? { $in: photographerIds } : {}),
+      ...(excludePhotographerIds?.length
+        ? { $nin: excludePhotographerIds }
+        : {}),
+    };
   }
 
   return filter;
@@ -229,6 +237,9 @@ function buildPublicPhotographerExploreFilter({
 
 function getPublicExploreSort(sort: PublicPhotographerExploreSort): Document {
   switch (sort) {
+    case "recommended":
+      // rankScore is recomputed nightly; unscored profiles fall back to newest.
+      return { rankScore: -1, createdAt: -1, _id: -1 };
     case "oldest":
       return { createdAt: 1, updatedAt: 1, _id: 1 };
     case "name_asc":
@@ -371,6 +382,7 @@ export const photographerDal = {
       location,
       offset,
       photographerIds,
+      excludePhotographerIds,
       query,
       sort = DEFAULT_PUBLIC_PHOTOGRAPHER_EXPLORE_SORT,
       orderByIds,
@@ -381,6 +393,7 @@ export const photographerDal = {
       experience,
       location,
       photographerIds,
+      excludePhotographerIds,
       query,
     });
 

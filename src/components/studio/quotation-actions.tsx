@@ -18,6 +18,13 @@ import {
   type QuotationStatus,
   quotationStatusValues,
 } from "@/zod/schema/studio";
+
+/** Statuses the studio can pick; "superseded" is set by sending a revision. */
+type ManualStatus = Exclude<QuotationStatus, "superseded">;
+const manualStatuses = quotationStatusValues.filter(
+  (value): value is ManualStatus => value !== "superseded",
+);
+
 import { ConfirmAction } from "./confirm-action";
 import { useStudioAction } from "./studio-form";
 
@@ -33,7 +40,7 @@ export function QuotationActions({
   const router = useRouter();
   const { run, isPending } = useStudioAction();
 
-  const setStatus = (next: QuotationStatus, success?: string) =>
+  const setStatus = (next: ManualStatus, success?: string) =>
     run(
       () =>
         apiClient.studio.quotations[":id"].status.$patch({
@@ -63,25 +70,32 @@ export function QuotationActions({
         </Button>
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">Status</span>
-        <Select
-          value={status}
-          disabled={isPending}
-          onValueChange={(value) => setStatus(value as QuotationStatus)}
-        >
-          <SelectTrigger size="sm" className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {quotationStatusValues.map((value) => (
-              <SelectItem key={value} value={value}>
-                {quotationStatusLabels[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {status === "superseded" ? (
+        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          Replaced by a newer revision. The client can no longer accept this
+          quote.
+        </p>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-muted-foreground">Status</span>
+          <Select
+            value={status}
+            disabled={isPending}
+            onValueChange={(value) => setStatus(value as ManualStatus)}
+          >
+            <SelectTrigger size="sm" className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {manualStatuses.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {quotationStatusLabels[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       {projectId ? (
         <Button asChild variant="outline" className="w-full">

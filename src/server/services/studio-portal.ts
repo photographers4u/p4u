@@ -1,15 +1,29 @@
 import "server-only";
 
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 import { env } from "@/lib/env";
+import { contractSectionsFor } from "@/lib/studio-contract";
 import { collections } from "@/server/db";
 import { BadRequestError, NotFoundError } from "@/server/db/helpers/errors";
 import type { StudioProjectDoc } from "@/server/db/schema";
+import {
+  clearAttempts,
+  reserveAttempt,
+  wrongAttemptError,
+} from "@/server/lib/attempt-lock";
 import { requireStudio } from "@/server/services/studio";
+import { notifyStudioOwner } from "@/server/services/studio-notify";
 import type { ProjectContractInput } from "@/zod/schema/studio";
 
-const MAX_PIN_ATTEMPTS = 5;
-const PIN_LOCK_MINUTES = 15;
+const PIN_LOCK_FIELDS = {
+  failures: "portalPinFailures",
+  lockedUntil: "portalPinLockedUntil",
+};
 export const PORTAL_ACCESS_MAX_AGE = 60 * 60 * 24 * 30;
 
 /** One cookie per portal, so unlocking one project doesn't unlock others. */
@@ -61,51 +75,24 @@ export async function unlockPortal(token: string, pin: string) {
   if (!project) throw new NotFoundError("This portal link isn't valid.");
   if (!project.portalPin) return accessValue(token, "");
 
-  const now = new Date();
-  if (project.portalPinLockedUntil && project.portalPinLockedUntil > now) {
-    const minutes = Math.ceil(
-      (project.portalPinLockedUntil.getTime() - now.getTime()) / 60_000,
-    );
-    throw new BadRequestError(
-      `Too many wrong attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
-    );
-  }
+  const filter = { _id: project._id };
+  // Counts this guess (and refuses it while locked) before the PIN is checked.
+  await reserveAttempt(collections.studioProject, filter, PIN_LOCK_FIELDS);
 
   const ok = timingSafeEqual(
     Buffer.from(pin.padEnd(8)),
     Buffer.from(project.portalPin.padEnd(8)),
   );
-
   if (!ok) {
-    const failures = (project.portalPinFailures ?? 0) + 1;
-    const locked = failures >= MAX_PIN_ATTEMPTS;
-    await collections.studioProject.updateOne(
-      { _id: project._id },
-      {
-        $set: locked
-          ? {
-              portalPinFailures: 0,
-              portalPinLockedUntil: new Date(
-                now.getTime() + PIN_LOCK_MINUTES * 60_000,
-              ),
-            }
-          : { portalPinFailures: failures },
-      },
-    );
-    throw new BadRequestError(
-      locked
-        ? `Too many wrong attempts. Try again in ${PIN_LOCK_MINUTES} minutes.`
-        : "That PIN isn't right. Check with your studio.",
+    throw await wrongAttemptError(
+      collections.studioProject,
+      filter,
+      PIN_LOCK_FIELDS,
+      "That PIN isn't right. Check with your studio.",
     );
   }
 
-  if (project.portalPinFailures || project.portalPinLockedUntil) {
-    await collections.studioProject.updateOne(
-      { _id: project._id },
-      { $set: { portalPinFailures: 0, portalPinLockedUntil: null } },
-    );
-  }
-
+  await clearAttempts(collections.studioProject, filter, PIN_LOCK_FIELDS);
   return accessValue(token, project.portalPin);
 }
 
@@ -128,6 +115,10 @@ export async function signPortalContract(
   token: string,
   cookieValue: string | undefined,
   name: string,
+  meta: { ip: string | null; userAgent: string | null } = {
+    ip: null,
+    userAgent: null,
+  },
 ) {
   const project = await requirePortalProject(token, cookieValue);
 
@@ -136,12 +127,29 @@ export async function signPortalContract(
   }
   if (project.contractSignature) return project.contractSignature;
 
+  const studio = await collections.studio.findOne(
+    { _id: project.studioId },
+    { projection: { name: 1, contractTemplate: 1 } },
+  );
+  // Freeze exactly what the client is agreeing to.
+  const sections = contractSectionsFor({
+    studioName: studio?.name ?? "The studio",
+    clientName: project.clientName,
+    template: studio?.contractTemplate,
+  });
+  const terms = project.contractTerms ?? null;
   const signature = {
     name: name.trim(),
     signedAt: new Date(),
-    terms: project.contractTerms ?? null,
+    terms,
+    sections,
+    documentHash: createHash("sha256")
+      .update(JSON.stringify({ sections, terms }))
+      .digest("hex"),
+    ip: meta.ip,
+    userAgent: meta.userAgent?.slice(0, 300) ?? null,
   };
-  await collections.studioProject.updateOne(
+  const result = await collections.studioProject.updateOne(
     { _id: project._id, contractSignature: { $in: [null] } },
     {
       $set: {
@@ -151,6 +159,14 @@ export async function signPortalContract(
       },
     },
   );
+  if (result.modifiedCount > 0) {
+    await notifyStudioOwner(project.studioId, {
+      type: "contract_signed",
+      title: `${signature.name} signed the contract`,
+      body: project.name,
+      link: `/studio/projects/${project._id}`,
+    });
+  }
   return signature;
 }
 

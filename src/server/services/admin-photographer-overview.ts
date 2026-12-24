@@ -35,7 +35,7 @@ export const ONBOARDING_STEP_TITLES: Record<number, string> = {
   5: "Contact details",
 };
 
-type HealthRow = {
+export type HealthRow = {
   _id: string;
   userId: string;
   name: string | null;
@@ -58,7 +58,7 @@ type HealthRow = {
 };
 
 /** Every photographer with what their profile has and lacks. */
-async function getHealthRows(match: Record<string, unknown> = {}) {
+export async function getHealthRows(match: Record<string, unknown> = {}) {
   return collections.photographer
     .aggregate<HealthRow>([
       { $match: match },

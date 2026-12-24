@@ -17,6 +17,11 @@ export const imageUploadKinds = {
     fileNamePrefix: "studio-document",
     folder: "/photographers4u/studio/documents",
   },
+  /** The studio's own UPI QR (GPay/PhonePe business QR) shown on invoices. */
+  studioPaymentQr: {
+    fileNamePrefix: "studio-payment-qr",
+    folder: "/photographers4u/studio/payment-qr",
+  },
 } as const;
 
 export type ImageUploadKind = keyof typeof imageUploadKinds;

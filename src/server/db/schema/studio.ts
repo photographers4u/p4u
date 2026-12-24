@@ -1,3 +1,4 @@
+import type { StudioAccessLevel } from "@/lib/studio-permissions";
 import {
   type ContractStatus,
   type CrewSlot,
@@ -103,6 +104,31 @@ export type StudioDoc = PrimaryKeyFields &
     /** Default payment plan and enabled modes (Settings -> Payment & invoice). */
     paymentSettings?: { splits: SplitTemplate[]; modes: PaymentMode[] };
     invoiceSettings?: InvoiceSettings;
+    /**
+     * Per-studio document numbers, incremented atomically so a deleted
+     * Q-0007 is never reissued.
+     */
+    counters?: { quotation?: number; invoice?: number };
+    /**
+     * The studio's own contract clauses ({studio}/{client} placeholders);
+     * null/absent = the standard contract.
+     */
+    contractTemplate?: { title: string; body: string }[] | null;
+    /** Secret for the private iCal feed of shoots; null = never shared. */
+    calendarToken?: string | null;
+    /** Channels for client-activity alerts; in-app is always on. */
+    notifyOn?: { email: boolean };
+    /**
+     * Public availability: busy days = project event days + `blocks`.
+     * Absent = not shown publicly and nothing blocked.
+     */
+    availability?: {
+      public: boolean;
+      /** `YYYY-MM-DD` days off; past days are pruned on write. */
+      blocks: { date: string; note: string | null }[];
+    };
+    /** Last period each scheduled job ran for this studio (idempotency). */
+    jobs?: { followUpDigest?: string };
   };
 
 export type StudioLandingPage = {
@@ -166,6 +192,12 @@ export type StudioMemberDoc = PrimaryKeyFields &
     inviteStatus?: MemberInviteStatus;
     invitedAt?: Date;
     respondedAt?: Date | null;
+    /** Studio login (Settings -> Team access). Absent = "none". */
+    accessLevel?: StudioAccessLevel;
+    /** E.164 WhatsApp number they log in with; set when access is given. */
+    loginPhone?: string | null;
+    /** Last time they opened this studio. */
+    lastSeenAt?: Date | null;
   };
 
 /** One follow-up on an enquiry (call, WhatsApp, meeting...). */
@@ -209,6 +241,8 @@ export type StudioEnquiryDoc = PrimaryKeyFields &
     campaign?: string | null;
     /** Follow-up history, oldest first; absent on older enquiries. */
     followUps?: StudioFollowUp[];
+    /** When the "still waiting for a reply" nudge went out. */
+    nudgedAt?: Date | null;
   };
 
 export type StudioEventCrew = {
@@ -244,6 +278,16 @@ export type StudioContractSignature = {
   signedAt: Date;
   /** The additional terms as they were when signed. */
   terms: string | null;
+  /**
+   * The standard clauses exactly as shown when signed. They're generated
+   * from code, so without this a later wording change would rewrite what
+   * the client appears to have agreed to. Absent on older signatures.
+   */
+  sections?: { title: string; body: string }[];
+  /** SHA-256 of sections + terms, for proving the record wasn't altered. */
+  documentHash?: string;
+  ip?: string | null;
+  userAgent?: string | null;
 };
 
 export type StudioProjectDocument = {
@@ -296,6 +340,9 @@ export type StudioProjectDoc = PrimaryKeyFields &
     /** Extra terms added under the standard contract. */
     contractTerms?: string | null;
     contractSignature?: StudioContractSignature | null;
+    /** When the contract was last emailed/shared, and first opened. */
+    contractSentAt?: Date | null;
+    contractViewedAt?: Date | null;
     /** 4-digit PIN for the client portal; null/absent = no PIN. */
     portalPin?: string | null;
     portalPinFailures?: number;
@@ -324,6 +371,12 @@ export const studio = defineCollection({
       name: "studio_landing_slug_unique",
       unique: true,
       partialFilterExpression: { "landingPage.slug": { $type: "string" } },
+    },
+    {
+      key: { calendarToken: 1 },
+      name: "studio_calendar_token_unique",
+      unique: true,
+      partialFilterExpression: { calendarToken: { $type: "string" } },
     },
   ],
 });
@@ -495,6 +548,8 @@ export type StudioTaskDoc = PrimaryKeyFields &
     dueDate: Date | null;
     notes: string | null;
     completedAt: Date | null;
+    /** Shown on the client portal; unset = by type (see isTaskClientVisible). */
+    clientVisible?: boolean;
   };
 
 export type StudioClientRequestDoc = PrimaryKeyFields &
@@ -689,6 +744,9 @@ export type StudioDeliveryDoc = PrimaryKeyFields &
     design: DeliveryDesign;
     blocks: DeliveryBlock[];
     password: StudioDeliveryPassword | null;
+    /** Wrong-password lockout (see server/lib/attempt-lock). */
+    passwordFailures?: number;
+    passwordLockedUntil?: Date | null;
   };
 
 export const studioDelivery = defineCollection({

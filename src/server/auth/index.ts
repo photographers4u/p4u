@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
+  bearer,
   emailOTP,
   magicLink,
   openAPI,
@@ -38,6 +39,21 @@ function nameFromEmail(address: string) {
   );
 }
 
+/**
+ * The site answers on both the bare domain and www (no redirect), so
+ * better-auth must trust both or sign-out/sign-in from the other one fails
+ * with INVALID_ORIGIN.
+ */
+function trustedOrigins(baseUrl: string) {
+  try {
+    const url = new URL(baseUrl);
+    const host = url.host.replace(/^www\./, "");
+    return [`${url.protocol}//${host}`, `${url.protocol}//www.${host}`];
+  } catch {
+    return [];
+  }
+}
+
 export const auth = betterAuth({
   advanced: {
     database: {
@@ -52,6 +68,9 @@ export const auth = betterAuth({
   plugins: [
     nextCookies(),
     openAPI(),
+    // The Android app sends `Authorization: Bearer <session token>` (from the
+    // `set-auth-token` header after sign-in) instead of the session cookie.
+    bearer(),
     admin({
       // Only full admins may "log in as" a user (sales staff can't), and
       // admins can't impersonate other admins (no impersonate-admins grant).
@@ -129,6 +148,7 @@ export const auth = betterAuth({
       "/phone-number/verify": { window: 60, max: 20 },
     },
   },
+  trustedOrigins: trustedOrigins(env.NEXT_PUBLIC_BASE_URL),
   secret: env.BETTER_AUTH_SECRET,
   // Passing `client` enables better-auth's multi-document transactions.
   database: mongodbAdapter(db, { client }),
@@ -159,6 +179,10 @@ export const auth = betterAuth({
   },
   session: {
     modelName: COLLECTIONS.session,
+    // 30 days, renewed at most once a day while used, so a photographer who
+    // opens the app weekly stays signed in.
+    expiresIn: 60 * 60 * 24 * 30,
+    updateAge: 60 * 60 * 24,
   },
   account: {
     modelName: COLLECTIONS.account,

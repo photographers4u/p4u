@@ -39,12 +39,15 @@ export function PublicEnquiryForm({
   buttonLabel,
   thankYou,
   className,
+  defaultEventDate,
 }: {
   target: EnquiryTarget;
   fields: readonly LandingField[];
   buttonLabel: string;
   thankYou: string | null;
   className?: string;
+  /** Prefilled from "Check your date" on the profile. */
+  defaultEventDate?: string;
 }) {
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -189,6 +192,7 @@ export function PublicEnquiryForm({
             id={dateId}
             name="eventDate"
             type="date"
+            defaultValue={defaultEventDate}
             className={fieldClass}
           />
         </div>

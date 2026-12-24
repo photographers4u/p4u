@@ -5,14 +5,21 @@ import { type ClientSession, type Db, MongoClient } from "mongodb";
 import { getEnvVariable } from "@/lib/env";
 import {
   type AccountDoc,
+  type AdminBroadcastDoc,
+  type BillingEventDoc,
+  type BillingPaymentDoc,
   type BookmarkDoc,
   COLLECTIONS,
   type NotificationDoc,
   type PhotographerContactDoc,
   type PhotographerDoc,
   type PhotographerEventDoc,
+  type PhotographerReviewDoc,
   type PhotographerSpecialityDoc,
   type PhotographerUploadDoc,
+  type PlatformCounterDoc,
+  type PlatformPlanDoc,
+  type PlatformSettingDoc,
   type SessionDoc,
   type SiteEventDoc,
   type SitePageviewDoc,
@@ -25,12 +32,17 @@ import {
   type StudioDeliveryDoc,
   type StudioDoc,
   type StudioEnquiryDoc,
+  type StudioInvoiceDoc,
   type StudioLandingVisitDoc,
   type StudioMemberDoc,
   type StudioProjectDoc,
   type StudioQuotationDoc,
+  type StudioSheetDoc,
+  type StudioSheetPhotoDoc,
+  type StudioSubscriptionDoc,
   type StudioTaskDoc,
   type StudioTransactionDoc,
+  type UserDeviceDoc,
   type UserDoc,
   type VerificationDoc,
 } from "@/server/db/schema";
@@ -162,6 +174,10 @@ export const collections = {
   studioQuotation: db.collection<StudioQuotationDoc>(
     COLLECTIONS.studioQuotation,
   ),
+  studioInvoice: db.collection<StudioInvoiceDoc>(COLLECTIONS.studioInvoice),
+  photographerReview: db.collection<PhotographerReviewDoc>(
+    COLLECTIONS.photographerReview,
+  ),
   studioTask: db.collection<StudioTaskDoc>(COLLECTIONS.studioTask),
   studioClientRequest: db.collection<StudioClientRequestDoc>(
     COLLECTIONS.studioClientRequest,
@@ -176,6 +192,24 @@ export const collections = {
   siteSession: db.collection<SiteSessionDoc>(COLLECTIONS.siteSession),
   sitePageview: db.collection<SitePageviewDoc>(COLLECTIONS.sitePageview),
   siteEvent: db.collection<SiteEventDoc>(COLLECTIONS.siteEvent),
+  platformPlan: db.collection<PlatformPlanDoc>(COLLECTIONS.platformPlan),
+  studioSubscription: db.collection<StudioSubscriptionDoc>(
+    COLLECTIONS.studioSubscription,
+  ),
+  billingPayment: db.collection<BillingPaymentDoc>(COLLECTIONS.billingPayment),
+  billingEvent: db.collection<BillingEventDoc>(COLLECTIONS.billingEvent),
+  platformCounter: db.collection<PlatformCounterDoc>(
+    COLLECTIONS.platformCounter,
+  ),
+  platformSetting: db.collection<PlatformSettingDoc>(
+    COLLECTIONS.platformSetting,
+  ),
+  studioSheet: db.collection<StudioSheetDoc>(COLLECTIONS.studioSheet),
+  studioSheetPhoto: db.collection<StudioSheetPhotoDoc>(
+    COLLECTIONS.studioSheetPhoto,
+  ),
+  userDevice: db.collection<UserDeviceDoc>(COLLECTIONS.userDevice),
+  adminBroadcast: db.collection<AdminBroadcastDoc>(COLLECTIONS.adminBroadcast),
 };
 
 /**

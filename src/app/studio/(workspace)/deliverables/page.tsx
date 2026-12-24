@@ -44,7 +44,10 @@ export default async function StudioDeliverablesPage({
 }: {
   searchParams: Promise<SearchParamsRecord>;
 }) {
-  const { user } = await getStudioPageContext(await headers());
+  const { user } = await getStudioPageContext(
+    await headers(),
+    "production.manage",
+  );
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q : undefined;
   const status = deliveryStatusValues.find((value) => value === params.status);

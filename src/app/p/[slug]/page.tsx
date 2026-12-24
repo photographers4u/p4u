@@ -1,4 +1,4 @@
-import { CirclePause, MapPin, Pencil, Phone, Plus } from "lucide-react";
+import { CirclePause, MapPin, Pencil, Phone, Plus, Star } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
@@ -13,8 +13,11 @@ import Navbar from "@/components/navbar";
 import { PhotographerVerificationBadge } from "@/components/photographer-verification-badge";
 import { PhotographerWorkGallery } from "@/components/photographer-work-gallery";
 import { ProfileHeroAvatar } from "@/components/profile-hero-avatar";
+import { PublicReviews } from "@/components/reviews/public-reviews";
 import { ShareProfileButton } from "@/components/share-profile-button";
+import { AvailabilityChecker } from "@/components/studio/availability-checker";
 import { ProfileEnquiryButton } from "@/components/studio/profile-enquiry-button";
+import { PublicPackages } from "@/components/studio/public-packages";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { siteConfig } from "@/config/site";
@@ -36,6 +39,7 @@ import { getYouTubeVideoEmbedUrl } from "@/lib/video-embeds";
 import { isBotUserAgent } from "@/server/analytics/device";
 import { getAuthSession } from "@/server/auth/session";
 import { NotFoundError } from "@/server/db/helpers/errors";
+import { hasProBadge } from "@/server/services/billing";
 import { hasBookmarkByUserId } from "@/server/services/bookmark";
 import {
   getCurrentPhotographer,
@@ -43,8 +47,13 @@ import {
   getPublicPhotographerBySlug,
 } from "@/server/services/photographer";
 import { recordProfileView } from "@/server/services/photographer-event";
+import { getPublicReviews } from "@/server/services/reviews";
+import { getPublicBusyDates } from "@/server/services/studio-availability";
 import { getProfileEnquiryConfig } from "@/server/services/studio-leads";
-import { getPublicCustomServices } from "@/server/services/studio-services";
+import {
+  getPublicCustomServices,
+  getPublicPackages,
+} from "@/server/services/studio-services";
 
 /** Shown instead of Enquire / Call while the photographer has paused enquiries. */
 function EnquiriesPausedNotice({ className }: { className?: string }) {
@@ -213,12 +222,24 @@ export default async function PublicPhotographerPage({
       });
     }
 
-    const [isBookmarked, enquiryConfig, customServices] = await Promise.all([
+    const [
+      isBookmarked,
+      enquiryConfig,
+      customServices,
+      reviews,
+      availability,
+      packages,
+      proBadge,
+    ] = await Promise.all([
       session?.user
         ? hasBookmarkByUserId(session.user.id, "photographer", photographer.id)
         : false,
       getProfileEnquiryConfig(photographer.id),
       getPublicCustomServices(photographer.id),
+      getPublicReviews(photographer.id),
+      isPreview ? null : getPublicBusyDates(photographer.id),
+      getPublicPackages(photographer.id),
+      hasProBadge(photographer.id),
     ]);
     const servicesBySpeciality = new Map<string, typeof customServices>();
     for (const service of customServices) {
@@ -276,16 +297,53 @@ export default async function PublicPhotographerPage({
           }
         : undefined,
       sameAs: instagramHref ? [instagramHref] : undefined,
+      aggregateRating:
+        reviews.count > 0
+          ? {
+              "@type": "AggregateRating",
+              ratingValue: reviews.average,
+              reviewCount: reviews.count,
+              bestRating: 5,
+              worstRating: 1,
+            }
+          : undefined,
+      review:
+        reviews.count > 0
+          ? reviews.reviews.slice(0, 5).map((review) => ({
+              "@type": "Review",
+              author: { "@type": "Person", name: review.name },
+              datePublished: new Date(review.submittedAt)
+                .toISOString()
+                .slice(0, 10),
+              reviewBody: review.text,
+              reviewRating: {
+                "@type": "Rating",
+                ratingValue: review.rating,
+                bestRating: 5,
+              },
+            }))
+          : undefined,
       priceRange:
         averageStartingPrice !== null
           ? `From Rs. ${averageStartingPrice}`
           : undefined,
-      makesOffer: photographer.specialities.map((speciality) => ({
-        "@type": "Offer",
-        itemOffered: { "@type": "Service", name: speciality.name },
-        priceCurrency: "INR",
-        price: speciality.startingPrice,
-      })),
+      makesOffer: [
+        ...packages
+          .filter((pkg) => pkg.price != null)
+          .map((pkg) => ({
+            "@type": "Offer",
+            name: pkg.name,
+            itemOffered: { "@type": "Service", name: pkg.name },
+            priceCurrency: "INR",
+            price: pkg.price,
+          })),
+        ...photographer.specialities.map((speciality) => ({
+          "@type": "Offer",
+          itemOffered: { "@type": "Service", name: speciality.name },
+          priceCurrency: "INR",
+          price: speciality.startingPrice,
+        })),
+      ],
     };
 
     if (youtubeVideoEmbedUrl) {
@@ -398,9 +456,26 @@ export default async function PublicPhotographerPage({
                           <PhotographerVerificationBadge
                             status={photographer.status}
                           />
+                          {proBadge ? (
+                            <span className="rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-xs font-semibold text-white shadow-sm">
+                              Pro
+                            </span>
+                          ) : null}
                         </div>
 
                         <div className="mt-3 flex items-center justify-center gap-6 lg:justify-start">
+                          {reviews.count > 0 ? (
+                            <div className="text-center lg:text-left">
+                              <p className="flex items-center justify-center gap-1 text-base font-semibold text-slate-950 lg:justify-start">
+                                <Star className="size-4 fill-amber-400 text-amber-400" />
+                                {reviews.average?.toFixed(1)}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {reviews.count} review
+                                {reviews.count === 1 ? "" : "s"}
+                              </p>
+                            </div>
+                          ) : null}
                           <div className="text-center lg:text-left">
                             <p className="text-base font-semibold text-slate-950">
                               {photographer.uploads.length}
@@ -549,6 +624,20 @@ export default async function PublicPhotographerPage({
               </div>
             </section>
 
+            {availability ? (
+              <section className="mx-auto max-w-6xl px-4 pt-6 pb-4 sm:px-6 lg:px-8">
+                <AvailabilityChecker
+                  busy={availability.busy}
+                  from={availability.from}
+                  to={availability.to}
+                  photographerId={photographer.id}
+                  photographerName={profileName}
+                  config={enquiryConfig}
+                  acceptingEnquiries={acceptingEnquiries}
+                />
+              </section>
+            ) : null}
+
             <section>
               <Tabs defaultValue="images" className="space-y-6">
                 <div className="border-b p-1">
@@ -564,6 +653,20 @@ export default async function PublicPhotographerPage({
                       className="w-full rounded px-4 py-3.5 text-sm data-[state=active]:bg-primary data-[state=active]:text-white"
                     >
                       About
+                    </TabsTrigger>
+                    {packages.length > 0 ? (
+                      <TabsTrigger
+                        value="packages"
+                        className="w-full rounded px-4 py-3.5 text-sm data-[state=active]:bg-primary data-[state=active]:text-white"
+                      >
+                        Packages
+                      </TabsTrigger>
+                    ) : null}
+                    <TabsTrigger
+                      value="reviews"
+                      className="w-full rounded px-4 py-3.5 text-sm data-[state=active]:bg-primary data-[state=active]:text-white"
+                    >
+                      Reviews{reviews.count > 0 ? ` (${reviews.count})` : ""}
                     </TabsTrigger>
                   </TabsList>
                 </div>
@@ -582,6 +685,31 @@ export default async function PublicPhotographerPage({
                         />
                       )}
                     </div>
+                  </TabsContent>
+
+                  {packages.length > 0 ? (
+                    <TabsContent value="packages" className="mt-0">
+                      <PublicPackages
+                        packages={packages}
+                        enquire={
+                          acceptingEnquiries ? (
+                            <ProfileEnquiryButton
+                              photographerId={photographer.id}
+                              photographerName={profileName}
+                              config={enquiryConfig}
+                              className="w-full rounded-xl"
+                            />
+                          ) : null
+                        }
+                      />
+                    </TabsContent>
+                  ) : null}
+
+                  <TabsContent value="reviews" className="mt-0">
+                    <PublicReviews
+                      data={reviews}
+                      photographerName={profileName}
+                    />
                   </TabsContent>
 
                   <TabsContent value="about" className="mt-0">

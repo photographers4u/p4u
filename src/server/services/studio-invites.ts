@@ -13,6 +13,7 @@ import { escapeRegex, isDuplicateKeyError } from "@/server/db/helpers/mongo";
 import type { StudioMemberDoc } from "@/server/db/schema";
 import { createNotification } from "@/server/services/notification";
 import { requireStudio } from "@/server/services/studio";
+import type { photographerWorkflowStatusValues } from "@/zod/schema/photographer";
 import type { MemberRole, MemberType } from "@/zod/schema/studio";
 
 /** Public profile link for a photographer. */
@@ -28,6 +29,11 @@ async function notifySafely(input: Parameters<typeof createNotification>[0]) {
   }
 }
 
+/** Live profiles: approved, or published while verification is pending. */
+const INVITABLE_STATUSES: (typeof photographerWorkflowStatusValues)[number][] =
+  ["approved", "pending_verification"];
+const REINVITE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
 // ---------------------------------------------------------------------------
 // Studio side
 // ---------------------------------------------------------------------------
@@ -37,7 +43,7 @@ async function notifySafely(input: Parameters<typeof createNotification>[0]) {
  * public profile already shows. Contact details are never returned here.
  */
 export async function searchP4uPhotographers(userId: string, q: string) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   const pattern = { $regex: escapeRegex(q.trim()), $options: "i" };
 
   const [rows, existing] = await Promise.all([
@@ -45,7 +51,7 @@ export async function searchP4uPhotographers(userId: string, q: string) {
       .find(
         {
           isPublished: true,
-          status: "approved",
+          status: { $in: INVITABLE_STATUSES },
           userId: { $ne: userId },
           $or: [{ name: pattern }, { locationCity: pattern }],
         },
@@ -90,9 +96,13 @@ export async function inviteP4uPhotographer(
   userId: string,
   input: { photographerId: string; role: MemberRole; type: MemberType },
 ) {
-  const studio = await requireStudio(userId);
+  const studio = await requireStudio(userId, "team.manage");
   const photographer = await collections.photographer.findOne(
-    { _id: input.photographerId, isPublished: true, status: "approved" },
+    {
+      _id: input.photographerId,
+      isPublished: true,
+      status: { $in: INVITABLE_STATUSES },
+    },
     { projection: { name: 1, userId: 1 } },
   );
 
@@ -117,6 +127,13 @@ export async function inviteP4uPhotographer(
         existing.inviteStatus === "accepted"
           ? `${name} is already on your team.`
           : `${name} already has a pending invite.`,
+      );
+    }
+    // Declined (or left) recently: don't let a studio keep pinging them.
+    const since = existing.respondedAt?.getTime() ?? 0;
+    if (Date.now() - since < REINVITE_COOLDOWN_MS) {
+      throw new ConflictError(
+        `${name} declined recently. You can invite them again in a few days.`,
       );
     }
     // Declined before: send a fresh invite on the same entry.
@@ -329,6 +346,9 @@ export async function leaveTeam(userId: string, memberId: string) {
     {
       $set: {
         inviteStatus: "declined",
+        // They shared these by accepting; leaving takes them back.
+        phone: null,
+        email: null,
         respondedAt: new Date(),
         updatedAt: new Date(),
       },

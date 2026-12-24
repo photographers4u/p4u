@@ -1,7 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { deleteCookie, setCookie } from "hono/cookie";
 import type { ZodType } from "zod";
 import { getValidationMessage } from "@/lib/api-error";
+import { ACTIVE_STUDIO_COOKIE } from "@/lib/studio-permissions";
 import {
   type ApiAuthEnv,
   getRequiredUser,
@@ -19,7 +21,9 @@ import {
   deleteMember,
   deleteProject,
   deleteProjectEvent,
+  listStudioMemberships,
   setEnquiryStatus,
+  setMemberAccess,
   setProjectDeliverables,
   setProjectEventCrew,
   setProjectPayments,
@@ -31,6 +35,10 @@ import {
   updateProjectEvent,
   updateStudio,
 } from "@/server/services/studio";
+import {
+  getCalendarFeed,
+  resetCalendarFeed,
+} from "@/server/services/studio-calendar";
 import { updateProjectQuote } from "@/server/services/studio-documents";
 import {
   inviteP4uPhotographer,
@@ -50,12 +58,17 @@ import {
 } from "@/server/services/studio-pipeline";
 import { updateProjectContract } from "@/server/services/studio-portal";
 import {
+  saveContractTemplate,
   saveInvoiceSettings,
+  saveNotifySettings,
+  savePaymentDetails,
   savePaymentSettings,
   saveStudioPackages,
   saveStudioServices,
 } from "@/server/services/studio-services";
 import {
+  activeStudioInputSchema,
+  contractTemplateInputSchema,
   enquiryAvailabilityInputSchema,
   enquiryBookInputSchema,
   enquiryInputSchema,
@@ -63,10 +76,13 @@ import {
   followUpInputSchema,
   followUpResultInputSchema,
   invoiceSettingsInputSchema,
+  memberAccessInputSchema,
   memberInputSchema,
   memberInviteInputSchema,
   memberInviteResponseSchema,
+  notifySettingsInputSchema,
   p4uPhotographerSearchSchema,
+  paymentDetailsInputSchema,
   paymentSettingsInputSchema,
   projectContractInputSchema,
   projectDeliverablesInputSchema,
@@ -134,6 +150,44 @@ export const studioRouter = new Hono<ApiAuthEnv>()
       return c.json(...fail(error));
     }
   })
+  .post("/calendar-feed", async (c) => {
+    try {
+      return c.json(await getCalendarFeed(getRequiredUser(c).id), 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .post("/calendar-feed/reset", async (c) => {
+    try {
+      return c.json(await resetCalendarFeed(getRequiredUser(c).id), 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/notify-settings", json(notifySettingsInputSchema), async (c) => {
+    try {
+      await saveNotifySettings(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/contract-template", json(contractTemplateInputSchema), async (c) => {
+    try {
+      await saveContractTemplate(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
+  .put("/payment-details", json(paymentDetailsInputSchema), async (c) => {
+    try {
+      await savePaymentDetails(getRequiredUser(c).id, c.req.valid("json"));
+      return c.json({ ok: true }, 200);
+    } catch (error) {
+      return c.json(...fail(error));
+    }
+  })
   .put("/invoice-settings", json(invoiceSettingsInputSchema), async (c) => {
     try {
       await saveInvoiceSettings(getRequiredUser(c).id, c.req.valid("json"));
@@ -183,6 +237,43 @@ export const studioRouter = new Hono<ApiAuthEnv>()
       }
     },
   )
+  .patch(
+    "/members/:id/access",
+    idParam,
+    json(memberAccessInputSchema),
+    async (c) => {
+      try {
+        const result = await setMemberAccess(
+          getRequiredUser(c).id,
+          c.req.valid("param").id,
+          c.req.valid("json").accessLevel,
+        );
+        return c.json(result, 200);
+      } catch (error) {
+        return c.json(...fail(error));
+      }
+    },
+  )
+  .put("/active", json(activeStudioInputSchema), async (c) => {
+    const user = getRequiredUser(c);
+    const { studioId } = c.req.valid("json");
+    if (studioId) {
+      const memberships = await listStudioMemberships(user.id);
+      if (!memberships.some((m) => m.studio.id === studioId)) {
+        return c.json({ message: "You're not on that studio's team." }, 403);
+      }
+      setCookie(c, ACTIVE_STUDIO_COOKIE, studioId, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 60 * 60 * 24 * 180,
+      });
+    } else {
+      deleteCookie(c, ACTIVE_STUDIO_COOKIE, { path: "/" });
+    }
+    return c.json({ ok: true }, 200);
+  })
   .post("/members/invite", json(memberInviteInputSchema), async (c) => {
     try {
       await inviteP4uPhotographer(getRequiredUser(c).id, c.req.valid("json"));

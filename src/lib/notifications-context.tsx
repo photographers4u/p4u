@@ -1,13 +1,16 @@
 "use client";
 
 import type { InferResponseType } from "hono/client";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 import { readApiResponse } from "@/lib/api-response";
 import { authClient } from "@/lib/auth-client";
@@ -24,12 +27,23 @@ type NotificationsContextValue = {
   isLoaded: boolean;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  /** Browser (OS) notification permission; "unsupported" without the API. */
+  browserPermission: NotificationPermission | "unsupported";
+  enableBrowserNotifications: () => Promise<void>;
 };
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(
   null,
 );
-const POLL_INTERVAL_MS = 45_000;
+/** How often to check while the tab is visible / in the background. */
+const POLL_VISIBLE_MS = 20_000;
+const POLL_HIDDEN_MS = 60_000;
+
+function currentPermission(): NotificationPermission | "unsupported" {
+  return typeof window !== "undefined" && "Notification" in window
+    ? Notification.permission
+    : "unsupported";
+}
 
 export function NotificationsProvider({
   children,
@@ -42,6 +56,43 @@ export function NotificationsProvider({
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [browserPermission, setBrowserPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
+  const router = useRouter();
+  // Ids already shown; null until the first load so old items don't pop up.
+  const seenIds = useRef<Set<string> | null>(null);
+
+  useEffect(() => setBrowserPermission(currentPermission()), []);
+
+  const announce = useCallback(
+    (item: NotificationItem) => {
+      const open = () => {
+        if (item.link) router.push(item.link as never);
+      };
+      if (
+        document.visibilityState === "hidden" &&
+        currentPermission() === "granted"
+      ) {
+        const shown = new Notification(item.title, {
+          body: item.body ?? undefined,
+          icon: "/favicon.ico",
+          tag: item.id,
+        });
+        shown.onclick = () => {
+          window.focus();
+          open();
+          shown.close();
+        };
+        return;
+      }
+      toast(item.title, {
+        description: item.body ?? undefined,
+        action: item.link ? { label: "Open", onClick: open } : undefined,
+      });
+    },
+    [router],
+  );
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -50,6 +101,13 @@ export function NotificationsProvider({
         await readApiResponse<NotificationListResponse>(response);
 
       if (response.ok && payload) {
+        const fresh = payload.notifications.filter(
+          (item) =>
+            !item.readAt && seenIds.current && !seenIds.current.has(item.id),
+        );
+        seenIds.current = new Set(payload.notifications.map((item) => item.id));
+        // Oldest first, and at most three so a backlog doesn't flood.
+        for (const item of fresh.slice(0, 3).reverse()) announce(item);
         setNotifications(payload.notifications);
         setUnreadCount(payload.unreadCount);
       }
@@ -58,7 +116,7 @@ export function NotificationsProvider({
     } finally {
       setIsLoaded(true);
     }
-  }, []);
+  }, [announce]);
 
   useEffect(() => {
     if (isSessionPending) {
@@ -66,20 +124,46 @@ export function NotificationsProvider({
     }
 
     if (!userId) {
+      seenIds.current = null;
       setNotifications([]);
       setUnreadCount(0);
       setIsLoaded(true);
       return;
     }
 
-    void loadNotifications();
-    const interval = setInterval(
-      () => void loadNotifications(),
-      POLL_INTERVAL_MS,
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        async () => {
+          await loadNotifications();
+          schedule();
+        },
+        document.visibilityState === "visible"
+          ? POLL_VISIBLE_MS
+          : POLL_HIDDEN_MS,
+      );
+    };
+    // Coming back to the tab refreshes straight away.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void loadNotifications();
+      schedule();
+    };
 
-    return () => clearInterval(interval);
+    void loadNotifications();
+    schedule();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [userId, isSessionPending, loadNotifications]);
+
+  const enableBrowserNotifications = useCallback(async () => {
+    if (currentPermission() === "unsupported") return;
+    setBrowserPermission(await Notification.requestPermission());
+  }, []);
 
   const markRead = useCallback((id: string) => {
     setNotifications((current) => {
@@ -112,7 +196,15 @@ export function NotificationsProvider({
 
   return (
     <NotificationsContext.Provider
-      value={{ notifications, unreadCount, isLoaded, markRead, markAllRead }}
+      value={{
+        notifications,
+        unreadCount,
+        isLoaded,
+        markRead,
+        markAllRead,
+        browserPermission,
+        enableBrowserNotifications,
+      }}
     >
       {children}
     </NotificationsContext.Provider>

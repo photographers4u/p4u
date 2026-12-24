@@ -16,6 +16,14 @@ export const notificationController = {
     return notificationDal.create(input);
   },
 
+  /** One notification per user, without push (see `notificationDal`). */
+  async createMany(
+    userIds: readonly string[],
+    input: Omit<CreateNotificationInput, "userId">,
+  ) {
+    return notificationDal.createMany(userIds, input);
+  },
+
   async markRead(id: string, userId: string) {
     const updated = await notificationDal.markRead(id, userId);
 

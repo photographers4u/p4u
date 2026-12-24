@@ -36,7 +36,8 @@ export function CookieBanner() {
     return () => window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, reopen);
   }, []);
 
-  if (!open || pathname?.startsWith("/admin")) return null;
+  if (!open || pathname?.startsWith("/admin") || pathname?.startsWith("/s/"))
+    return null;
 
   async function choose(consent: AnalyticsConsent) {
     setSaving(true);

@@ -3,7 +3,7 @@ import type { PublicPhotographerExploreFilters } from "@/lib/public-photographer
 
 export type PhotographersBrowserDialogFilters = Pick<
   PublicPhotographerExploreFilters,
-  "experience" | "location" | "specialities"
+  "budget" | "date" | "experience" | "location" | "specialities"
 >;
 
 export type SetPhotographersBrowserDialogFilters = Dispatch<

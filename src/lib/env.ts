@@ -7,7 +7,52 @@ export const env = createEnv({
     BETTER_AUTH_SECRET: z.string().min(1),
     IMAGEKIT_PRIVATE_KEY: z.string().min(1).optional(),
     IMAGEKIT_PUBLIC_KEY: z.string().min(1).optional(),
+    // Where new uploads go. ImageKit until the GCS bucket is set up; existing
+    // ImageKit URLs keep working until scripts/migrate-imagekit-to-gcs.ts runs.
+    STORAGE_PROVIDER: z.enum(["imagekit", "gcs"]).default("imagekit"),
+    GCP_PROJECT_ID: z.string().min(1).optional(),
+    /** Firebase project for push, when it isn't the storage project. */
+    FIREBASE_PROJECT_ID: z.string().min(1).optional(),
+    // Service-account key JSON, base64-encoded (Hostinger isn't on GCP).
+    GCP_SA_KEY_B64: z.string().min(1).optional(),
+    // Public-read bucket: avatars, portfolio, covers, quote documents.
+    GCS_PUBLIC_BUCKET: z.string().min(1).optional(),
+    // Private bucket: Contact Sheet originals/edits, read via signed URLs.
+    GCS_PRIVATE_BUCKET: z.string().min(1).optional(),
     RESEND_API_KEY: z.string().min(1),
+    // Shared secret Cloud Scheduler sends to /api/internal/cron/* (header
+    // x-cron-secret). Jobs are disabled while it's unset.
+    CRON_SECRET: z.string().min(24).optional(),
+    // HMAC key the Cloud Run media worker signs its callbacks with.
+    MEDIA_WORKER_SECRET: z.string().min(24).optional(),
+    // Cloud Run media worker base URL (Contact Sheet zips).
+    MEDIA_WORKER_URL: z.string().url().optional(),
+    // Push notifications through Firebase Cloud Messaging, sent with the
+    // GCP_SA_KEY_B64 service account (needs "Firebase Cloud Messaging API
+    // Admin"). Off until Firebase is set up for the project.
+    FIREBASE_PUSH_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    // Cashfree Subscriptions (UPI Autopay) for Plans & billing. Same
+    // merchant account as SalonOS. "test" = sandbox keys, "live" = _LIVE.
+    CASHFREE_ENV: z.enum(["test", "live"]).default("test"),
+    // GCP project whose Secret Manager holds the Cashfree keys (shared with
+    // SalonOS: same merchant account). Secret names are
+    // <CASHFREE_SECRET_PREFIX>CASHFREE_{CLIENT_ID,SECRET}_{TEST,LIVE}.
+    // The CASHFREE_CLIENT_ID/SECRET env vars below are only a fallback.
+    // Not a secret; defaults to SalonOS's project (salio).
+    GCP_SECRETS_PROJECT: z.string().min(1).default("flawless-augury-515403-j4"),
+    CASHFREE_SECRET_PREFIX: z.string().default("salio-api-"),
+    CASHFREE_CLIENT_ID: z.string().min(1).optional(),
+    CASHFREE_SECRET: z.string().min(1).optional(),
+    CASHFREE_CLIENT_ID_LIVE: z.string().min(1).optional(),
+    CASHFREE_SECRET_LIVE: z.string().min(1).optional(),
+    // Seller details printed on P4U plan receipts. With a GSTIN set the
+    // receipt becomes a tax invoice (prices include 18% GST).
+    P4U_BILLING_NAME: z.string().min(1).default("Photographers4U"),
+    P4U_BILLING_ADDRESS: z.string().min(1).optional(),
+    P4U_GSTIN: z.string().min(15).max(15).optional(),
     MONGODB_URI: z.string().min(1),
     MONGODB_DB_NAME: z.string().min(1).optional(),
     UPSTASH_REDIS_CACHE_ENABLED: z
@@ -47,12 +92,36 @@ export const env = createEnv({
   },
   client: {
     NEXT_PUBLIC_BASE_URL: z.string().min(1),
+    // Base URL public media is served from: the Cloud CDN domain, or
+    // https://storage.googleapis.com/<GCS_PUBLIC_BUCKET> without a CDN.
+    NEXT_PUBLIC_MEDIA_BASE_URL: z.string().url().optional(),
   },
   runtimeEnv: {
     NODE_ENV: process.env.NODE_ENV,
     IMAGEKIT_PRIVATE_KEY: process.env.IMAGEKIT_PRIVATE_KEY,
     IMAGEKIT_PUBLIC_KEY: process.env.IMAGEKIT_PUBLIC_KEY,
+    STORAGE_PROVIDER: process.env.STORAGE_PROVIDER,
+    GCP_PROJECT_ID: process.env.GCP_PROJECT_ID,
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
+    GCP_SA_KEY_B64: process.env.GCP_SA_KEY_B64,
+    GCS_PUBLIC_BUCKET: process.env.GCS_PUBLIC_BUCKET,
+    GCS_PRIVATE_BUCKET: process.env.GCS_PRIVATE_BUCKET,
+    NEXT_PUBLIC_MEDIA_BASE_URL: process.env.NEXT_PUBLIC_MEDIA_BASE_URL,
     RESEND_API_KEY: process.env.RESEND_API_KEY,
+    CRON_SECRET: process.env.CRON_SECRET,
+    MEDIA_WORKER_SECRET: process.env.MEDIA_WORKER_SECRET,
+    MEDIA_WORKER_URL: process.env.MEDIA_WORKER_URL,
+    FIREBASE_PUSH_ENABLED: process.env.FIREBASE_PUSH_ENABLED,
+    CASHFREE_ENV: process.env.CASHFREE_ENV,
+    GCP_SECRETS_PROJECT: process.env.GCP_SECRETS_PROJECT,
+    CASHFREE_SECRET_PREFIX: process.env.CASHFREE_SECRET_PREFIX,
+    CASHFREE_CLIENT_ID: process.env.CASHFREE_CLIENT_ID,
+    CASHFREE_SECRET: process.env.CASHFREE_SECRET,
+    CASHFREE_CLIENT_ID_LIVE: process.env.CASHFREE_CLIENT_ID_LIVE,
+    CASHFREE_SECRET_LIVE: process.env.CASHFREE_SECRET_LIVE,
+    P4U_BILLING_NAME: process.env.P4U_BILLING_NAME,
+    P4U_BILLING_ADDRESS: process.env.P4U_BILLING_ADDRESS,
+    P4U_GSTIN: process.env.P4U_GSTIN,
     MONGODB_URI: process.env.MONGODB_URI,
     MONGODB_DB_NAME: process.env.MONGODB_DB_NAME,
     UPSTASH_REDIS_CACHE_ENABLED: process.env.UPSTASH_REDIS_CACHE_ENABLED,

@@ -1,7 +1,8 @@
-import { CalendarDays, MapPin, Phone } from "lucide-react";
+import { CalendarDays, Download, MapPin, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PublicQuoteResponse } from "@/components/studio/public-quote-response";
+import { Button } from "@/components/ui/button";
 import {
   dateToKey,
   formatDay,
@@ -56,9 +57,12 @@ export default async function PublicQuotationPage({
               <span className="font-medium text-foreground">{studio.name}</span>
             </p>
           </div>
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">
-            {studio.name.slice(0, 1).toUpperCase()}
-          </span>
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <a href={`/api/studio-public/quotes/${token}/pdf?download=1`}>
+              <Download />
+              PDF
+            </a>
+          </Button>
         </header>
 
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
@@ -159,14 +163,18 @@ export default async function PublicQuotationPage({
                   quotation.status === "accepted" && "text-emerald-600",
                 )}
               >
-                {expired && quotation.status === "sent"
-                  ? "This quotation has expired"
-                  : quotation.status === "accepted"
-                    ? "You've accepted this quotation 🎉"
-                    : quotationStatusLabels[quotation.status]}
+                {quotation.status === "superseded"
+                  ? "This quotation has been replaced"
+                  : expired && quotation.status === "sent"
+                    ? "This quotation has expired"
+                    : quotation.status === "accepted"
+                      ? "You've accepted this quotation 🎉"
+                      : quotationStatusLabels[quotation.status]}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {studio.name} will be in touch about next steps.
+                {quotation.status === "superseded"
+                  ? `${studio.name} has sent you an updated quote. Please use the latest link they shared.`
+                  : `${studio.name} will be in touch about next steps.`}
               </p>
             </div>
           )}

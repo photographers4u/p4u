@@ -11,6 +11,8 @@ import { adminSearchDal } from "@/server/db/dal/admin-search";
 
 const searchQuerySchema = z.object({
   q: z.string().trim().min(2).max(80),
+  /** "users": only accounts, more of them (the notification user picker). */
+  scope: z.enum(["all", "users"]).default("all"),
 });
 
 export const adminSearchRouter = new Hono<ApiAuthEnv>().get(
@@ -25,10 +27,10 @@ export const adminSearchRouter = new Hono<ApiAuthEnv>().get(
       return adminUserResult.response;
     }
 
-    const { q } = c.req.valid("query");
+    const { q, scope } = c.req.valid("query");
     const [photographers, users] = await Promise.all([
-      adminSearchDal.photographers(q, 6),
-      adminSearchDal.users(q, 4),
+      scope === "users" ? [] : adminSearchDal.photographers(q, 6),
+      adminSearchDal.users(q, scope === "users" ? 8 : 4),
     ]);
 
     return c.json({ photographers, users }, 200);

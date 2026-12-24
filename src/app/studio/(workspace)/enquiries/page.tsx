@@ -4,11 +4,11 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EnquiryAvailabilityToggle } from "@/components/studio/enquiry-availability-toggle";
-import type { EnquiryQuoteSummary } from "@/components/studio/enquiry-row-actions";
 import { EnquirySheet } from "@/components/studio/enquiry-sheet";
 import { EnquiryTableRow } from "@/components/studio/enquiry-table-row";
 import { LandingPageEditor } from "@/components/studio/landing-page-editor";
 import { LeadAnalytics } from "@/components/studio/lead-analytics";
+import { listLimit, ShowMoreLink } from "@/components/studio/show-more-link";
 import { StudioFilters } from "@/components/studio/studio-filters";
 import {
   EmptyState,
@@ -23,11 +23,10 @@ import {
   enquirySourceLabels,
   enquiryStatusLabels,
   enquiryStatusStyles,
-  quotationTotals,
   toOptions,
 } from "@/lib/studio";
 import { cn } from "@/lib/utils";
-import { studioQuotationDal } from "@/server/db/dal/studio-ops";
+import { studioEnquiryDal } from "@/server/db/dal/studio";
 import {
   getStudioPageContext,
   listEnquiries,
@@ -40,6 +39,7 @@ import {
   isAcceptingEnquiries,
 } from "@/server/services/studio-leads";
 import { getQuoteSettings } from "@/server/services/studio-ops";
+import { getEnquiryQuoteSummaries } from "@/server/services/studio-views";
 import { enquirySourceValues, enquiryStatusValues } from "@/zod/schema/studio";
 
 export const metadata: Metadata = { title: "Enquiries" };
@@ -148,50 +148,30 @@ export default async function StudioEnquiriesPage({
   const assignedTo =
     typeof params.assignedTo === "string" ? params.assignedTo : undefined;
 
-  const [members, enquiries, allEnquiries] = await Promise.all([
+  const limit = listLimit(params);
+  const [members, enquiries, statusCounts] = await Promise.all([
     listMembers(user.id),
-    listEnquiries(user.id, { q, status, source, assignedTo }),
-    listEnquiries(user.id, {}),
+    listEnquiries(user.id, { q, status, source, assignedTo, limit }),
+    studioEnquiryDal.countByStatus(studio.id),
   ]);
+  const totalEnquiries = Object.values(statusCounts).reduce(
+    (sum, count) => sum + (count ?? 0),
+    0,
+  );
   const memberOptions = members.map(({ id, name }) => ({ id, name }));
   const quoteSettings = getQuoteSettings(studio);
 
   const quoteTemplates = studio.quoteTemplates ?? [];
 
   // Every quotation per enquiry, newest first.
-  const quotes = new Map<string, EnquiryQuoteSummary[]>();
-  for (const quote of await studioQuotationDal.listForEnquiries(
+  const quotes = await getEnquiryQuoteSummaries(
     studio.id,
     enquiries.map((enquiry) => enquiry.id),
-  )) {
-    if (!quote.enquiryId) continue;
-    quotes.set(quote.enquiryId, [
-      ...(quotes.get(quote.enquiryId) ?? []),
-      {
-        id: quote.id,
-        token: quote.token,
-        number: quote.number,
-        total: quotationTotals(quote).total,
-        status: quote.status,
-        revision: quote.revision ?? 1,
-        createdAt: quote.createdAt,
-        items: quote.items.map(({ description, quantity, unitPrice }) => ({
-          description,
-          quantity,
-          unitPrice,
-        })),
-        discount: quote.discount,
-        taxPercent: quote.taxPercent,
-      },
-    ]);
-  }
+  );
   const memberNames = new Map(members.map((m) => [m.id, m.name]));
 
   const counts = Object.fromEntries(
-    enquiryStatusValues.map((value) => [
-      value,
-      allEnquiries.filter((enquiry) => enquiry.status === value).length,
-    ]),
+    enquiryStatusValues.map((value) => [value, statusCounts[value] ?? 0]),
   ) as Record<(typeof enquiryStatusValues)[number], number>;
   const openCount = counts.new + counts.proposal_sent + counts.following_up;
 
@@ -287,13 +267,13 @@ export default async function StudioEnquiriesPage({
         <EmptyState
           className="rounded-xl border border-dashed border-slate-300 bg-white"
           icon={Inbox}
-          title={allEnquiries.length ? "Nothing matches" : "No enquiries yet"}
+          title={totalEnquiries ? "Nothing matches" : "No enquiries yet"}
           description={
-            allEnquiries.length
+            totalEnquiries
               ? "Try a different search or clear the filters."
               : "Log every lead from calls, Instagram DMs, referrals and your P4U profile. Send a quick quote, follow up, and book."
           }
-          action={allEnquiries.length ? undefined : addButton}
+          action={totalEnquiries ? undefined : addButton}
         />
       ) : (
         <TableShell>
@@ -330,6 +310,12 @@ export default async function StudioEnquiriesPage({
           </tbody>
         </TableShell>
       )}
+      <ShowMoreLink
+        pathname="/studio/enquiries"
+        params={params}
+        limit={limit}
+        shown={enquiries.length}
+      />
     </>
   );
 }
