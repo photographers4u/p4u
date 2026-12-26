@@ -7,7 +7,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { Storage } from "@google-cloud/storage";
 
-const APK = "mobile/build/app/outputs/flutter-apk/app-release.apk";
+const APK = "mobile/studio/build/app/outputs/flutter-apk/app-release.apk";
 
 async function main() {
   const bucketName = process.env.GCS_PUBLIC_BUCKET;
@@ -25,9 +25,9 @@ async function main() {
   }).bucket(bucketName);
 
   const version = /^version:\s*(\S+)/m
-    .exec(readFileSync("mobile/pubspec.yaml", "utf8"))?.[1]
+    .exec(readFileSync("mobile/studio/pubspec.yaml", "utf8"))?.[1]
     ?.replace("+", "-");
-  if (!version) throw new Error("No version in mobile/pubspec.yaml");
+  if (!version) throw new Error("No version in mobile/studio/pubspec.yaml");
 
   for (const name of [`p4u-studio-${version}.apk`, "p4u-studio-latest.apk"]) {
     const destination = `apps/android/${name}`;

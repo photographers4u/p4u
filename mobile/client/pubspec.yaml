@@ -1,0 +1,46 @@
+name: photographers4u_client
+description: "Photographers4U: find and contact photographers."
+publish_to: 'none'
+version: 1.1.0+2
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # Shared with the Studio app: API client, theme, basic widgets.
+  p4u_core:
+    path: ../core
+  cached_network_image: ^4.0.3
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.1.5
+  intl: ^0.20.2
+  share_plus: ^13.3.1
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_secure_storage: ^11.2.0
+  dio: ^5.11.1
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Poppins
+      fonts:
+        - asset: packages/p4u_core/fonts/Poppins-Regular.ttf
+        - asset: packages/p4u_core/fonts/Poppins-Medium.ttf
+          weight: 500
+        - asset: packages/p4u_core/fonts/Poppins-SemiBold.ttf
+          weight: 600
+        - asset: packages/p4u_core/fonts/Poppins-Bold.ttf
+          weight: 700
+  assets:
+    - assets/brand/
+    - assets/home/

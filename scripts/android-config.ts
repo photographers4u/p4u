@@ -7,7 +7,7 @@
 import "dotenv/config";
 import { Storage } from "@google-cloud/storage";
 
-const LOCAL = "mobile/android/app/google-services.json";
+const LOCAL = "mobile/studio/android/app/google-services.json";
 const OBJECT = "config/android/google-services.json";
 
 const bucketName = process.env.GCS_PRIVATE_BUCKET;
