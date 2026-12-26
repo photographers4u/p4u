@@ -32,7 +32,7 @@ class SectionCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: Radii.card,
         side: BorderSide(
-          color: borderColor ?? scheme.outline.withValues(alpha: 0.7),
+          color: borderColor ?? scheme.outline,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -70,46 +70,42 @@ class StatTile extends StatelessWidget {
     final theme = Theme.of(context);
     return SectionCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(Space.md + 2),
+      padding: EdgeInsets.all(icon == null ? Space.md : Space.lg - 2),
       borderColor: selected ? tone.fg : null,
-      color: selected ? tone.bg : null,
+      color: selected ? tone.softOf(context) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: tone.bg,
-                    borderRadius: BorderRadius.circular(Radii.sm),
-                  ),
-                  child: Icon(icon, size: 16, color: tone.fg),
-                ),
-                const SizedBox(width: Space.sm),
-              ],
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: Space.sm),
+          if (icon != null) ...[
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: tone.softOf(context), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, size: 20, color: tone.inkOf(context)),
+            ),
+            const SizedBox(height: Space.md),
+          ],
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               value,
               style: theme.textTheme.titleLarge?.copyWith(
-                color: tone == Tone.neutral ? null : tone.fg,
-                fontWeight: FontWeight.w600,
+                fontSize: icon == null ? 20 : 24,
+                // Only trouble gets a coloured number.
+                color: tone == Tone.danger && value != '0' ? tone.fg : null,
               ),
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0,
             ),
           ),
           if (caption != null)
@@ -117,7 +113,7 @@ class StatTile extends StatelessWidget {
               caption!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
             ),
         ],
       ),
@@ -175,16 +171,16 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: tone.bg,
+          color: tone.softOf(context),
           borderRadius: BorderRadius.circular(Radii.pill),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 12, color: tone.fg),
+              Icon(icon, size: 12, color: tone.inkOf(context)),
               const SizedBox(width: 4),
             ],
             Text(
@@ -192,7 +188,7 @@ class StatusPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: tone.fg,
+                color: tone.inkOf(context),
                 height: 1.3,
               ),
             ),
@@ -209,7 +205,67 @@ class ChipOption<T> {
   final int? count;
 }
 
-/// Horizontal filter chips (scrolls sideways, no scrollbar).
+/// Pill choice: dark when selected, hairline when not.
+class PillChoice extends StatelessWidget {
+  const PillChoice(this.label, {super.key, required this.onTap, this.selected = false, this.count, this.icon, this.trailing});
+
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+  final int? count;
+  final IconData? icon;
+  final IconData? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = selected ? scheme.surface : scheme.onSurface;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? scheme.onSurface : scheme.surface,
+        shape: StadiumBorder(side: BorderSide(color: selected ? scheme.onSurface : scheme.outline)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+              if (icon != null) Icon(icon, size: 17, color: fg),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, height: 1.3, letterSpacing: 0, fontWeight: FontWeight.w500, color: fg),
+                ),
+              ),
+              if (count != null)
+                Text(
+                  '$count',
+                  style: TextStyle(fontSize: 12.5, height: 1.3, letterSpacing: 0, fontWeight: FontWeight.w600, color: fg.withValues(alpha: 0.6)),
+                ),
+              if (trailing != null) Icon(trailing, size: 18, color: fg),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps the [ChipsBar] inside on one line: it shrinks a little, or becomes a
+/// picker button when that isn't enough.
+class OneLine extends InheritedWidget {
+  const OneLine({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(OneLine oldWidget) => false;
+}
+
+/// Filter pills: wrap onto lines, never scroll sideways.
 class ChipsBar<T> extends StatelessWidget {
   const ChipsBar({
     super.key,
@@ -230,23 +286,23 @@ class ChipsBar<T> extends StatelessWidget {
   }
 
   /// Up to 8 options wrap onto lines; more collapse into one picker button.
+  /// Under [OneLine] they stay on one line.
   /// Nothing scrolls sideways.
   @override
   Widget build(BuildContext context) {
-    final padding = const EdgeInsets.symmetric(horizontal: Space.page);
-    if (options.length > 8) {
+    const padding = EdgeInsets.symmetric(horizontal: Space.page);
+    final oneLine = context.dependOnInheritedWidgetOfExactType<OneLine>() != null;
+    if (options.length > 8 || (oneLine && _scaleToFit(context) < 0.85)) {
       final current = options.where((o) => o.value == selected).firstOrNull ?? options.first;
       return Padding(
         padding: padding,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: ActionChip(
-            avatar: const Icon(Icons.tune_rounded, size: 18),
-            label: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: Text(_label(current), overflow: TextOverflow.ellipsis)),
-              const Icon(Icons.expand_more_rounded, size: 18),
-            ]),
-            onPressed: () => showActionsSheet(context, actions: [
+          child: PillChoice(
+            _label(current),
+            icon: Icons.tune_rounded,
+            trailing: Icons.expand_more_rounded,
+            onTap: () => showActionsSheet(context, actions: [
               for (final o in options)
                 SheetAction(
                   o.value == selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
@@ -258,21 +314,45 @@ class ChipsBar<T> extends StatelessWidget {
         ),
       );
     }
+    final pills = [
+      for (final option in options)
+        PillChoice(
+          option.label,
+          count: option.count,
+          selected: option.value == selected,
+          onTap: () => _select(option.value),
+        ),
+    ];
     return Padding(
       padding: padding,
-      child: Wrap(
-        spacing: Space.sm,
-        runSpacing: Space.sm,
-        children: [
-          for (final option in options)
-            ChoiceChip(
-              label: Text(_label(option)),
-              selected: option.value == selected,
-              onSelected: (_) => _select(option.value),
-            ),
-        ],
-      ),
+      child: oneLine
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: Space.sm, children: pills),
+            )
+          : Wrap(spacing: Space.sm, runSpacing: Space.sm, children: pills),
     );
+  }
+
+  /// How far one line of pills must shrink to fit the screen (1 = not at all).
+  double _scaleToFit(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final family = DefaultTextStyle.of(context).style.fontFamily;
+    var width = (options.length - 1) * Space.sm;
+    for (final option in options) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: option.count == null ? option.label : '${option.label} ${option.count}',
+          style: TextStyle(fontFamily: family, fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      width += painter.width + 28;
+      painter.dispose();
+    }
+    return (MediaQuery.sizeOf(context).width - 2 * Space.page) / width;
   }
 }
 
@@ -322,6 +402,15 @@ class _SearchFieldState extends State<SearchField> {
           hintText: widget.hint,
           prefixIcon: const Icon(Icons.search_rounded),
           isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            borderSide: BorderSide(color: Theme.of(context).colorScheme.outline, width: 1.5),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+          ),
           suffixIcon: _controller.text.isEmpty
               ? null
               : IconButton(
@@ -358,25 +447,25 @@ class EmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withValues(alpha: 0.08),
+              color: theme.colorScheme.primary.withValues(alpha: 0.09),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 30, color: theme.colorScheme.primary),
+            child: Icon(icon, size: 34, color: theme.colorScheme.primary),
           ),
           const SizedBox(height: Space.lg),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium,
+            style: theme.textTheme.titleLarge,
           ),
           if (message != null) ...[
-            const SizedBox(height: Space.xs),
+            const SizedBox(height: 6),
             Text(
               message!,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.45),
             ),
           ],
           if (action != null) ...[const SizedBox(height: Space.lg), action!],
@@ -414,16 +503,11 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: Space.sm),
+      padding: const EdgeInsets.only(bottom: Space.md),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title.toUpperCase(),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+            child: Semantics(header: true, child: Text(title, style: theme.textTheme.titleMedium)),
           ),
           if (trailing != null)
             Text(trailing!, style: theme.textTheme.bodySmall),
@@ -452,19 +536,32 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _palette[name.hashCode.abs() % _palette.length];
-    return CircleAvatar(
-      radius: size / 2,
-      backgroundColor: color.withValues(alpha: 0.12),
-      foregroundImage: imageUrl == null ? null : NetworkImage(imageUrl!),
+    final base = _palette[name.hashCode.abs() % _palette.length];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = dark ? Color.lerp(base, Colors.white, 0.4)! : base;
+    final initials = Center(
       child: Text(
         Fmt.initials(name),
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w600,
-          fontSize: size * 0.36,
-        ),
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: size * 0.36, letterSpacing: 0),
       ),
+    );
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      child: imageUrl == null
+          ? initials
+          : Image.network(
+              imageUrl!,
+              fit: BoxFit.cover,
+              frameBuilder: (_, image, frame, _) => frame == null ? initials : image,
+              errorBuilder: (_, _, _) => initials,
+            ),
     );
   }
 }

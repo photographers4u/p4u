@@ -33,7 +33,7 @@ class Section {
 
 /// Same items and permissions as src/components/studio/studio-sidebar.tsx.
 const _work = [
-  Section(title: 'Dashboard', path: '/home', icon: Icons.space_dashboard_rounded, group: 'Work'),
+  Section(title: 'Dashboard', path: '/home', icon: Icons.home_rounded, group: 'Work'),
   Section(title: 'Enquiries', path: '/enquiries', icon: Icons.inbox_rounded, group: 'Work'),
   Section(title: 'Follow-ups', path: '/follow-ups', icon: Icons.event_available_rounded, group: 'Work', badge: 'followUps'),
   Section(title: 'Quotations', path: '/quotations', icon: Icons.request_quote_rounded, group: 'Work'),

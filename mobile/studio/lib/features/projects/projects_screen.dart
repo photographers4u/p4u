@@ -102,12 +102,23 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     onTap: () => context.push('/projects/${p.str('id')}'),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Expanded(child: Text(p.str('name'), style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        Avatar(name: p.str('name'), size: 44),
+                        const SizedBox(width: Space.md),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(p.str('name'), style: theme.textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(
+                              '${p.str('clientName')} · ${L.of(L.shootTypeLabels, p.str('type'))}',
+                              style: theme.textTheme.bodySmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ]),
+                        ),
+                        const SizedBox(width: Space.sm),
                         StatusPill(L.of(L.projectStatusLabels, p.str('status')), tone: projectTone(p.str('status'))),
                       ]),
-                      const SizedBox(height: 2),
-                      Text('${p.str('clientName')} · ${L.of(L.shootTypeLabels, p.str('type'))}', style: theme.textTheme.bodySmall),
-                      const SizedBox(height: Space.sm),
+                      const Divider(height: Space.xl + 4),
                       Row(children: [
                         Icon(Icons.event_rounded, size: 15, color: theme.colorScheme.onSurfaceVariant),
                         const SizedBox(width: 4),

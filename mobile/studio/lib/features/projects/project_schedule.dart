@@ -20,7 +20,7 @@ class ProjectScheduleTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final project = data.obj('project');
-    final events = project.list('events')..sort((a, b) => a.str('date').compareTo(b.str('date')));
+    final events = [...project.list('events')]..sort((a, b) => a.str('date').compareTo(b.str('date')));
     final members = data.list('members');
     final busy = data.obj('busy');
     final names = {for (final m in members) m.str('id'): m.str('name')};

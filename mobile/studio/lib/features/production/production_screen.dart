@@ -427,14 +427,10 @@ class _FilterChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(right: Space.sm),
-        child: FilterChip(
-          label: Text(value ?? label),
-          selected: value != null,
-          onSelected: (_) => onTap(),
-          avatar: value == null ? const Icon(Icons.expand_more_rounded, size: 16) : null,
-          showCheckmark: false,
-        ),
+  Widget build(BuildContext context) => PillChoice(
+        value ?? label,
+        selected: value != null,
+        trailing: Icons.expand_more_rounded,
+        onTap: onTap,
       );
 }

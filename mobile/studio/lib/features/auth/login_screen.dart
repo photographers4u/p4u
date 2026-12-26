@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:p4u_core/api/api_client.dart';
 import 'package:p4u_core/ui/format.dart';
 import 'package:p4u_core/ui/tokens.dart';
+import 'package:p4u_core/ui/widgets.dart';
 
 import '../../core/auth/session.dart';
 
@@ -153,10 +154,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final theme = Theme.of(context);
     final reason = widget.reason;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      body: SingleChildScrollView(
+        child: Column(children: [
+          const _Photo(),
+          Padding(
+            padding: EdgeInsets.fromLTRB(24, 4, 24, MediaQuery.paddingOf(context).bottom + 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: AutofillGroup(
@@ -164,7 +166,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const _Brand(),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 20),
                     Text(
                       _step == _Step.code ? 'Enter your code' : 'Sign in to your studio',
                       style: theme.textTheme.headlineSmall,
@@ -261,7 +263,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }
@@ -335,36 +337,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ];
 }
 
+/// Photo that fades into the page, like the customer app's welcome screen.
+class _Photo extends StatelessWidget {
+  const _Photo();
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0.6, 1],
+          colors: [Colors.black, Colors.transparent],
+        ).createShader(rect),
+        child: Image.asset(
+          'assets/brand/login.jpg',
+          width: double.infinity,
+          height: MediaQuery.sizeOf(context).height * 0.36,
+          fit: BoxFit.cover,
+          alignment: const Alignment(0, -0.3),
+          excludeFromSemantics: true,
+        ),
+      );
+}
+
 class _Brand extends StatelessWidget {
   const _Brand();
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE6E8EF)),
-              boxShadow: const [
-                BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 6)),
-              ],
-            ),
-            child: Image.asset('assets/brand/logo.png', semanticLabel: 'Photographers4U'),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Photographers4U', style: Theme.of(context).textTheme.titleMedium),
-              Text('Studio', style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ],
-      );
+  Widget build(BuildContext context) => Row(children: [
+        Image.asset('assets/brand/logo.png', width: 34, height: 34, excludeFromSemantics: true),
+        const SizedBox(width: 10),
+        const Text('Photographers4U', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const SizedBox(width: 8),
+        const StatusPill('Studio', tone: Tone.primary),
+      ]);
 }
 
 class _Notice extends StatelessWidget {

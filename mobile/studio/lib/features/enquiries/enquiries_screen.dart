@@ -370,7 +370,7 @@ class _EnquiryCardState extends ConsumerState<EnquiryCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Avatar(name: e.str('name'), size: 38),
+            Avatar(name: e.str('name'), size: 44),
             const SizedBox(width: Space.md),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
-/// Material 3 theme in the website's look: Poppins, blue primary, white
-/// cards on a slate-50 page, 18px radius, soft shadows.
+/// The look both apps share: Poppins, blue primary, white pages under a grey
+/// title band, hairline cards with an 18px radius, pill choices.
 abstract final class AppTheme {
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
@@ -25,7 +25,9 @@ abstract final class AppTheme {
       error: AppColors.danger,
       surfaceContainerLowest: dark ? AppColors.darkBg : AppColors.surface,
     );
-    final page = dark ? AppColors.darkBg : AppColors.surface;
+    final page = dark ? AppColors.darkBg : Colors.white;
+    final band = dark ? AppColors.darkCard : AppColors.band;
+    final soft = scheme.primary.withValues(alpha: dark ? 0.2 : 0.09);
     final base = ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -41,7 +43,7 @@ abstract final class AppTheme {
     );
     final fieldBorder = OutlineInputBorder(
       borderRadius: Radii.field,
-      borderSide: BorderSide(color: scheme.outline),
+      borderSide: BorderSide(color: dark ? scheme.outline : AppColors.fieldLine),
     );
     return base.copyWith(
       textTheme: text.copyWith(
@@ -49,20 +51,38 @@ abstract final class AppTheme {
           fontWeight: FontWeight.w600,
           letterSpacing: -0.6,
         ),
+        // Large page titles.
         headlineSmall: text.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.4,
+          fontSize: 30,
+          height: 1.2,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.7,
         ),
+        // Sheet titles and collapsed page titles.
         titleLarge: text.titleLarge?.copyWith(
-          fontWeight: FontWeight.w600,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
         ),
-        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        titleSmall: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-        bodyMedium: text.bodyMedium?.copyWith(height: 1.45),
+        // Section headings.
+        titleMedium: text.titleMedium?.copyWith(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+        ),
+        // Card titles.
+        titleSmall: text.titleSmall?.copyWith(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0,
+        ),
+        bodyLarge: text.bodyLarge?.copyWith(fontSize: 15, letterSpacing: 0.1),
+        bodyMedium: text.bodyMedium?.copyWith(height: 1.45, letterSpacing: 0.1),
         bodySmall: text.bodySmall?.copyWith(
+          fontSize: 13,
           color: scheme.onSurfaceVariant,
           height: 1.4,
+          letterSpacing: 0.1,
         ),
         labelSmall: text.labelSmall?.copyWith(
           letterSpacing: 0.6,
@@ -70,7 +90,7 @@ abstract final class AppTheme {
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: page,
+        backgroundColor: band,
         surfaceTintColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
         elevation: 0,
@@ -92,11 +112,11 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: Radii.card,
-          side: BorderSide(color: scheme.outline.withValues(alpha: 0.7)),
+          side: BorderSide(color: scheme.outline),
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: scheme.outline.withValues(alpha: 0.7),
+        color: dark ? scheme.outline : const Color(0xFFF1F5F9),
         thickness: 1,
         space: 1,
       ),
@@ -115,12 +135,14 @@ abstract final class AppTheme {
         errorBorder: fieldBorder.copyWith(
           borderSide: const BorderSide(color: AppColors.danger),
         ),
-        labelStyle: TextStyle(color: scheme.onSurfaceVariant),
-        hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+        labelStyle: TextStyle(fontSize: 15, color: scheme.onSurfaceVariant),
+        hintStyle: const TextStyle(fontSize: 15, color: Color(0xFF8A94A6)),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 48),
+          disabledBackgroundColor: dark ? scheme.primary.withValues(alpha: 0.35) : const Color(0xFFA9BDF4),
+          disabledForegroundColor: Colors.white,
+          minimumSize: const Size(64, 50),
           shape: const RoundedRectangleBorder(borderRadius: Radii.field),
           textStyle: const TextStyle(
             fontFamily: 'Poppins',
@@ -131,7 +153,7 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 48),
+          minimumSize: const Size(64, 50),
           foregroundColor: scheme.onSurface,
           side: BorderSide(color: scheme.outline),
           shape: const RoundedRectangleBorder(borderRadius: Radii.field),
@@ -152,41 +174,49 @@ abstract final class AppTheme {
       ),
       chipTheme: base.chipTheme.copyWith(
         shape: const StadiumBorder(),
-        side: BorderSide(color: scheme.outline),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(color: states.contains(WidgetState.selected) ? scheme.primary : scheme.outline),
+        ),
         backgroundColor: scheme.surface,
-        selectedColor: scheme.primary.withValues(alpha: 0.12),
+        selectedColor: soft,
         labelStyle: TextStyle(
           fontFamily: 'Poppins',
-          fontSize: 13.5,
+          fontSize: 14,
           fontWeight: FontWeight.w500,
-          color: scheme.onSurface,
+          letterSpacing: 0,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected) ? scheme.primary : scheme.onSurface,
+          ),
         ),
         showCheckmark: false,
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
         labelPadding: const EdgeInsets.symmetric(horizontal: 8),
       ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: scheme.surface,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.primary.withValues(alpha: 0.12),
-        height: 68,
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 12,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w600
-                : FontWeight.w500,
-            color: states.contains(WidgetState.selected)
-                ? scheme.primary
-                : scheme.onSurfaceVariant,
-          ),
+      badgeTheme: const BadgeThemeData(backgroundColor: AppColors.danger, textColor: Colors.white),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 4,
+        highlightElevation: 4,
+        shape: const StadiumBorder(),
+        extendedTextStyle: const TextStyle(
+          fontFamily: 'Poppins',
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
         ),
-        iconTheme: WidgetStateProperty.resolveWith(
-          (states) => IconThemeData(
-            color: states.contains(WidgetState.selected)
-                ? scheme.primary
-                : scheme.onSurfaceVariant,
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 46)),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected) ? scheme.onSurface : scheme.surface,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected) ? page : scheme.onSurface,
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: scheme.outline)),
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(fontFamily: 'Poppins', fontSize: 14, fontWeight: FontWeight.w500),
           ),
         ),
       ),
@@ -195,7 +225,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(

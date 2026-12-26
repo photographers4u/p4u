@@ -223,12 +223,15 @@ class _Stats extends StatelessWidget {
         StatTile(label: 'Expenses', value: Fmt.inr(totals.number('expenses'), compact: true), icon: Icons.receipt_outlined),
       ]),
       const SizedBox(height: Space.md),
-      StatTile(
+      SizedBox(
+        width: double.infinity,
+        child: StatTile(
         label: 'Net profit',
         value: Fmt.inr(net),
         caption: 'Received − payouts − expenses',
         icon: Icons.trending_up_rounded,
         tone: net < 0 ? Tone.danger : Tone.success,
+        ),
       ),
     ]);
   }

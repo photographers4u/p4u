@@ -58,11 +58,11 @@ class _ProfileInsightsScreenState extends ConsumerState<ProfileInsightsScreen> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(top: Space.sm),
-            child: ChipsBar<String>(
+            child: OneLine(child: ChipsBar<String>(
               options: [for (final e in _ranges.entries) ChipOption(e.key, e.value)],
               selected: _range,
               onSelected: (r) => setState(() => _range = r),
-            ),
+            )),
           ),
         ),
         ...asyncSlivers(data, onRetry: () => ref.invalidate(profileInsightsProvider), (json) {

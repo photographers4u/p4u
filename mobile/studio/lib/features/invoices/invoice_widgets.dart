@@ -106,6 +106,8 @@ class InvoiceCard extends ConsumerWidget {
         ]),
         const SizedBox(height: Space.md),
         Row(children: [
+          Expanded(
+            child: Wrap(spacing: Space.sm, runSpacing: Space.xs, children: [
           if (canPay && status != 'draft')
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
@@ -126,16 +128,15 @@ class InvoiceCard extends ConsumerWidget {
               icon: const Icon(Icons.send_rounded, size: 16),
               label: const Text('Send'),
             ),
-          if (status != 'draft' && display != 'void') ...[
-            const SizedBox(width: Space.sm),
+          if (status != 'draft' && display != 'void')
             TextButton.icon(
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               onPressed: () => showShareInvoiceSheet(context, ref, inv),
               icon: const Icon(Icons.ios_share_rounded, size: 18),
               label: const Text('Share'),
             ),
-          ],
-          const Spacer(),
+            ]),
+          ),
           IconButton(
             tooltip: 'More',
             icon: const Icon(Icons.more_horiz_rounded),

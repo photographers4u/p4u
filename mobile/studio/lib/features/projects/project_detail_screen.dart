@@ -132,7 +132,7 @@ class _OverviewTab extends ConsumerWidget {
     final received = data.obj('finance').obj('totals').number('received');
     final grand = _grandTotal(p);
     final today = Fmt.todayKey();
-    final events = p.list('events')..sort((a, b) => a.str('date').compareTo(b.str('date')));
+    final events = [...p.list('events')]..sort((a, b) => a.str('date').compareTo(b.str('date')));
     final next = events.where((e) => (e.dayKey('date') ?? '').compareTo(today) >= 0).firstOrNull;
     final phone = p.strOrNull('clientPhone');
     final steps = [

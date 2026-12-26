@@ -81,7 +81,9 @@ Future<void> openNotificationLink(BuildContext context, String? link) async {
 }
 
 class NotificationBell extends ConsumerWidget {
-  const NotificationBell({super.key});
+  const NotificationBell({super.key, this.color});
+
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,7 +93,7 @@ class NotificationBell extends ConsumerWidget {
       onPressed: () => context.push('/notifications'),
       icon: CountBadge(
         count: unread,
-        child: const Icon(Icons.notifications_none_rounded),
+        child: Icon(Icons.notifications_none_rounded, color: color),
       ),
     );
   }

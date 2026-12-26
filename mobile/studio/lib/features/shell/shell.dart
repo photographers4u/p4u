@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:p4u_core/ui/page.dart';
 import 'package:p4u_core/ui/sheets.dart';
+import 'package:p4u_core/ui/tab_bar.dart';
 import 'package:p4u_core/ui/tokens.dart';
 import 'package:p4u_core/ui/widgets.dart';
 
@@ -29,28 +30,44 @@ class AppShell extends ConsumerWidget {
     final moreBadge = sectionsFor(me)
         .where((s) => !tabs.contains(s))
         .fold<int>(0, (sum, s) => sum + s.badgeCount(me));
+    // Like the customer app: the bar belongs to the tabs. Pages opened on top
+    // of them have a back button instead.
+    final shell = GoRouter.of(context).routerDelegate.currentConfiguration.matches.lastOrNull;
+    final onTab = shell is! ShellRouteMatch ||
+        shell.matches.length < 2 ||
+        // Sent back to a tab from a page this role can't open.
+        shell.matches.last.matchedLocation == '/more' ||
+        tabs.any((t) => t.path == shell.matches.last.matchedLocation);
     return Scaffold(
+      extendBody: true,
       body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (i) {
-          HapticFeedback.selectionClick();
-          context.go(i < tabs.length ? tabs[i].path : '/more');
-        },
-        destinations: [
-          for (final tab in tabs)
-            NavigationDestination(
-              icon: CountBadge(count: tab.badgeCount(me), child: Icon(tab.icon)),
-              label: _short(tab.title),
+      bottomNavigationBar: !onTab
+          ? null
+          : FloatingTabBar(
+              index: index,
+              onTap: (i) {
+                HapticFeedback.selectionClick();
+                context.go(i < tabs.length ? tabs[i].path : '/more');
+              },
+              items: [
+                for (final tab in tabs)
+                  TabItem(icon: _outlined(tab), selectedIcon: tab.icon, label: _short(tab.title), badge: tab.badgeCount(me)),
+                TabItem(icon: Icons.grid_view_outlined, selectedIcon: Icons.grid_view_rounded, label: 'More', badge: moreBadge),
+              ],
             ),
-          NavigationDestination(
-            icon: CountBadge(count: moreBadge, child: const Icon(Icons.grid_view_rounded)),
-            label: 'More',
-          ),
-        ],
-      ),
     );
   }
+
+  static IconData _outlined(Section tab) => switch (tab.path) {
+        '/home' => Icons.home_outlined,
+        '/enquiries' => Icons.inbox_outlined,
+        '/projects' => Icons.folder_outlined,
+        '/schedule' => Icons.calendar_month_outlined,
+        '/post-production' => Icons.movie_filter_outlined,
+        '/contact-sheets' => Icons.photo_library_outlined,
+        '/deliverables' => Icons.inventory_2_outlined,
+        _ => tab.icon,
+      };
 
   static String _short(String title) => switch (title) {
         'Crew schedule' => 'Schedule',
@@ -80,7 +97,7 @@ class MoreScreen extends ConsumerWidget {
       actions: const [NotificationBell()],
       onRefresh: () => ref.read(sessionProvider.notifier).refresh(),
       slivers: [
-        PageSliver(child: _StudioCard(me: me)),
+        PageSliver(top: Space.lg, child: _StudioCard(me: me)),
         for (final entry in groups.entries) ...[
           PageSliver(top: Space.xl, child: SectionHeader(entry.key)),
           PageSliver(
@@ -97,7 +114,15 @@ class MoreScreen extends ConsumerWidget {
                       children: [
                         CountBadge(
                           count: section.badgeCount(me),
-                          child: Icon(section.icon, color: theme.colorScheme.primary, size: 26),
+                          child: Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: Tone.primary.softOf(context),
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: Icon(section.icon, color: theme.colorScheme.primary, size: 23),
+                          ),
                         ),
                         const SizedBox(height: Space.sm),
                         Text(
@@ -179,7 +204,7 @@ class _StudioCard extends ConsumerWidget {
       onTap: canSwitch ? () => _switch(context, ref) : null,
       child: Row(
         children: [
-          Avatar(name: me.studioName ?? me.name, size: 46),
+          Avatar(name: me.studioName ?? me.name, size: 56),
           const SizedBox(width: Space.md),
           Expanded(
             child: Column(

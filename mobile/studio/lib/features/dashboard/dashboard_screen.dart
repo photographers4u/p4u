@@ -14,8 +14,8 @@ import '../../core/labels.dart';
 import '../../core/nav/sections.dart';
 import '../enquiries/enquiries_screen.dart';
 import '../enquiries/enquiry_sheet.dart';
-import '../notifications/notifications.dart';
 import '../projects/project_sheet.dart';
+import 'hero_banner.dart';
 
 final dashboardProvider = FutureProvider.autoDispose.family<Json, String>(
   (ref, range) => ref.watch(apiProvider).get('/mobile/dashboard', query: {'range': range}),
@@ -46,33 +46,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return 'Good evening';
   }
 
+  /// "3 things need you · 2 shoots this week", or a friendly line on quiet days.
+  static String _todayLine(Json? data) {
+    final waiting = data?.integer('actionCount') ?? 0;
+    final shoots = data?.obj('week').list('events').length ?? 0;
+    final parts = [
+      if (waiting > 0) '${Fmt.plural(waiting, 'thing')} ${waiting == 1 ? 'needs' : 'need'} you',
+      if (shoots > 0) '${Fmt.plural(shoots, 'shoot')} this week',
+    ];
+    return parts.isEmpty ? 'Every great story starts with one frame.' : parts.join(' · ');
+  }
+
+  void _add(Json? data) => showActionsSheet(context, actions: [
+        SheetAction(Icons.inbox_rounded, 'Add enquiry', () async {
+          if (await showEnquirySheet(context, members: data?.list('members') ?? const [])) ref.invalidate(dashboardProvider);
+        }),
+        SheetAction(Icons.create_new_folder_rounded, 'New project', () async {
+          final id = await showProjectSheet(context);
+          if (id != null && mounted) context.push('/projects/$id');
+        }),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
     final data = ref.watch(dashboardProvider(_range));
     return AppPage(
-      title: '$_greeting, ${me.firstName}',
-      showBack: false,
-      actions: const [NotificationBell()],
+      title: _greeting,
+      hero: HeroBanner(greeting: _greeting, me: me, today: _todayLine(data.value), onAdd: () => _add(data.value)),
       onRefresh: () async {
         ref.invalidate(dashboardProvider);
         await ref.read(sessionProvider.notifier).refresh();
       },
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => showActionsSheet(context, actions: [
-          SheetAction(Icons.inbox_rounded, 'Add enquiry', () async {
-            if (await showEnquirySheet(context, members: data.value?.list('members') ?? const [])) ref.invalidate(dashboardProvider);
-          }),
-          SheetAction(Icons.create_new_folder_rounded, 'New project', () async {
-            final id = await showProjectSheet(context);
-            if (id != null && context.mounted) context.push('/projects/$id');
-          }),
-        ]),
-        child: const Icon(Icons.add_rounded),
-      ),
       slivers: [
+        const PageSliver(top: Space.xl, child: SectionHeader('How your studio is doing')),
         SliverToBoxAdapter(
-          child: ChipsBar<String>(options: _ranges, selected: _range, onSelected: (v) => setState(() => _range = v)),
+          child: OneLine(
+            child: ChipsBar<String>(options: _ranges, selected: _range, onSelected: (v) => setState(() => _range = v)),
+          ),
         ),
         ...asyncSlivers(data, onRetry: () => ref.invalidate(dashboardProvider), (json) {
           final totals = json.obj('totals');
@@ -89,7 +100,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           final theme = Theme.of(context);
           return [
             PageSliver(
-              top: Space.md,
+              top: Space.lg,
               child: TileGrid(children: [
                 StatTile(label: 'Enquiries', value: Fmt.count(totals.integer('enquiries')), icon: Icons.inbox_rounded, tone: Tone.primary, onTap: () => context.go('/enquiries')),
                 StatTile(label: 'Booked value', value: Fmt.inr(totals.numOrNull('bookedValue'), compact: true), caption: Fmt.plural(totals.integer('bookings'), 'booking'), icon: Icons.verified_rounded, tone: Tone.success),
@@ -126,7 +137,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   padding: EdgeInsets.zero,
                   child: Column(children: [
                     for (final (i, a) in actions.indexed) ...[
-                      if (i > 0) const Divider(indent: 56),
+                      if (i > 0) const Divider(indent: 72),
                       ListTile(
                         leading: _actionIcon(a.str('kind')),
                         title: Text(a.str('title'), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -205,7 +216,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       'contract' => (Icons.draw_rounded, Tone.success),
       _ => (Icons.flag_rounded, Tone.neutral),
     };
-    return CircleAvatar(radius: 18, backgroundColor: tone.bg, child: Icon(icon, size: 18, color: tone.fg));
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(color: tone.softOf(context), borderRadius: BorderRadius.circular(13)),
+      child: Icon(icon, size: 20, color: tone.fg),
+    );
   }
 }
 
