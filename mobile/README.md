@@ -1,17 +1,25 @@
-# photographers4u
+# P4U mobile apps
 
-Photographers4U Studio
+| Folder | What it is | App ID |
+|---|---|---|
+| `studio/` | P4U Studio, for photographers | `com.p4u.studio` |
+| `client/` | Photographers4U, for people looking for a photographer | `com.photographers4u` |
+| `core/` | Shared package: API client, token storage, theme, basic widgets | none |
 
-## Getting Started
+The apps are separate: each has its own version, icon, store listing and release.
+They may import from `core`, never from each other. Only code both apps use goes in `core`.
 
-This project is a starting point for a Flutter application.
+Run one from its own folder:
 
-A few resources to get you started if this is your first Flutter project:
+```
+cd mobile/client   # or mobile/studio
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Both use the live API by default. To use a local server:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```
+flutter run --dart-define=API_BASE=http://localhost:3000   # Android emulator: http://10.0.2.2:3000
+```
+
+After changing `core`, run `flutter analyze` and `flutter test` in both apps.

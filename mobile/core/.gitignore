@@ -1,0 +1,5 @@
+.dart_tool/
+/build/
+.flutter-plugins-dependencies
+# The apps pin versions in their own lock files.
+pubspec.lock
