@@ -23,7 +23,9 @@ class PortfolioScreen extends ConsumerStatefulWidget {
 class _PortfolioScreenState extends ConsumerState<PortfolioScreen> {
   List<Json>? _uploads;
   final Set<String> _pinning = {};
-  late final UploadQueue _queue = UploadQueue(ref.read(apiProvider), onUploaded: (upload) {
+  late final UploadQueue _queue;
+
+  UploadQueue _newQueue() => UploadQueue(ref.read(apiProvider), onUploaded: (upload) {
     if (!mounted) return;
     setState(() => _uploads = [...?_uploads, upload]);
   })
@@ -31,6 +33,12 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> {
 
   void _onQueue() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _queue = _newQueue();
   }
 
   @override

@@ -114,6 +114,29 @@ final _allSections = <Section>[
   const Section(title: 'List on Photographers4U', path: '/profile/setup', icon: Icons.photo_camera_rounded, group: 'P4U profile', permission: Perm.scheduleView, ownStudioOnly: true),
 ];
 
+/// Where to send someone who can't open [path] (e.g. after switching studio),
+/// or null when they can.
+String? redirectFor(Me me, String path) {
+  if (path == '/profile' || path.startsWith('/profile/')) return _profileRedirect(me, path);
+  for (final section in allSectionDefs(me)) {
+    if ((path == section.path || path.startsWith('${section.path}/')) &&
+        !sectionsFor(me).any((s) => s.path == section.path)) {
+      return appHome(me);
+    }
+  }
+  return null;
+}
+
+/// The P4U profile follows the listing: none yet -> the setup form, started
+/// or in review -> setup or the profile page, approved -> everything but setup.
+String? _profileRedirect(Me me, String path) {
+  const setup = '/profile/setup';
+  if (!me.isOwnStudio || !me.can(Perm.scheduleView)) return appHome(me);
+  if (me.listing == null) return path == setup ? null : setup;
+  if (me.listingApproved) return path == setup ? '/profile' : null;
+  return path == setup || path == '/profile' ? null : '/profile';
+}
+
 /// A pretend owner with every permission and an approved listing, used to
 /// enumerate every route once.
 final _everything = Me.fromJson({

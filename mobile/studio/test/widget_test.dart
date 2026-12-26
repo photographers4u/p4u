@@ -4,6 +4,7 @@ import 'package:p4u_core/api/json.dart';
 import 'package:p4u_core/ui/format.dart';
 import 'package:photographers4u/core/auth/me.dart';
 import 'package:photographers4u/core/nav/sections.dart';
+import 'package:photographers4u/features/routes.dart';
 
 Me _me(String role, List<String> permissions, {bool own = true, Map<String, dynamic>? listing}) => Me.fromJson({
       'user': {'id': 'u', 'name': 'Priya Sharma', 'email': 'p@example.com'},
@@ -53,6 +54,28 @@ void main() {
     test('profile items follow listing state', () {
       expect(sectionsFor(_me('owner', _owner)).map((s) => s.path), contains('/profile/setup'));
       expect(sectionsFor(_me('owner', _owner, listing: {'approved': false})).map((s) => s.title), contains('Profile & review'));
+    });
+    test('profile pages open at every listing stage', () {
+      String? to(String path, Map<String, dynamic>? listing, {bool own = true}) =>
+          redirectFor(_me('owner', _owner, own: own, listing: listing), path);
+      const draft = {'approved': false};
+      const live = {'approved': true};
+      expect(to('/profile/setup', null), isNull);
+      expect(to('/profile', null), '/profile/setup');
+      expect(to('/profile/setup', draft), isNull);
+      expect(to('/profile', draft), isNull);
+      expect(to('/profile/portfolio', draft), '/profile');
+      expect(to('/profile/setup', live), '/profile');
+      expect(to('/profile/portfolio', live), isNull);
+      expect(to('/profile/setup', null, own: false), '/home');
+      expect(redirectFor(_me('crew', _crew, own: false), '/invoices/new'), '/schedule');
+      // Every item in the menu opens.
+      for (final listing in [null, draft, live]) {
+        final me = _me('owner', _owner, listing: listing);
+        for (final s in sectionsFor(me)) {
+          expect(redirectFor(me, s.path), isNull, reason: s.path);
+        }
+      }
     });
   });
 

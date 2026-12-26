@@ -43,14 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           if (me.needsName) return path == '/name' ? null : '/name';
           if (!me.hasStudio) return path == '/onboarding' ? null : '/onboarding';
           if (_openPaths.contains(path) || path == '/') return appHome(me);
-          // A section this role can't open (e.g. after switching studio).
-          for (final section in allSectionDefs(me)) {
-            if ((path == section.path || path.startsWith('${section.path}/')) &&
-                !sectionsFor(me).any((s) => s.path == section.path)) {
-              return appHome(me);
-            }
-          }
-          return null;
+          return redirectFor(me, path);
       }
     },
     routes: [

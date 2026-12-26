@@ -39,15 +39,7 @@ class ProfileSetupScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(_setupProvider);
-    if (data.hasValue) {
-      final status = ListingStatus(data.requireValue.$1);
-      if (!status.isDraft) {
-        // Already submitted / live: the profile page owns it now.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) context.go('/profile');
-        });
-      }
-    }
+    if (data.hasValue && !ListingStatus(data.requireValue.$1).isDraft) return const _AlreadyListed();
     return switch (data) {
       AsyncData(:final value) => _SetupFlow(
           key: ValueKey(value.$1.hashCode),
@@ -55,12 +47,36 @@ class ProfileSetupScreen extends ConsumerWidget {
           specialities: value.$2,
         ),
       _ => AppPage(
-          title: 'List on Photographers4U',
+          title: 'Get listed',
           onRefresh: () async => ref.invalidate(_setupProvider),
           slivers: asyncSlivers(data, onRetry: () => ref.invalidate(_setupProvider), (_) => const []),
         ),
     };
   }
+}
+
+/// Submitted or live already (e.g. from the website): the profile page owns it.
+/// Reads the account again first, so the router knows about the listing.
+class _AlreadyListed extends ConsumerStatefulWidget {
+  const _AlreadyListed();
+
+  @override
+  ConsumerState<_AlreadyListed> createState() => _AlreadyListedState();
+}
+
+class _AlreadyListedState extends ConsumerState<_AlreadyListed> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      ref.invalidate(profileProvider);
+      await ref.read(sessionProvider.notifier).refresh();
+      if (mounted) context.go('/profile');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const AppPage(title: 'P4U profile', slivers: [SkeletonSliver()]);
 }
 
 class _SetupFlow extends ConsumerStatefulWidget {
@@ -90,7 +106,9 @@ class _SetupFlowState extends ConsumerState<_SetupFlow> {
   bool _saving = false;
   bool _avatarUploading = false;
   String? _error;
-  late final UploadQueue _queue = UploadQueue(ref.read(apiProvider), onUploaded: (upload) {
+  late final UploadQueue _queue;
+
+  UploadQueue _newQueue() => UploadQueue(ref.read(apiProvider), onUploaded: (upload) {
     if (mounted) setState(() => _uploads = [..._uploads, upload]);
   })
     ..addListener(_rebuild);
@@ -102,6 +120,7 @@ class _SetupFlowState extends ConsumerState<_SetupFlow> {
   @override
   void initState() {
     super.initState();
+    _queue = _newQueue();
     for (final s in widget.specialities) {
       _prices[s.str('id')] = TextEditingController()..addListener(_rebuild);
     }
@@ -211,13 +230,7 @@ class _SetupFlowState extends ConsumerState<_SetupFlow> {
         _step = _firstIncomplete();
         _saving = false;
       });
-      toast(context, switch (step) {
-        1 => 'Profile details saved.',
-        2 => 'Avatar saved.',
-        3 => 'Specialities saved.',
-        4 => 'Review photos saved.',
-        _ => 'Changes saved.',
-      });
+      // No toast: it would cover the next step's button.
       // The first save creates the listing: refresh the nav.
       if (step == 1) await ref.read(sessionProvider.notifier).refresh();
     } catch (error) {
@@ -236,7 +249,7 @@ class _SetupFlowState extends ConsumerState<_SetupFlow> {
     final meta = _steps[_step - 1];
     final busy = _saving || _avatarUploading || (_step == 4 && _queue.busy);
     return AppPage(
-      title: 'List on Photographers4U',
+      title: 'Get listed',
       header: PinnedBar(
         height: 36,
         child: Padding(

@@ -11,6 +11,7 @@ import 'package:p4u_core/ui/tokens.dart';
 import 'package:p4u_core/ui/widgets.dart';
 
 import '../../core/auth/session.dart';
+import 'profile_setup_screen.dart';
 import 'profile_shared.dart';
 
 /// The web's /studio/profile: status, public listing, profile + contact
@@ -31,28 +32,10 @@ class ProfileScreen extends ConsumerWidget {
       await ref.read(sessionProvider.notifier).refresh();
     }
 
-    // No listing yet -> the setup flow (the web redirects the same way).
+    // No listing yet, or not submitted -> the setup form, like the web.
     final missing = data.hasError && ApiException.from(data.error!).isNotFound;
     if (missing || (data.hasValue && (photographer == null || status.isDraft))) {
-      return AppPage(
-        title: 'P4U profile',
-        onRefresh: reload,
-        slivers: [
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: EmptyState(
-              icon: Icons.photo_camera_rounded,
-              title: photographer == null ? 'List on Photographers4U' : 'Finish your listing',
-              message: 'Complete your profile, add specialities and review photos, then submit for approval. '
-                  'Once approved, clients can find and enquire with you.',
-              action: FilledButton(
-                onPressed: () => context.go('/profile/setup'),
-                child: Text(photographer == null ? 'Get started' : 'Continue setup'),
-              ),
-            ),
-          ),
-        ],
-      );
+      return const ProfileSetupScreen();
     }
 
     return AppPage(
