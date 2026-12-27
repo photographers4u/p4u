@@ -6,7 +6,7 @@ import type { TrafficBucket } from "@/server/db/dal/site-analytics-report";
 import {
   CHANNEL_LABELS,
   DEVICE_LABELS,
-  resolveTrafficScope,
+  loadTrafficScope,
 } from "@/server/services/admin-site-analytics";
 
 export const LEADERBOARD_SORTS = [
@@ -66,7 +66,7 @@ export type EngagementRow = {
 type Inputs = Awaited<ReturnType<typeof loadInputs>>;
 
 async function loadInputs(filters: TrafficFilters, photographerIds?: string[]) {
-  const { scope } = resolveTrafficScope(filters);
+  const { scope } = await loadTrafficScope(filters);
   const window = scope.window;
 
   const [viewStats, legacy] = await Promise.all([
@@ -345,7 +345,7 @@ export async function getPhotographerEngagement(
   filters: TrafficFilters,
   photographerId: string,
 ) {
-  const { scope, previous, bucket } = resolveTrafficScope(filters);
+  const { scope, previous, bucket } = await loadTrafficScope(filters);
   // This period and the previous one of the same length, for the changes.
   const [current, priorInputs] = await Promise.all([
     loadInputs(filters, [photographerId]),
@@ -508,7 +508,7 @@ export async function getPhotographerEngagement(
 }
 
 async function loadPreviousInputs(
-  previous: ReturnType<typeof resolveTrafficScope>["previous"],
+  previous: Awaited<ReturnType<typeof loadTrafficScope>>["previous"],
   photographerId: string,
 ) {
   const window = previous.window;

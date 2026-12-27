@@ -32,6 +32,9 @@ function eventMatch(scope: TrafficScope, extra: Document = {}) {
   const match: Document = {
     createdAt: { $gte: scope.window.since, $lt: scope.window.until },
     photographerId: { $type: "string" },
+    ...(scope.excludedVisitorIds?.length
+      ? { visitorId: { $nin: scope.excludedVisitorIds } }
+      : {}),
     ...extra,
   };
   for (const [key, raw] of Object.entries(scope.segment)) {

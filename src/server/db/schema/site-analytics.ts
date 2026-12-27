@@ -93,7 +93,8 @@ export type SiteGeo = {
   /** City-level coordinates from the IP lookup, never the visitor's own. */
   latitude: number | null;
   longitude: number | null;
-  source: "vercel" | "cloudflare" | "dbip";
+  /** "timezone" is a country-only guess from the browser's clock setting. */
+  source: "vercel" | "cloudflare" | "dbip" | "timezone";
 };
 
 /** Shared only after the visitor allows browser location (rounded ~1 km). */

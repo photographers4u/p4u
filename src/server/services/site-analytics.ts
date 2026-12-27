@@ -2,7 +2,11 @@ import "server-only";
 
 import { siteConfig } from "@/config/site";
 import { isBotUserAgent, parseDevice } from "@/server/analytics/device";
-import { resolveIpGeo, reverseGeocode } from "@/server/analytics/geo";
+import {
+  geoFromTimezone,
+  resolveIpGeo,
+  reverseGeocode,
+} from "@/server/analytics/geo";
 import { collections } from "@/server/db";
 import { newId } from "@/server/db/helpers/base-column";
 import { isDuplicateKeyError } from "@/server/db/helpers/mongo";
@@ -74,6 +78,15 @@ export async function recordSiteAnalytics(
   input: SiteAnalyticsCollectInput,
   { headers, userId }: RequestContext,
 ) {
+  // A dev server often points at the live database; its visits aren't
+  // customers. Set ANALYTICS_RECORD_IN_DEV=true to test the tracking itself.
+  if (
+    process.env.NODE_ENV === "development" &&
+    process.env.ANALYTICS_RECORD_IN_DEV !== "true"
+  ) {
+    return;
+  }
+
   const userAgent = headers.get("user-agent");
   if (isBotUserAgent(userAgent)) return;
 
@@ -246,7 +259,8 @@ async function recordPageview(
         connection: input.client.connection ?? null,
         saveData: input.client.saveData ?? null,
       },
-      geo: await resolveIpGeo(headers),
+      geo:
+        (await resolveIpGeo(headers)) ?? geoFromTimezone(input.client.timezone),
       locality: null,
       funnel: {
         searched: false,
