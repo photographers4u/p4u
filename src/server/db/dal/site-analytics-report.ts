@@ -13,7 +13,15 @@ export type TrafficBucket = "hour" | "day" | "week";
 export type TrafficScope = {
   window: AnalyticsWindow;
   segment: TrafficSegment;
+  /** Browsers left out of every report: staff and automated visits. */
+  excludedVisitorIds?: string[];
 };
+
+function excludeVisitors(scope: TrafficScope): Document {
+  return scope.excludedVisitorIds?.length
+    ? { visitorId: { $nin: scope.excludedVisitorIds } }
+    : {};
+}
 
 // ---------------------------------------------------------------------------
 // Matching
@@ -60,14 +68,16 @@ function segmentMatch(
 export function sessionMatch(scope: TrafficScope, extra: Document = {}) {
   return {
     startedAt: { $gte: scope.window.since, $lt: scope.window.until },
+    ...excludeVisitors(scope),
     ...segmentMatch(scope.segment, SESSION_FIELDS),
     ...extra,
   };
 }
 
-function flatMatch(scope: TrafficScope, extra: Document = {}) {
+export function flatMatch(scope: TrafficScope, extra: Document = {}) {
   return {
     createdAt: { $gte: scope.window.since, $lt: scope.window.until },
+    ...excludeVisitors(scope),
     ...segmentMatch(scope.segment, FLAT_FIELDS),
     ...extra,
   };

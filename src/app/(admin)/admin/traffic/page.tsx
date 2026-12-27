@@ -22,6 +22,7 @@ import {
 } from "@/components/admin/traffic/format";
 import { LiveVisitors } from "@/components/admin/traffic/live-visitors";
 import { toSlices } from "@/components/admin/traffic/slices";
+import { TrackingHealth } from "@/components/admin/traffic/tracking-health";
 import { TrafficCard } from "@/components/admin/traffic/traffic-card";
 import { WeekHourHeatmap } from "@/components/admin/traffic/traffic-charts";
 import {
@@ -76,6 +77,10 @@ export default async function TrafficOverviewPage({
       >
         <LiveVisitors initial={live} />
       </TrafficCard>
+
+      <Suspense fallback={null}>
+        <TrackingHealth filters={filters} />
+      </Suspense>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile

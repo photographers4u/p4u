@@ -25,6 +25,27 @@ const DEFAULT_GEOIP_PATH = path.join(
 
 let readerPromise: Promise<Reader<CityResponse> | null> | null = null;
 
+export function hasGeoDatabase() {
+  return existsSync(process.env.GEOIP_DB_PATH || DEFAULT_GEOIP_PATH);
+}
+
+/**
+ * Last resort when the IP can't be located: India has a time zone of its
+ * own, so the country (never the city) can still be told.
+ */
+export function geoFromTimezone(timezone: string | null): SiteGeo | null {
+  if (timezone !== "Asia/Kolkata" && timezone !== "Asia/Calcutta") return null;
+  return {
+    countryCode: "IN",
+    country: "India",
+    region: null,
+    city: null,
+    latitude: null,
+    longitude: null,
+    source: "timezone",
+  };
+}
+
 function getReader() {
   if (!readerPromise) {
     const dbPath = process.env.GEOIP_DB_PATH || DEFAULT_GEOIP_PATH;

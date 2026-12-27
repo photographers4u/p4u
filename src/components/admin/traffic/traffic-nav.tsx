@@ -10,6 +10,8 @@ export const TRAFFIC_TABS = [
   { href: "/admin/traffic/audience", label: "Audience" },
   { href: "/admin/traffic/photographers", label: "Photographers" },
   { href: "/admin/traffic/funnel", label: "Funnel" },
+  { href: "/admin/traffic/journeys", label: "Journeys" },
+  { href: "/admin/traffic/onboarding", label: "Onboarding" },
   { href: "/admin/traffic/search", label: "Search demand" },
   { href: "/admin/traffic/speed", label: "Speed" },
   { href: "/admin/traffic/retention", label: "Retention" },

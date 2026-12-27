@@ -3,6 +3,7 @@ import "server-only";
 import indiaMap from "@/data/india-map.json";
 import worldMap from "@/data/world-map.json";
 import type { TrafficFilters, TrafficSegmentKey } from "@/lib/traffic-filters";
+import { getExcludedVisitors } from "@/server/db/dal/site-analytics-exclusions";
 import {
   type BreakdownRow,
   siteAnalyticsReportDal as dal,
@@ -64,6 +65,24 @@ export function resolveTrafficScope(filters: TrafficFilters) {
     segment: filters.segment,
   };
   return { scope, previous, bucket };
+}
+
+/**
+ * The scope every report uses: the resolved window without staff browsers
+ * and automated visits, so the numbers describe real customers.
+ */
+export async function loadTrafficScope(filters: TrafficFilters) {
+  const resolved = resolveTrafficScope(filters);
+  const { staff, automated } = await getExcludedVisitors(
+    resolved.previous.window.since,
+    resolved.scope.window.until,
+  );
+  const excludedVisitorIds = [...new Set([...staff, ...automated])];
+  return {
+    ...resolved,
+    scope: { ...resolved.scope, excludedVisitorIds },
+    previous: { ...resolved.previous, excludedVisitorIds },
+  };
 }
 
 /**
@@ -210,7 +229,7 @@ export type TrafficSummary = ReturnType<typeof summarise>;
 
 /** Headline numbers for the selected range only. */
 export async function getTrafficTotals(filters: TrafficFilters) {
-  const { scope } = resolveTrafficScope(filters);
+  const { scope } = await loadTrafficScope(filters);
   return summarise(await dal.getTotals(scope));
 }
 
@@ -258,7 +277,7 @@ function projectToWorld(longitude: number, latitude: number) {
 }
 
 export async function getTrafficOverview(filters: TrafficFilters) {
-  const { scope, previous, bucket } = resolveTrafficScope(filters);
+  const { scope, previous, bucket } = await loadTrafficScope(filters);
   // The India map shows Indian visits; with "Outside India" selected it stays
   // empty rather than ignoring the filter.
   const indiaOnly = !scope.segment.country || scope.segment.country === "IN";
@@ -462,7 +481,7 @@ function collapseMajorVersions(rows: BreakdownRow[], systems: string[]) {
 }
 
 export async function getTrafficAudience(filters: TrafficFilters) {
-  const { scope } = resolveTrafficScope(filters);
+  const { scope } = await loadTrafficScope(filters);
 
   const [
     countries,
@@ -655,7 +674,7 @@ export async function getTrafficAudience(filters: TrafficFilters) {
 // ---------------------------------------------------------------------------
 
 export async function getTrafficFunnel(filters: TrafficFilters) {
-  const { scope, previous } = resolveTrafficScope(filters);
+  const { scope, previous } = await loadTrafficScope(filters);
   const [totals, previousTotals, byCity, byDevice, byChannel, byOs, byEntry] =
     await Promise.all([
       dal.getTotals(scope),
@@ -723,7 +742,7 @@ export async function getTrafficFunnel(filters: TrafficFilters) {
 // ---------------------------------------------------------------------------
 
 export async function getTrafficSearch(filters: TrafficFilters) {
-  const { scope, previous, bucket } = resolveTrafficScope(filters);
+  const { scope, previous, bucket } = await loadTrafficScope(filters);
   const [
     summary,
     previousSummary,
@@ -812,7 +831,7 @@ export function rateVital(
 }
 
 export async function getTrafficSpeed(filters: TrafficFilters) {
-  const { scope, previous } = resolveTrafficScope(filters);
+  const { scope, previous } = await loadTrafficScope(filters);
   const [
     summary,
     previousSummary,
@@ -859,7 +878,7 @@ const WEEK = 7 * DAY;
  * selected range, with the share that came back in each following week.
  */
 export async function getTrafficRetention(filters: TrafficFilters) {
-  const { scope } = resolveTrafficScope(filters);
+  const { scope } = await loadTrafficScope(filters);
   const until = scope.window.until;
   // Monday 00:00 India time of the week containing `until`.
   const untilMidnight = istMidnight(until);
